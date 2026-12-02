@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { addDays, daysBetween, fmtDay, fmtDuration, fmtTime, relDay } from '../core/dates';
 import { withDefaults } from '../core/defaults';
-import { estimateTotal, learnedMultipliers } from '../core/estimate';
+import { estimateTotal, learnedMultipliers, suggestDifficulty } from '../core/estimate';
 import { newId } from '../core/ids';
 import { parsedToTask, parseQuickAdd } from '../core/quickadd';
 import type { Snapshot } from '../core/recurrence';
 import type { ISODate, Task, Took } from '../core/types';
 import { save } from '../lib/repo';
-import { Check, courseLabel, Field, Icon, Seg, Sheet, TYPE_EMOJI, TYPE_LABEL, useToast } from './common';
+import { Check, courseLabel, Field, Icon, Seg, Sheet, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useToast } from './common';
 import { useFilter, type Filter } from './CalendarView';
 import { setDone } from './TaskSheet';
 
@@ -19,6 +19,7 @@ interface Props {
 
 export function TasksView({ snap, now, onOpenTask }: Props) {
   const toast = useToast();
+  const ids = useIdColors();
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [showDone, setShowDone] = useState(false);
@@ -29,7 +30,12 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
   const courses = useMemo(() => new Map(snap.courses.map((c) => [c.id, c])), [snap.courses]);
   const learned = useMemo(() => learnedMultipliers(snap.tasks), [snap.tasks]);
 
-  const parsed = text.trim() ? parseQuickAdd(text, { today: now.date, courses: snap.courses, areas: snap.areas }) : null;
+  const raw = text.trim() ? parseQuickAdd(text, { today: now.date, courses: snap.courses, areas: snap.areas }) : null;
+  // No d1–d5 typed: use the difficulty you usually give this kind of task, if there's history.
+  const usual = raw && !raw.difficulty && s.rememberDifficulty
+    ? suggestDifficulty(snap.tasks, { id: '', course_id: raw.course_id ?? null, type: raw.type })
+    : null;
+  const parsed = raw && usual ? { ...raw, difficulty: usual, chips: [...raw.chips, `difficulty ${usual} (usual)`] } : raw;
 
   async function quickAdd() {
     if (!parsed) return;
@@ -68,6 +74,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
     const dd = t.due_date ? daysBetween(now.date, t.due_date) : null;
     const dueCls = dd == null ? '' : dd < 0 ? 'late' : dd <= 1 ? 'soon' : '';
     const course = courseLabel(snap.courses, t.course_id);
+    const idc = ids.colorOf({ course_id: t.course_id });
     return (
       <div key={t.id} className={`trow${t.status === 'done' ? ' done' : ''}`}>
         <Check on={t.status === 'done'} onClick={async () => {
@@ -77,9 +84,9 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
         }} />
         <button className="grow" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', minWidth: 0 }}
           onClick={() => onOpenTask(t)}>
-          <div className="title">{TYPE_EMOJI[t.type]} {t.title}{t.urgent ? ' ❗' : ''}</div>
+          <div className="title">{TYPE_EMOJI[t.type]} <Tagged title={t.title} color={idc} />{t.urgent ? ' ❗' : ''}</div>
           <div className="meta small">
-            {course && <span className="chip">{course}</span>}
+            {course && <span className={`chip${idc ? ` id id-${idc}` : ''}`}>{idc && <span className="cdot" />}{course}</span>}
             {t.due_date && (
               <span className={`due ${dueCls}`}>
                 {relDay(t.due_date, now.date)}{t.due_min != null ? ` ${fmtTime(t.due_min, true)}` : ''}
@@ -175,10 +182,15 @@ function SyllabusSheet({ snap, today, onClose }: { snap: Snapshot; today: ISODat
   const [courseId, setCourseId] = useState(snap.courses[0]?.id ?? '');
   const [text, setText] = useState('');
   const [diff, setDiff] = useState<Task['difficulty']>(null);
+  const rememberOn = withDefaults(snap.settings?.data).rememberDifficulty;
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   const parsed = lines
     .map((l) => parseQuickAdd(l, { today, courses: snap.courses, areas: snap.areas, defaultCourseId: courseId || null }))
-    .map((p) => ({ ...p, difficulty: p.difficulty ?? diff }));
+    .map((p) => ({
+      ...p,
+      // Typed d1–d5, then the difficulty picked above, then what you usually give this kind of task.
+      difficulty: p.difficulty ?? diff ?? (rememberOn ? suggestDifficulty(snap.tasks, { id: '', course_id: p.course_id ?? null, type: p.type }) : null),
+    }));
   const unrated = parsed.filter((p) => !p.difficulty).length;
 
   async function addAll() {

@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { CalendarKind, Course, TaskType } from '../core/types';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { courseColors, splitTag } from '../core/tags';
+import type { CalendarKind, ColorName, Course, Task, TaskType } from '../core/types';
 
 /* ---------- Icons (inline, 20px) ---------- */
 const paths: Record<string, ReactNode> = {
@@ -22,6 +23,9 @@ const paths: Record<string, ReactNode> = {
   list: <path d="M4 6h16M4 12h16M4 18h10" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />,
   skip: <><circle cx="12" cy="12" r="9" /><path d="m6 6 12 12" /></>,
+  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /></>,
+  up: <path d="m18 15-6-6-6 6" />,
+  down: <path d="m6 9 6 6 6-6" />,
 };
 
 export function Icon({ name, size = 20, stroke = 1.8 }: { name: keyof typeof paths | string; size?: number; stroke?: number }) {
@@ -150,3 +154,56 @@ export function useMedia(query: string): boolean {
   }, [query]);
   return m;
 }
+
+/* ---------- Course identifier colors + colon tags ---------- */
+interface IdCtx {
+  /** Identifier color for anything tied to a course (directly or through its task). */
+  colorOf: (o: { course_id?: string | null; task_id?: string | null }) => ColorName | null;
+  colorOfCode: (code: string) => ColorName | null;
+}
+const IdColors = createContext<IdCtx>({ colorOf: () => null, colorOfCode: () => null });
+export const useIdColors = () => useContext(IdColors);
+
+export function IdColorProvider({ courses, tasks, children }: { courses: Course[]; tasks: Task[]; children: ReactNode }) {
+  const value = useMemo<IdCtx>(() => {
+    const colors = courseColors(courses);
+    const taskCourse = new Map(tasks.map((t) => [t.id, t.course_id]));
+    const norm = (x: string) => x.toUpperCase().replace(/\s+/g, '');
+    const byCode = new Map(courses.map((c) => [norm(c.code), colors.get(c.id) ?? null]));
+    return {
+      colorOf: (o) => {
+        const cid = o.course_id ?? (o.task_id ? taskCourse.get(o.task_id) : null);
+        return cid ? colors.get(cid) ?? null : null;
+      },
+      colorOfCode: (code) => byCode.get(norm(code)) ?? null,
+    };
+  }, [courses, tasks]);
+  return <IdColors.Provider value={value}>{children}</IdColors.Provider>;
+}
+
+/** CSS classes for an item's identifier color ('' when it isn't tied to a course). */
+export const idClass = (c: ColorName | null | undefined) => (c ? ` has-id id-${c}` : '');
+
+/**
+ * A title with its tag highlighted. The tag is the text before a colon (or a
+ * class's location); it takes the course's color when it names a course.
+ */
+export function Tagged({ title, tag, label, color }: {
+  title: string; tag?: string | null; label?: string; color?: ColorName | null;
+}) {
+  const ids = useIdColors();
+  const split = tag !== undefined && tag !== null ? { tag, rest: label ?? title } : splitTag(title);
+  if (!split.tag) return <>{title}</>;
+  const c = ids.colorOfCode(split.tag) ?? color ?? null;
+  return (
+    <>
+      <span className={`tag${c ? ` id-${c}` : ''}`}>{split.tag}</span>
+      {split.rest}
+    </>
+  );
+}
+
+export const COLOR_LABEL: Record<ColorName, string> = {
+  red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal', blue: 'Blue',
+  purple: 'Purple', pink: 'Pink', gray: 'Gray', brown: 'Brown',
+};

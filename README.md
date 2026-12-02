@@ -16,6 +16,26 @@ Each day's plan is built once, the night before. During the day you just tick th
 
 Every number lives in **Setup › Planner rules** (including the **Scheduling formula** card), not in the code.
 
+## Managing it yourself
+
+Everything is changed inside the app; nothing needs code or AI.
+
+- **New quarter:** in WebReg click **Export to Calendar (.ics)**, then **Setup › Courses › Import .ics**. Courses, class
+  times, rooms and finals come in; importing again later updates times instead of duplicating. Update the quarter's dates
+  in **Setup › Quarter dates** (holidays like MLK Day are built in and cancel classes automatically).
+- **Deadlines:** type them one at a time in Tasks, or paste a syllabus's list into **Tasks › From syllabus**.
+- **Course colors:** each course gets its own color, shown as a stripe on its classes, tasks and work blocks. Change it
+  in the course's settings.
+- **Tags:** text before a colon is highlighted ("ECON 100A: Problem set 2", "Guardian: News meeting"). Class blocks show
+  the room as their tag; switch to the course code in **Planner rules › Display**.
+- **Clubs and meetings on some weeks only:** in a routine or commitment, pick weeks 1–10 or finals (or odd/even weeks).
+- **Goals:** the Goals tab has short- and long-term goals, each broken into small steps to check off. Today shows the
+  next few steps.
+- **Difficulty:** required for each task, but after a few tasks the app suggests the rating you usually give that course
+  and type (turn off in **Planner rules › Display**). Time estimates learn from your "took less / about right / more"
+  ratings.
+- **Week view** starts on Sunday (or Monday, in Display settings).
+
 ## One-time setup (about 15 minutes)
 
 ### 1. Supabase (the free sync database)

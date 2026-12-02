@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { fmtDay, fmtDuration, fmtTime, parseTime, toHHMM } from '../core/dates';
+import { fmtDay, fmtDuration, fmtTime, orderedDays, parseTime, toHHMM } from '../core/dates';
+import { COURSE_PALETTE, courseColors, nextCourseColor } from '../core/tags';
 import { DEFAULT_SETTINGS, withDefaults } from '../core/defaults';
 import { newId } from '../core/ids';
 import type { Snapshot } from '../core/recurrence';
@@ -14,7 +15,8 @@ import { patch, remove, save } from '../lib/repo';
 import { SETTINGS_ID } from '../lib/seed';
 import { sb } from '../lib/supabase';
 import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
-import { CAL_LABEL, calClass, Check, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
+import { ImportSheet } from './ImportSheet';
+import { CAL_LABEL, calClass, Check, COLOR_LABEL, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
 
 export type SetupSection =
   | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'account' | 'notifications' | 'install' | 'backup';
@@ -32,6 +34,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
 ];
 
 export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSection | null }) {
+  pickerOrder = orderedDays(withDefaults(snap.settings?.data).weekStart);
   const wide = useMedia('(min-width: 900px)');
   const [sec, setSec] = useState<SetupSection | null>(initial ?? (wide ? 'courses' : null));
   useEffect(() => {
@@ -82,10 +85,43 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
 }
 
 /* ---------------- helpers ---------------- */
+/** Pick weeks of the quarter; none picked = every week. */
+function WeekPicker({ value, onChange }: { value: number[] | null | undefined; onChange: (w: number[] | null) => void }) {
+  const on = new Set(value ?? []);
+  const toggle = (w: number) => {
+    const next = new Set(on);
+    if (next.has(w)) next.delete(w);
+    else next.add(w);
+    onChange(next.size ? [...next].sort((a, b) => a - b) : null);
+  };
+  const preset = (ws: number[]) => onChange(ws.length ? ws : null);
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <span className="small muted" style={{ fontWeight: 600 }}>
+        Weeks of the quarter {on.size ? '' : <span className="faint" style={{ fontWeight: 400 }}>· every week</span>}
+      </span>
+      <div className="row wrap" style={{ gap: 4 }}>
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((w) => (
+          <button key={w} type="button" className={`chip click${on.has(w) ? ' on' : ''}`} onClick={() => toggle(w)}>{w}</button>
+        ))}
+        <button type="button" className={`chip click${on.has(11) ? ' on' : ''}`} onClick={() => toggle(11)}>Finals</button>
+      </div>
+      <div className="row wrap" style={{ gap: 4 }}>
+        <span className="tiny faint">Quick:</span>
+        <button type="button" className="chip click" onClick={() => preset([])}>Every week</button>
+        <button type="button" className="chip click" onClick={() => preset([1, 3, 5, 7, 9])}>Odd weeks</button>
+        <button type="button" className="chip click" onClick={() => preset([2, 4, 6, 8, 10])}>Even weeks</button>
+        <button type="button" className="chip click" onClick={() => preset([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])}>Not finals</button>
+      </div>
+    </div>
+  );
+}
+
+let pickerOrder: Day[] = orderedDays('Sun');
 function DayPicker({ value, onChange }: { value: Day[]; onChange: (d: Day[]) => void }) {
   return (
     <div className="row wrap" style={{ gap: 4 }}>
-      {DAYS.map((d) => {
+      {pickerOrder.map((d) => {
         const on = value.includes(d);
         return (
           <button key={d} type="button" className={`chip click${on ? ' on' : ''}`}
@@ -120,22 +156,30 @@ function PanelHead({ title, children, action }: { title: string; children?: Reac
 function CoursesPanel({ snap }: { snap: Snapshot }) {
   const [edit, setEdit] = useState<Course | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [importing, setImporting] = useState(false);
   const byTerm = new Map<string, Course[]>();
   for (const c of snap.courses) {
     if (!byTerm.has(c.term)) byTerm.set(c.term, []);
     byTerm.get(c.term)!.push(c);
   }
+  const colors = courseColors(snap.courses);
   const defaultTerm = snap.terms.slice().sort((a, b) => a.classes_start.localeCompare(b.classes_start)).at(-2)?.name
     ?? snap.terms[0]?.name ?? 'Winter 2027';
   return (
     <div>
       <PanelHead title="Courses" action={
+        <div className="row">
+        <button className="btn sm" onClick={() => setImporting(true)}><Icon name="upload" size={16} />Import .ics</button>
         <button className="btn primary sm" onClick={() => {
           setIsNew(true);
-          setEdit({ id: newId(), code: '', term: defaultTerm, workload: 'Average', area_id: snap.areas.find((a) => a.kind === 'school')?.id });
+          setEdit({
+            id: newId(), code: '', term: defaultTerm, workload: 'Average', color: nextCourseColor(snap.courses, defaultTerm),
+            area_id: snap.areas.find((a) => a.kind === 'school')?.id,
+          });
         }}><Icon name="plus" size={16} />Course</button>
+        </div>
       }>
-        Lectures, sections and labs appear on your calendar automatically between the quarter's start and end dates,
+        Import your WebReg schedule (Export to Calendar), or add courses by hand. Lectures, sections and labs appear on your calendar automatically between the quarter's start and end dates,
         skipping holidays and finals week. Workload scales every time estimate for that course.
       </PanelHead>
       {snap.courses.length === 0 && <div className="card soft muted">No courses yet. Add this quarter's classes.</div>}
@@ -147,7 +191,7 @@ function CoursesPanel({ snap }: { snap: Snapshot }) {
               const ms = snap.meetings.filter((m) => m.course_id === c.id);
               return (
                 <button key={c.id} className="item" onClick={() => { setIsNew(false); setEdit(c); }}>
-                  <span className="dot c-class" />
+                  <span className={`cdot id-${colors.get(c.id) ?? 'gray'}`} style={{ width: 10, height: 10 }} />
                   <div className="grow">
                     <div style={{ fontWeight: 600 }}>{c.code}{c.title ? <span className="muted"> · {c.title}</span> : null}</div>
                     <div className="tiny muted">
@@ -162,6 +206,7 @@ function CoursesPanel({ snap }: { snap: Snapshot }) {
         </div>
       ))}
       {edit && <CourseSheet snap={snap} course={edit} isNew={isNew} onClose={() => setEdit(null)} />}
+      {importing && <ImportSheet snap={snap} onClose={() => setImporting(false)} />}
     </div>
   );
 }
@@ -173,10 +218,11 @@ function CourseSheet({ snap, course, isNew, onClose }: { snap: Snapshot; course:
   const [removed, setRemoved] = useState<string[]>([]);
   const set = (p: Partial<Course>) => setC((x) => ({ ...x, ...p }));
   const setM = (id: string, p: Partial<CourseMeeting>) => setMeetings((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m)));
+  const shown = c.color ?? courseColors([...snap.courses.filter((x) => x.id !== c.id), c]).get(c.id);
 
   async function saveIt() {
     if (!c.code.trim()) return toast('Add the course code, e.g. ECON 181');
-    await save('courses', { ...c, code: c.code.trim().toUpperCase().replace(/\s+/g, ' ') });
+    await save('courses', { ...c, color: c.color ?? shown ?? null, code: c.code.trim().toUpperCase().replace(/\s+/g, ' ') });
     await save('meetings', meetings);
     if (removed.length) await remove('meetings', removed);
     toast('Course saved');
@@ -213,6 +259,17 @@ function CourseSheet({ snap, course, isNew, onClose }: { snap: Snapshot; course:
         <span className="small muted" style={{ fontWeight: 600 }}>Workload: how heavy this course is for you</span>
         <Seg<Workload> value={c.workload ?? 'Average'} onChange={(v) => set({ workload: v })}
           options={[{ value: 'Light', label: 'Light ×0.75' }, { value: 'Average', label: 'Average' }, { value: 'Heavy', label: 'Heavy ×1.4' }]} />
+      </div>
+      <div className="col" style={{ gap: 6 }}>
+        <span className="small muted" style={{ fontWeight: 600 }}>
+          Color: marks this course's classes, tasks and work blocks
+        </span>
+        <div className="swatches">
+          {COURSE_PALETTE.map((col) => (
+            <button key={col} type="button" className={`swatch id-${col}${shown === col ? ' on' : ''}`}
+              aria-label={COLOR_LABEL[col]} title={COLOR_LABEL[col]} onClick={() => set({ color: col })} />
+          ))}
+        </div>
       </div>
 
       <div>
@@ -414,6 +471,7 @@ function RoutineSheet({ snap, routine, onClose }: { snap: Snapshot; routine: Rou
         <Field label="Starting (optional)"><input type="date" value={r.active_from ?? ''} onChange={(e) => set({ active_from: e.target.value || null })} /></Field>
         <Field label="Until (optional)"><input type="date" value={r.active_until ?? ''} onChange={(e) => set({ active_until: e.target.value || null })} /></Field>
       </div>
+      <WeekPicker value={r.weeks} onChange={(weeks) => set({ weeks })} />
       <label className="row small"><Check on={!!r.skip_holidays} onClick={() => set({ skip_holidays: !r.skip_holidays })} />Skip on holidays and school breaks</label>
       <label className="row small"><Check on={r.active} onClick={() => set({ active: !r.active })} />Active</label>
     </Sheet>
@@ -493,6 +551,7 @@ function CommitmentSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commit
         <Seg<string> value={String(c.difficulty ?? 3)} onChange={(v) => set({ difficulty: Number(v) as Commitment['difficulty'] })}
           options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
       </div>
+      <WeekPicker value={c.weeks} onChange={(weeks) => set({ weeks })} />
       <label className="row small"><Check on={c.active} onClick={() => set({ active: !c.active })} />Active</label>
       <Field label="Notes" wide><textarea value={c.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
     </Sheet>
@@ -524,6 +583,24 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <button className="btn primary sm" onClick={saveIt}>Save</button>
         </div>
       }>Everything the nightly planner uses. Times are when work may happen; estimates are in minutes, before scaling.</PanelHead>
+
+      <div className="card col">
+        <h3>Display</h3>
+        <div className="fields">
+          <Field label="Weeks start on">
+            <Seg<'Sun' | 'Mon'> value={st.weekStart} onChange={(v) => set({ weekStart: v })}
+              options={[{ value: 'Sun', label: 'Sunday' }, { value: 'Mon', label: 'Monday' }]} />
+          </Field>
+          <Field label="Tag on class blocks" hint="Highlighted before the class name">
+            <Seg<'location' | 'code'> value={st.classTag} onChange={(v) => set({ classTag: v })}
+              options={[{ value: 'location', label: 'Room' }, { value: 'code', label: 'Course code' }]} />
+          </Field>
+          <Field label="Suggest difficulty" hint="From your past tasks in the same course and type">
+            <Seg<string> value={st.rememberDifficulty ? 'on' : 'off'} onChange={(v) => set({ rememberDifficulty: v === 'on' })}
+              options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+          </Field>
+        </div>
+      </div>
 
       <div className="card col">
         <h3>Your day</h3>

@@ -3,6 +3,9 @@ import { stableId } from './ids';
 
 export const DEFAULT_SETTINGS: Settings = {
   timezone: 'America/Los_Angeles',
+  weekStart: 'Sun',
+  classTag: 'location',
+  rememberDifficulty: true,
   dayStart: 8 * 60,
   softEnd: 20 * 60,
   hardEnd: 22 * 60,

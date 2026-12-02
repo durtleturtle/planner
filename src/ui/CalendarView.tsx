@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
-  addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, startOfMonth, startOfWeek,
+  addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, orderedDays, startOfMonth, startOfWeek,
 } from '../core/dates';
-import { expand, type Occurrence, type Snapshot } from '../core/recurrence';
+import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
 import type { ISODate, Task } from '../core/types';
-import { DAYS } from '../core/types';
+import { settingsOf } from '../lib/data';
 import { patch } from '../lib/repo';
-import { calClass, Icon, Seg, useMedia } from './common';
+import { calClass, Icon, idClass, Seg, Tagged, useIdColors, useMedia } from './common';
 import { TimeGrid, type AllDayItem } from './TimeGrid';
 
 export type Filter = 'all' | 'school' | 'personal';
@@ -49,25 +49,28 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const [anchor, setAnchor] = useState<ISODate>(now.date);
   const [selected, setSelected] = useState<ISODate>(now.date);
   const pass = useFilter(snap);
+  const ws = settingsOf(snap).weekStart;
+  const ids = useIdColors();
 
   const days = useMemo(() => {
     if (view === 'month') return [];
     if (phone) return dateRange(anchor, addDays(anchor, 2));
-    const st = startOfWeek(anchor);
+    const st = startOfWeek(anchor, ws);
     return dateRange(st, addDays(st, 6));
-  }, [view, phone, anchor]);
+  }, [view, phone, anchor, ws]);
 
   const monthDays = useMemo(() => {
-    const st = startOfWeek(startOfMonth(anchor));
-    const en = addDays(startOfWeek(endOfMonth(anchor)), 6);
+    const st = startOfWeek(startOfMonth(anchor), ws);
+    const en = addDays(startOfWeek(endOfMonth(anchor), ws), 6);
     return dateRange(st, en);
-  }, [anchor]);
+  }, [anchor, ws]);
 
   const range = view === 'month' ? monthDays : days;
   const occ = useMemo(
     () => expand(snap, range[0], range[range.length - 1]).filter((o) => pass(filter, o)),
     [snap, range, filter, pass],
   );
+  const noClass = useMemo(() => noClassDays(snap, range[0], range[range.length - 1]), [snap, range]);
   const dueTasks = snap.tasks.filter((t) => t.due_date && t.due_date >= range[0] && t.due_date <= range[range.length - 1] && pass(filter, t));
 
   const allDay: Record<ISODate, AllDayItem[]> = {};
@@ -78,6 +81,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
     (allDay[t.due_date!] ??= []).push({
       key: 'task:' + t.id,
       label: `${t.status === 'done' ? '✓ ' : 'Due: '}${t.title}`,
+      color: ids.colorOf({ course_id: t.course_id }),
       cls: t.type === 'exam' ? 'c-key' : 'c-gray',
       onClick: () => onOpenTask(t),
     });
@@ -113,24 +117,30 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
       {view === 'week' ? (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <TimeGrid days={days} items={occ.filter((o) => o.start_min != null)} allDay={allDay} today={now.date}
-            nowMinute={now.minute} onOpen={onOpenOcc} onEmpty={onNewEvent}
+            nowMinute={now.minute} onOpen={onOpenOcc} onEmpty={onNewEvent} noClass={noClass}
             onToggle={(o) => o.eventId && patch('events', o.eventId, { done: !o.done })}
             startHour={6} endHour={23} hourHeight={phone ? 44 : 46} />
         </div>
       ) : (
         <>
           <div className="month">
-            {DAYS.map((d) => <div key={d} className="wd">{phone ? d.slice(0, 1) : d}</div>)}
+            {orderedDays(ws).map((d) => <div key={d} className="wd">{phone ? d.slice(0, 1) : d}</div>)}
             {monthDays.map((d) => {
-              const items = [...(allDay[d] ?? []).map((a) => ({ key: a.key, label: a.label, cls: a.cls })),
+              const items = [...(allDay[d] ?? []).map((a) => ({ key: a.key, label: <Tagged title={a.label} color={a.color} />, cls: a.cls, id: a.color })),
                 ...occ.filter((o) => o.date === d && o.start_min != null && o.calendar !== 'meal')
-                  .map((o) => ({ key: o.key, label: `${fmtTime(o.start_min!, true)} ${o.title}`, cls: calClass(o.calendar) }))];
+                  .map((o) => ({
+                    key: o.key,
+                    label: <>{fmtTime(o.start_min!, true)} <Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></>,
+                    cls: calClass(o.calendar),
+                    id: ids.colorOf(o),
+                  }))];
               const out = d.slice(0, 7) !== anchor.slice(0, 7);
               return (
                 <button key={d} className={`mcell${out ? ' out' : ''}${d === now.date ? ' today' : ''}${d === selected ? ' sel' : ''}`}
                   onClick={() => setSelected(d)} onDoubleClick={() => onNewEvent(d)}>
                   <span className="mnum">{Number(d.slice(8))}</span>
-                  {items.slice(0, 4).map((it) => <span key={it.key} className={`mev ellipsis ${it.cls}`}>{it.label}</span>)}
+                  {noClass.has(d) && <span className="noclass" title={noClass.get(d)}>No classes</span>}
+                  {items.slice(0, 4).map((it) => <span key={it.key} className={`mev ellipsis ${it.cls}${idClass(it.id)}`}>{it.label}</span>)}
                   {items.length > 4 && <span className="tiny faint mev" style={{ background: 'none' }}>+{items.length - 4} more</span>}
                   <span className="mdots">
                     {[...new Set(items.map((i) => i.cls))].slice(0, 4).map((c) => <span key={c} className={`dot ${c}`} />)}
@@ -139,7 +149,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
               );
             })}
           </div>
-          <DayList date={selected} occ={occ.filter((o) => o.date === selected)}
+          <DayList date={selected} occ={occ.filter((o) => o.date === selected)} noClass={noClass.get(selected)}
             due={dueTasks.filter((t) => t.due_date === selected)} onOpenOcc={onOpenOcc} onOpenTask={onOpenTask} />
         </>
       )}
@@ -147,23 +157,27 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
   );
 }
 
-function DayList({ date, occ, due, onOpenOcc, onOpenTask }: {
-  date: ISODate; occ: Occurrence[]; due: Task[]; onOpenOcc: (o: Occurrence) => void; onOpenTask: (t: Task) => void;
+function DayList({ date, occ, due, noClass, onOpenOcc, onOpenTask }: {
+  date: ISODate; occ: Occurrence[]; due: Task[]; noClass?: string; onOpenOcc: (o: Occurrence) => void; onOpenTask: (t: Task) => void;
 }) {
+  const ids = useIdColors();
   return (
     <div style={{ marginTop: 16 }}>
-      <h3 style={{ marginBottom: 8 }}>{fmtDay(date, { long: true })}</h3>
+      <h3 style={{ marginBottom: 8 }}>
+        {fmtDay(date, { long: true })}
+        {noClass && <span className="noclass" style={{ marginLeft: 8, verticalAlign: 'middle' }}>No classes · {noClass}</span>}
+      </h3>
       <div className="agenda">
         {due.map((t) => (
-          <button key={t.id} className={`ag ${t.type === 'exam' ? 'c-key' : 'c-gray'}`} onClick={() => onOpenTask(t)}>
-            <span className="bar" /><span className="time">Due</span><span className="grow title">{t.title}</span>
+          <button key={t.id} className={`ag ${t.type === 'exam' ? 'c-key' : 'c-gray'}${idClass(ids.colorOf({ course_id: t.course_id }))}`} onClick={() => onOpenTask(t)}>
+            <span className="bar" /><span className="time">Due</span><span className="grow title"><Tagged title={t.title} /></span>
           </button>
         ))}
         {occ.map((o) => (
-          <button key={o.key} className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}`} onClick={() => onOpenOcc(o)}>
+          <button key={o.key} className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${idClass(ids.colorOf(o))}`} onClick={() => onOpenOcc(o)}>
             <span className="bar" />
             <span className="time">{o.start_min == null ? 'All day' : fmtTime(o.start_min, true)}</span>
-            <span className="grow title ellipsis">{o.title}</span>
+            <span className="grow title ellipsis"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></span>
           </button>
         ))}
         {!occ.length && !due.length && <div className="muted small">Nothing on this day.</div>}

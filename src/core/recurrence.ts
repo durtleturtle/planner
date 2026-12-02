@@ -1,7 +1,7 @@
 import type {
-  Area, CalEvent, CalendarKind, Commitment, Course, CourseMeeting, ISODate, Plan, Routine, SettingsRow, Task, Term,
+  Area, CalEvent, CalendarKind, Commitment, Course, CourseMeeting, Goal, ISODate, Plan, Routine, SettingsRow, Task, Term,
 } from './types';
-import { addDays, dateRange, weekday } from './dates';
+import { addDays, dateRange, daysBetween, startOfWeek, weekday } from './dates';
 import { holidaysBetween } from './holidays';
 
 /** Everything the planner and the calendar need, as plain arrays. */
@@ -15,6 +15,7 @@ export interface Snapshot {
   routines: Routine[];
   commitments: Commitment[];
   plans: Plan[];
+  goals?: Goal[];
   settings?: SettingsRow | null;
 }
 
@@ -40,6 +41,10 @@ export interface Occurrence {
   done?: boolean;
   /** Days of a multi-day all-day event: 1-based index and total. */
   span?: { index: number; total: number };
+  /** Highlighted tag shown before the title (class location or code). */
+  tag?: string | null;
+  /** Title to show after the tag. */
+  label?: string;
 }
 
 const alive = <T extends { deleted?: boolean }>(xs: T[]) => xs.filter((x) => !x.deleted);
@@ -53,6 +58,51 @@ export function noClassDates(snap: Snapshot, from: ISODate, to: ISODate): Set<IS
     for (const d of dateRange(e.date < from ? from : e.date, end > to ? to : end)) out.add(d);
   }
   return out;
+}
+
+/**
+ * Weekdays inside a quarter's class weeks when classes are off (holidays,
+ * campus closures), with the reason. Used for the "No classes" marker.
+ */
+export function noClassDays(snap: Snapshot, from: ISODate, to: ISODate): Map<ISODate, string> {
+  const out = new Map<ISODate, string>();
+  const terms = alive(snap.terms);
+  const inClasses = (d: ISODate) => terms.some((t) => d >= t.classes_start && d <= t.classes_end);
+  const weekdayOk = (d: ISODate) => !['Sat', 'Sun'].includes(weekday(d));
+  for (const h of holidaysBetween(from, to)) {
+    if (h.noClass && inClasses(h.date) && weekdayOk(h.date)) out.set(h.date, h.name);
+  }
+  for (const e of alive(snap.events)) {
+    if (e.calendar !== 'holiday' || e.cancelled || e.source === 'override') continue;
+    const end = e.end_date ?? e.date;
+    for (const d of dateRange(e.date < from ? from : e.date, end > to ? to : end)) {
+      if (inClasses(d) && weekdayOk(d) && !out.has(d)) out.set(d, e.title);
+    }
+  }
+  return out;
+}
+
+/**
+ * Week of the quarter a date falls in: 1 starts the Monday of the first week
+ * of classes; finals week is 11 (or whatever follows the last class week).
+ * Null outside any quarter.
+ */
+export function termWeek(terms: Term[], d: ISODate): number | null {
+  for (const t of terms) {
+    if (t.deleted) continue;
+    const end = t.finals_end ?? t.classes_end;
+    const weekOne = startOfWeek(t.classes_start, 'Mon');
+    if (d < weekOne || d > end) continue;
+    return Math.floor(daysBetween(weekOne, d) / 7) + 1;
+  }
+  return null;
+}
+
+/** True when a routine or commitment limited to certain weeks runs on d. */
+export function inChosenWeeks(weeks: number[] | null | undefined, terms: Term[], d: ISODate): boolean {
+  if (!weeks || !weeks.length) return true;
+  const w = termWeek(terms, d);
+  return w != null && weeks.includes(w);
 }
 
 function overrideMap(events: CalEvent[]): Map<string, CalEvent> {
@@ -129,9 +179,13 @@ export function expand(snap: Snapshot, from: ISODate, to: ISODate): Occurrence[]
       const key = `class:${m.id}:${d}`;
       const ov = overrides.get(key);
       if (ov?.cancelled) continue;
+      const loc = ov?.location ?? m.location;
+      const byCode = (snap.settings?.data?.classTag ?? 'location') === 'code' || !loc;
       out.push({
         key,
         title: ov?.title ?? `${course.code} ${m.kind}`,
+        tag: ov?.title ? undefined : byCode ? course.code : loc,
+        label: ov?.title ? undefined : byCode ? m.kind : `${course.code} ${m.kind}`,
         calendar: 'class',
         date: d,
         start_min: ov?.start_min ?? m.start_min,
@@ -155,6 +209,7 @@ export function expand(snap: Snapshot, from: ISODate, to: ISODate): Occurrence[]
       if (r.active_from && d < r.active_from) continue;
       if (r.active_until && d > r.active_until) continue;
       if (r.skip_holidays && noClass.has(d)) continue;
+      if (!inChosenWeeks(r.weeks, terms, d)) continue;
       const key = `routine:${r.id}:${d}`;
       const ov = overrides.get(key);
       if (ov?.cancelled) continue;

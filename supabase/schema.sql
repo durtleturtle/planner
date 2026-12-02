@@ -169,6 +169,10 @@ create table if not exists public.commitments (
   notes text
 );
 
+-- Added for weeks-of-quarter scheduling. Safe to re-run.
+alter table public.routines add column if not exists weeks int[];
+alter table public.commitments add column if not exists weeks int[];
+
 create table if not exists public.plans (
   id text primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -190,6 +194,22 @@ create table if not exists public.settings (
   data jsonb not null default '{}'
 );
 
+create table if not exists public.goals (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  title text not null,
+  horizon text not null default 'short',
+  area_id text,
+  target_date date,
+  why text,
+  steps jsonb not null default '[]',
+  done boolean,
+  done_at timestamptz,
+  sort double precision
+);
+
 create table if not exists public.push_subscriptions (
   id text primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -202,5 +222,5 @@ create table if not exists public.push_subscriptions (
 
 select public.planner_setup_table(t) from unnest(array[
   'areas', 'terms', 'courses', 'meetings', 'events', 'tasks', 'routines', 'commitments', 'plans', 'settings',
-  'push_subscriptions'
+  'goals', 'push_subscriptions'
 ]) as t;

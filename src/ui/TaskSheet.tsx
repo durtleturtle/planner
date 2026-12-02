@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { fmtDay, fmtDuration, fmtTime, parseTime, toHHMM } from '../core/dates';
 import { withDefaults } from '../core/defaults';
-import { estimateTotal, KIND_LABEL, learnedMultipliers, sizeOf } from '../core/estimate';
+import { estimateTotal, KIND_LABEL, learnedMultipliers, sizeOf, suggestDifficulty } from '../core/estimate';
 import { newId } from '../core/ids';
 import type { Snapshot } from '../core/recurrence';
 import type { ISODate, Size, Task, TaskType, Took } from '../core/types';
@@ -25,6 +25,9 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
 }) {
   const toast = useToast();
   const [t, setT] = useState<Task>(task);
+  const usual = withDefaults(snap.settings?.data).rememberDifficulty
+    ? suggestDifficulty(snap.tasks, { id: t.id, course_id: t.course_id ?? null, type: t.type })
+    : null;
   const set = (p: Partial<Task>) => setT((x) => ({ ...x, ...p }));
   const s = withDefaults(snap.settings?.data);
   const courses = useMemo(() => new Map(snap.courses.map((c) => [c.id, c])), [snap.courses]);
@@ -127,6 +130,11 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
           <div className="col" style={{ gap: 4 }}>
             <span className="small muted" style={{ fontWeight: 600 }}>
               Difficulty{!t.difficulty && <span style={{ color: 'var(--red, #d33)' }}> · required</span>}
+              {!t.difficulty && usual && (
+                <button type="button" className="chip click on" style={{ marginLeft: 6 }} onClick={() => set({ difficulty: usual })}>
+                  Use your usual: {usual}
+                </button>
+              )}
             </span>
             <Seg<string> value={String(t.difficulty ?? '')} onChange={(v) => set({ difficulty: Number(v) as Task['difficulty'] })}
               options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />

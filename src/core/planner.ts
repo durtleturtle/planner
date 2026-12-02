@@ -1,11 +1,11 @@
-import type { Area, CalEvent, Commitment, Course, ISODate, Plan, PlanSummary, Routine, Settings, Task } from './types';
+import type { Area, CalEvent, Commitment, Course, ISODate, Plan, PlanSummary, Routine, Settings, Task, Term } from './types';
 import { addDays, dateRange, isWeekend, weekday } from './dates';
 import { withDefaults } from './defaults';
 import {
   difficultyOf, dreadOf, estimateTotal, isLight, learnedMultipliers, perTaskDayCap, workWindow, type Kind,
 } from './estimate';
 import { stableId } from './ids';
-import { expand, type Snapshot } from './recurrence';
+import { expand, inChosenWeeks, type Snapshot } from './recurrence';
 
 /*
  How a night's planning works
@@ -134,20 +134,20 @@ function freeMinutes(busy: Interval[], from: number, to: number): number {
   return gaps(busy, from, to).reduce((s, [a, b]) => s + (b - a), 0);
 }
 
-function routineActiveOn(r: Routine, d: ISODate): boolean {
+function routineActiveOn(r: Routine, d: ISODate, terms: Term[]): boolean {
   if (!r.active || r.deleted) return false;
   if (!r.days.includes(weekday(d))) return false;
   if (r.active_from && d < r.active_from) return false;
   if (r.active_until && d > r.active_until) return false;
-  return true;
+  return inChosenWeeks(r.weeks, terms, d);
 }
 
-function commitmentActiveOn(c: Commitment, d: ISODate): boolean {
+function commitmentActiveOn(c: Commitment, d: ISODate, terms: Term[]): boolean {
   if (!c.active || c.deleted) return false;
   if (c.days.length && !c.days.includes(weekday(d))) return false;
   if (c.start_date && d < c.start_date) return false;
   if (c.end_date && d > c.end_date) return false;
-  return true;
+  return inChosenWeeks(c.weeks, terms, d);
 }
 
 export function planDay(input: PlanInput): PlanResult {
@@ -279,7 +279,7 @@ export function planDay(input: PlanInput): PlanResult {
 
   const routines = alive(snap.routines);
   const mealMin = (d: ISODate) =>
-    routines.filter((r) => r.flexible && routineActiveOn(r, d)).reduce((a, r) => a + (r.duration_min ?? 30), 0);
+    routines.filter((r) => r.flexible && routineActiveOn(r, d, snap.terms)).reduce((a, r) => a + (r.duration_min ?? 30), 0);
 
   const dayCap = (d: ISODate) => {
     if (!isWeekend(d)) return s.weekdayCapMin;
@@ -468,7 +468,7 @@ export function planDay(input: PlanInput): PlanResult {
   // Standing commitments (e.g. LSAT prep) take tomorrow's leftover time.
   const commitItems: WorkItem[] = [];
   for (const c of alive(snap.commitments)) {
-    if (!commitmentActiveOn(c, planDate)) continue;
+    if (!commitmentActiveOn(c, planDate, snap.terms)) continue;
     const perDay = Math.min(
       c.max_per_day_min ?? 120,
       r5((c.hours_per_week * 60) / Math.max(1, c.days.length || 5)),
@@ -513,7 +513,7 @@ export function planDay(input: PlanInput): PlanResult {
   const stamp = input.generatedAt ?? new Date().toISOString();
 
   // Meals first, as close to their preferred time as possible.
-  for (const r of routines.filter((x) => x.flexible && routineActiveOn(x, planDate))) {
+  for (const r of routines.filter((x) => x.flexible && routineActiveOn(x, planDate, snap.terms))) {
     const dur = r.duration_min ?? 30;
     const pref = r.preferred_min ?? r.start_min;
     const free = gaps(busy, r.start_min, r.end_min).filter(([a, b]) => b - a >= dur);

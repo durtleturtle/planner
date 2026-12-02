@@ -152,3 +152,60 @@ describe('scheduling', () => {
     expect(fri).toBeGreaterThan(perTaskDayCap(3, S));
   });
 });
+
+describe('weeks of the quarter', () => {
+  it('numbers weeks from the first Monday of classes, with finals as week 11', async () => {
+    const { termWeek, inChosenWeeks } = await import('../src/core/recurrence');
+    const { DEFAULT_TERMS } = await import('../src/core/defaults');
+    expect(termWeek(DEFAULT_TERMS, '2027-01-04')).toBe(1); // Mon, first day of winter classes
+    expect(termWeek(DEFAULT_TERMS, '2027-01-10')).toBe(1); // that Sunday
+    expect(termWeek(DEFAULT_TERMS, '2027-01-11')).toBe(2);
+    expect(termWeek(DEFAULT_TERMS, '2027-03-12')).toBe(10); // last day of classes
+    expect(termWeek(DEFAULT_TERMS, '2027-03-15')).toBe(11); // finals week
+    expect(termWeek(DEFAULT_TERMS, '2027-03-25')).toBeNull(); // spring break
+    expect(inChosenWeeks([2, 4], DEFAULT_TERMS, '2027-01-12')).toBe(true);
+    expect(inChosenWeeks([2, 4], DEFAULT_TERMS, '2027-01-19')).toBe(false);
+    expect(inChosenWeeks(null, DEFAULT_TERMS, '2027-01-19')).toBe(true);
+  });
+
+  it('only puts a club meeting on the calendar in its weeks', async () => {
+    const { expand } = await import('../src/core/recurrence');
+    const club = {
+      id: 'club', name: 'Pre-law society', days: ['Wed' as const], start_min: 18 * 60, end_min: 19 * 60,
+      calendar: 'club' as const, active: true, weeks: [2, 4, 6],
+    };
+    const snap = { ...snapshot([]), routines: [club] };
+    const dates = expand(snap, '2027-01-04', '2027-03-20').filter((o) => o.routineId === 'club').map((o) => o.date);
+    expect(dates).toEqual(['2027-01-13', '2027-01-27', '2027-02-10']);
+  });
+
+  it('marks holidays inside class weeks as no-class days, and drops the classes', async () => {
+    const { expand, noClassDays } = await import('../src/core/recurrence');
+    const snap = snapshot([]);
+    const off = noClassDays(snap, '2027-01-04', '2027-03-12');
+    expect(off.get('2027-01-18')).toMatch(/King/);
+    expect(off.get('2027-02-15')).toMatch(/Presidents/);
+    expect(off.has('2027-01-17')).toBe(false); // Sunday: not a class day anyway
+    const classesMon = (d: string) => expand(snap, d, d).filter((o) => o.calendar === 'class').length;
+    expect(classesMon('2027-01-18')).toBe(0);
+    expect(classesMon('2027-01-11')).toBeGreaterThan(0);
+  });
+});
+
+describe('remembering difficulty', () => {
+  it('suggests the difficulty you usually give, most specific match first', async () => {
+    const { suggestDifficulty } = await import('../src/core/estimate');
+    const past = [
+      task({ id: '1', title: 'PS 1', course_id: 'econ', type: 'assignment', difficulty: 4 }),
+      task({ id: '2', title: 'PS 2', course_id: 'econ', type: 'assignment', difficulty: 5 }),
+      task({ id: '3', title: 'PS 3', course_id: 'econ', type: 'assignment', difficulty: 4 }),
+      task({ id: '4', title: 'Ch 1', course_id: 'econ', type: 'reading', difficulty: 2 }),
+      task({ id: '5', title: 'Ch 1', course_id: 'hieu', type: 'reading', difficulty: 3 }),
+      task({ id: '6', title: 'Ch 2', course_id: 'hieu', type: 'reading', difficulty: 3 }),
+    ];
+    expect(suggestDifficulty(past, { id: 'n', course_id: 'econ', type: 'assignment' })).toBe(4);
+    expect(suggestDifficulty(past, { id: 'n', course_id: 'econ', type: 'reading' })).toBe(2);
+    expect(suggestDifficulty(past, { id: 'n', course_id: 'mgt', type: 'reading' })).toBe(3); // same type
+    expect(suggestDifficulty(past, { id: 'n', course_id: 'mgt', type: 'exam' })).toBeNull();
+  });
+});

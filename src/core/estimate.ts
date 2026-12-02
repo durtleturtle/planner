@@ -301,3 +301,27 @@ export function workWindow(
   if (start > target) start = target;
   return { start, target, overdue: false, sessions: null };
 }
+
+/**
+ * Difficulty you usually give this kind of task, learned from your own
+ * ratings: the median of your last few tasks in the same course and type,
+ * then the same course, then the same type. Null until there's history.
+ */
+export function suggestDifficulty(
+  tasks: Task[],
+  t: Pick<Task, 'id' | 'course_id' | 'type'>,
+): Task['difficulty'] {
+  const rated = tasks.filter((x) => !x.deleted && x.id !== t.id && x.difficulty);
+  const recent = (xs: Task[]) => xs.slice(-5).map((x) => x.difficulty!);
+  const median = (xs: number[]) => {
+    const s = [...xs].sort((a, b) => a - b);
+    return s[Math.floor((s.length - 1) / 2)] as Task['difficulty'];
+  };
+  const tiers = [
+    rated.filter((x) => x.course_id === (t.course_id ?? null) && x.type === t.type && (t.course_id || !x.course_id)),
+    t.course_id ? rated.filter((x) => x.course_id === t.course_id) : [],
+    rated.filter((x) => x.type === t.type),
+  ];
+  for (const tier of tiers) if (tier.length >= 2 || (tier === tiers[0] && tier.length >= 1)) return median(recent(tier));
+  return null;
+}

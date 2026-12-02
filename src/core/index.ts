@@ -7,3 +7,5 @@ export * from './recurrence';
 export * from './estimate';
 export { planDay, dayToPlan, type PlanInput, type PlanResult } from './planner';
 export * from './quickadd';
+export * from './tags';
+export * from './ics';

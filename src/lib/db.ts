@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
-  Area, CalEvent, Commitment, Course, CourseMeeting, Plan, Routine, SettingsRow, Task, Term,
+  Area, CalEvent, Commitment, Course, CourseMeeting, Goal, Plan, Routine, SettingsRow, Task, Term,
 } from '../core/types';
 
 /** Local-only bookkeeping on every row. Never sent to the server. */
@@ -17,7 +17,7 @@ export interface Meta {
 }
 
 export const TABLES = [
-  'areas', 'terms', 'courses', 'meetings', 'events', 'tasks', 'routines', 'commitments', 'plans', 'settings',
+  'areas', 'terms', 'courses', 'meetings', 'events', 'tasks', 'routines', 'commitments', 'plans', 'settings', 'goals',
 ] as const;
 export type TableName = (typeof TABLES)[number];
 
@@ -32,6 +32,7 @@ class PlannerDB extends Dexie {
   commitments!: Table<L<Commitment>, string>;
   plans!: Table<L<Plan>, string>;
   settings!: Table<L<SettingsRow>, string>;
+  goals!: Table<L<Goal>, string>;
   meta!: Table<Meta, string>;
 
   constructor() {
@@ -49,6 +50,8 @@ class PlannerDB extends Dexie {
       settings: 'id, _dirty',
       meta: 'key',
     });
+    // v2: short- and long-term goals.
+    this.version(2).stores({ goals: 'id, horizon, _dirty' });
   }
 }
 

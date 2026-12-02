@@ -218,6 +218,36 @@ button.item:hover { background: var(--bg-soft); }
   border-radius: 7px; padding: 2px 8px; font-size: 12.5px; font-weight: 600; max-width: 100%;
 }
 
+/* ---------- Course identifier colors ---------- */
+.id-red { --id: #e5484d; --id-bg: #ffe3e1; --id-ink: #a1221f; }
+.id-orange { --id: #f0882b; --id-bg: #ffead4; --id-ink: #8f4a0c; }
+.id-yellow { --id: #e2b400; --id-bg: #fff4c2; --id-ink: #6e5600; }
+.id-green { --id: #35b067; --id-bg: #daf5e3; --id-ink: #1b6539; }
+.id-teal { --id: #22aeb0; --id-bg: #d4f4f3; --id-ink: #0f5f60; }
+.id-blue { --id: #3b82f6; --id-bg: #dde9ff; --id-ink: #1c4ca0; }
+.id-purple { --id: #8b5cf6; --id-bg: #ece4ff; --id-ink: #4c2a9a; }
+.id-pink { --id: #e5579a; --id-bg: #ffe0ef; --id-ink: #8d1f55; }
+.id-gray { --id: #8a8a87; --id-bg: #ececea; --id-ink: #484846; }
+.id-brown { --id: #a8714a; --id-bg: #f3e6dc; --id-ink: #6a4126; }
+/* Text before a colon, highlighted. */
+.tag {
+  display: inline-block; font-weight: 700; border-radius: 5px; padding: 0 5px; margin-right: 5px;
+  background: color-mix(in srgb, var(--c, #888) 22%, #fff); color: var(--c-ink, inherit); line-height: 1.45;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap;
+}
+.tag[class*='id-'] { background: var(--id-bg); color: var(--id-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--id) 35%, transparent); }
+/* A course's color as a stripe on its classes, tasks and work blocks. */
+.ev.has-id { border-left: 4px solid var(--id); }
+.ag.has-id .bar { background: var(--id); }
+.cdot { width: 8px; height: 8px; border-radius: 50%; background: var(--id); display: inline-block; flex-shrink: 0; }
+.chip.id { background: var(--id-bg); color: var(--id-ink); }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; background: var(--id); box-shadow: 0 0 0 1px var(--line-strong); padding: 0; }
+.swatch.on { box-shadow: 0 0 0 2px var(--text); }
+/* Days without classes */
+.noclass { font-size: 10.5px; font-weight: 700; color: var(--holiday-ink); background: var(--holiday-bg); border-radius: 5px; padding: 1px 5px; display: inline-block; margin-top: 2px; white-space: nowrap; }
+.tg-col.noclass-day { background: repeating-linear-gradient(135deg, transparent, transparent 10px, rgba(69, 192, 113, .06) 10px, rgba(69, 192, 113, .06) 20px); }
+
 /* ---------- Time grid ---------- */
 .tg { position: relative; display: flex; border-top: 1px solid var(--line); }
 .tg-hours { width: 52px; flex-shrink: 0; position: relative; }
@@ -244,6 +274,8 @@ button.item:hover { background: var(--bg-soft); }
 }
 .ev:hover { filter: brightness(.98); z-index: 3; }
 .ev .t { font-weight: 650; }
+.ev .t.wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 2); overflow: hidden; word-break: break-word; }
+.ev .t.wrap .tag { margin-bottom: 1px; }
 .ev.done { opacity: .55; }
 .ev.done .t { text-decoration: line-through; }
 .ev.planner { background: repeating-linear-gradient(135deg, var(--c-bg), var(--c-bg) 8px, color-mix(in srgb, var(--c-bg) 70%, #fff) 8px, color-mix(in srgb, var(--c-bg) 70%, #fff) 16px); }
@@ -276,6 +308,8 @@ button.item:hover { background: var(--bg-soft); }
 .mnum { font-size: 13px; font-weight: 650; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; }
 .mcell.today .mnum { background: var(--danger); color: #fff; }
 .mev { font-size: 11.5px; border-radius: 5px; padding: 1px 5px; background: var(--c-bg); color: var(--c-ink); font-weight: 600; }
+.mev.has-id { box-shadow: inset 3px 0 0 var(--id); }
+.mev .tag { padding: 0 3px; margin-right: 3px; }
 .mdots { display: none; gap: 3px; flex-wrap: wrap; }
 @media (max-width: 760px) {
   .mcell { min-height: 58px; align-items: center; }
@@ -320,3 +354,9 @@ button.item:hover { background: var(--bg-soft); }
 
 .kbd { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--bg-sunk); border-radius: 5px; padding: 1px 5px; }
 .page-head h1 { min-width: fit-content; }
+
+/* ---------- Goals ---------- */
+.progress.wide { width: 100%; }
+.goal .step { padding: 3px 0; gap: 10px; cursor: pointer; }
+.goal .step.done span { color: var(--text-3); text-decoration: line-through; }
+.clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

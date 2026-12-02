@@ -140,6 +140,8 @@ export interface Routine extends Row {
   active_until?: ISODate | null;
   active: boolean;
   skip_holidays?: boolean;
+  /** Only these weeks of the quarter (1–10, 11 = finals week). Empty = every week. */
+  weeks?: number[] | null;
   /** Fixed routines block time like a class. Flexible ones are placed nightly. */
 }
 
@@ -154,6 +156,8 @@ export interface Commitment extends Row {
   area_id?: string | null;
   start_date?: ISODate | null;
   end_date?: ISODate | null;
+  /** Only these weeks of the quarter (1–10, 11 = finals week). Empty = every week. */
+  weeks?: number[] | null;
   active: boolean;
   notes?: string | null;
 }
@@ -179,6 +183,24 @@ export interface Plan extends Row {
   notified_morning?: boolean;
 }
 
+export interface GoalStep {
+  id: string;
+  text: string;
+  done: boolean;
+}
+export type GoalHorizon = 'short' | 'long';
+export interface Goal extends Row {
+  title: string;
+  horizon: GoalHorizon; // short-term (this quarter) or long-term
+  area_id?: string | null;
+  target_date?: ISODate | null;
+  why?: string | null;
+  steps: GoalStep[];
+  done?: boolean;
+  done_at?: string | null;
+  sort?: number | null;
+}
+
 export interface SettingsRow extends Row {
   data: Settings;
 }
@@ -192,6 +214,10 @@ export interface PushSub extends Row {
 /** Everything the planner can be tuned with. Edited on the Settings screen. */
 export interface Settings {
   timezone: string;
+  // Display
+  weekStart: 'Sun' | 'Mon';
+  classTag: 'location' | 'code'; // what shows as the highlighted tag on class blocks
+  rememberDifficulty: boolean; // suggest difficulty from your past tasks
   // Schedule
   dayStart: number; // earliest work block, minutes
   softEnd: number; // aim to be done by

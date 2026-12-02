@@ -9,18 +9,20 @@ import { seedIfEmpty } from './lib/seed';
 import { currentUserId } from './lib/supabase';
 import { getSyncState, onSyncState, syncNow, type SyncState } from './lib/sync';
 import { CalendarView } from './ui/CalendarView';
-import { Icon, ToastHost } from './ui/common';
+import { Icon, IdColorProvider, ToastHost } from './ui/common';
 import { EventSheet, type EventTarget } from './ui/EventSheet';
+import { GoalsView } from './ui/GoalsView';
 import { SetupView, type SetupSection } from './ui/SetupView';
 import { TaskSheet } from './ui/TaskSheet';
 import { TasksView } from './ui/TasksView';
 import { TodayView } from './ui/TodayView';
 
-type Tab = 'today' | 'calendar' | 'tasks' | 'setup';
+type Tab = 'today' | 'calendar' | 'tasks' | 'goals' | 'setup';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'today', label: 'Today', icon: 'today' },
   { id: 'calendar', label: 'Calendar', icon: 'calendar' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks' },
+  { id: 'goals', label: 'Goals', icon: 'target' },
   { id: 'setup', label: 'Setup', icon: 'setup' },
 ];
 
@@ -95,6 +97,7 @@ export default function App() {
 
   return (
     <ToastHost>
+     <IdColorProvider courses={snap.courses} tasks={snap.tasks}>
       <div className="app">
         <nav className="nav">
           <div className="brand"><span className="logo" />Planner</div>
@@ -116,6 +119,7 @@ export default function App() {
               <CalendarView snap={snap} now={now} onOpenOcc={openOcc} onOpenTask={(t) => openTask(t)} onNewEvent={newEvent} />
             )}
             {tab === 'tasks' && <TasksView snap={snap} now={now} onOpenTask={openTask} />}
+            {tab === 'goals' && <GoalsView snap={snap} today={now.date} />}
             {tab === 'setup' && <SetupView snap={snap} initial={section} />}
           </div>
         </main>
@@ -137,6 +141,7 @@ export default function App() {
           onGoSetup={(sec) => { setEvt(null); go('setup', sec); }} />
       )}
       {task && <TaskSheet task={task.t} isNew={task.isNew} snap={snap} onClose={() => setTask(null)} />}
+     </IdColorProvider>
     </ToastHost>
   );
 }

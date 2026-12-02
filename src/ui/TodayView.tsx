@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { addDays, fmtDay, fmtDuration, fmtTime, relDay } from '../core/dates';
-import { expand, type Occurrence, type Snapshot } from '../core/recurrence';
+import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
 import type { ISODate, Settings, Task } from '../core/types';
 import { runPlanner } from '../lib/autoplan';
 import { patch } from '../lib/repo';
 import { syncNow } from '../lib/sync';
-import { calClass, Check, courseLabel, Icon, Seg, TYPE_EMOJI, TYPE_LABEL, useMedia, useToast } from './common';
+import { calClass, Check, courseLabel, Icon, idClass, Seg, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
 import { setDone } from './TaskSheet';
+import { nextSteps, toggleStep } from './GoalsView';
 import { TimeGrid } from './TimeGrid';
 
 interface Props {
@@ -20,12 +21,15 @@ interface Props {
 
 export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: Props) {
   const toast = useToast();
+  const ids = useIdColors();
   const [offset, setOffset] = useState(() => (now.minute >= s.planAt - 60 ? 1 : 0));
   const [mode, setMode] = useState<'list' | 'grid'>('list');
   const [busy, setBusy] = useState(false);
   const wide = useMedia('(min-width: 1021px)');
   const date = addDays(now.date, offset);
   const occ = useMemo(() => expand(snap, date, date), [snap, date]);
+  const steps = nextSteps(snap.goals ?? []);
+  const noClass = useMemo(() => noClassDays(snap, date, date).get(date), [snap, date]);
   const timed = occ.filter((o) => o.start_min != null);
   const allDay = occ.filter((o) => o.start_min == null);
   const plan = snap.plans.find((p) => p.date === date);
@@ -73,7 +77,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         <button key={o.key} className={`ag ${calClass(o.calendar)}`} onClick={() => onOpenOcc(o)}>
           <span className="bar" />
           <span className="time">All day</span>
-          <span className="grow title">{o.title}</span>
+          <span className="grow title"><Tagged title={o.title} /></span>
         </button>
       ))}
       {timed.length === 0 && allDay.length === 0 && (
@@ -86,7 +90,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         return (
           <div key={o.key}>
             {gap >= 30 && <div className="gap-note">{fmtDuration(gap)} free</div>}
-            <div className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${past && !o.done ? ' past' : ''}`}
+            <div className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${past && !o.done ? ' past' : ''}${idClass(ids.colorOf(o))}`}
               role="button" tabIndex={0} onClick={() => onOpenOcc(o)} onKeyDown={(e) => e.key === 'Enter' && onOpenOcc(o)}>
               <span className="bar" />
               <span className="time">
@@ -94,10 +98,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
                 <div className="tiny" style={{ fontWeight: 500 }}>{fmtDuration(o.end_min! - o.start_min!)}</div>
               </span>
               <span className="grow" style={{ minWidth: 0 }}>
-                <div className="title ellipsis">{o.title}</div>
-                {(o.location || o.calendar === 'work') && (
+                <div className="title clamp2"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></div>
+                {((o.location && o.location !== o.tag) || o.calendar === 'work') && (
                   <div className="small ellipsis" style={{ opacity: 0.8 }}>
-                    {o.location ?? blockLabel(o)}
+                    {o.location && o.location !== o.tag ? o.location : blockLabel(o)}
                   </div>
                 )}
               </span>
@@ -156,7 +160,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               <Check on={t.status === 'done'} onClick={() => setDone(t, t.status !== 'done')} />
               <button className="grow" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => onOpenTask(t)}>
                 <div style={{ fontWeight: 560 }} className={t.status === 'done' ? 'faint' : ''}>
-                  {TYPE_EMOJI[t.type]} {t.title}
+                  {TYPE_EMOJI[t.type]} <Tagged title={t.title} color={ids.colorOf({ course_id: t.course_id })} />
                 </div>
                 <div className="tiny muted">
                   {[
@@ -183,13 +187,33 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         </div>
       </div>
 
+      {steps.length > 0 && (
+        <div className="card">
+          <div className="row" style={{ marginBottom: 6 }}>
+            <h3 className="grow">Next goal steps</h3>
+            <a className="small" href="#goals">All goals</a>
+          </div>
+          <div className="col" style={{ gap: 4 }}>
+            {steps.map(({ goal, step }) => (
+              <label key={step.id} className="row" style={{ gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+                <Check on={step.done} onClick={() => toggleStep(goal, step.id)} label={`Done: ${step.text}`} />
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <div className="small" style={{ fontWeight: 560 }}>{step.text}</div>
+                  <div className="tiny faint ellipsis">{goal.title}</div>
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
       {plan && plan.summary.tasks.length > 0 && (
         <div className="card">
           <h3 style={{ marginBottom: 6 }}>Where the time goes</h3>
           <div className="list">
             {plan.summary.tasks.map((x) => (
               <div key={x.id} className="item small">
-                <span className="grow ellipsis">{x.title}</span>
+                <span className="grow ellipsis"><Tagged title={x.title} /></span>
                 <span className="muted">{fmtDuration(x.minutes)}</span>
                 {x.remainingAfter > 0 && <span className="faint tiny">{fmtDuration(x.remainingAfter)} left after</span>}
               </div>
@@ -221,7 +245,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
       <div className="page-head">
         <div className="grow">
           <h1>{relDay(date, now.date)}</h1>
-          <div className="muted">{fmtDay(date, { long: true })}</div>
+          <div className="muted">
+            {fmtDay(date, { long: true })}
+            {noClass && <span className="noclass" style={{ marginLeft: 8 }}>No classes · {noClass}</span>}
+          </div>
         </div>
         <Seg value={String(offset)} onChange={(v) => setOffset(Number(v))}
           options={[{ value: '0', label: 'Today' }, { value: '1', label: 'Tomorrow' }]} />

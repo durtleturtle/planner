@@ -10,7 +10,7 @@ import { SETTINGS_ID } from './seed';
 const live = <T extends { deleted?: boolean }>(xs: T[]) => xs.filter((x) => !x.deleted);
 
 export async function loadSnapshot(): Promise<Snapshot> {
-  const [areas, terms, courses, meetings, events, tasks, routines, commitments, plans, settings] = await Promise.all([
+  const [areas, terms, courses, meetings, events, tasks, routines, commitments, plans, settings, goals] = await Promise.all([
     db.areas.toArray(),
     db.terms.toArray(),
     db.courses.toArray(),
@@ -21,6 +21,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
     db.commitments.toArray(),
     db.plans.toArray(),
     db.settings.get(SETTINGS_ID),
+    db.goals.toArray(),
   ]);
   return {
     areas: live(areas).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
@@ -32,6 +33,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
     routines: live(routines),
     commitments: live(commitments),
     plans: live(plans),
+    goals: live(goals).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
     settings: settings ?? null,
   };
 }

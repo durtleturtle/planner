@@ -42,8 +42,14 @@ export function dateRange(from: ISODate, to: ISODate): ISODate[] {
 }
 
 /** Monday of the week containing d. */
-export function startOfWeek(d: ISODate): ISODate {
-  return addDays(d, -DAYS.indexOf(weekday(d)));
+/** First day of d's week. Weeks start on Sunday unless you choose Monday in Setup. */
+export function startOfWeek(d: ISODate, weekStart: 'Sun' | 'Mon' = 'Sun'): ISODate {
+  return addDays(d, -orderedDays(weekStart).indexOf(weekday(d)));
+}
+
+/** The seven days in display order. */
+export function orderedDays(weekStart: 'Sun' | 'Mon' = 'Sun'): Day[] {
+  return weekStart === 'Sun' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : DAYS;
 }
 
 export function startOfMonth(d: ISODate): ISODate {

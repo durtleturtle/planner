@@ -2,11 +2,12 @@ import { useEffect, useRef } from 'react';
 import { fmtTime, weekday } from '../core/dates';
 import type { Occurrence } from '../core/recurrence';
 import type { ISODate } from '../core/types';
-import { calClass, Check } from './common';
+import { calClass, Check, idClass, Tagged, useIdColors } from './common';
 
 export interface AllDayItem {
   key: string;
   label: string;
+  color?: import('../core/types').ColorName | null;
   cls: string;
   onClick?: () => void;
 }
@@ -21,6 +22,8 @@ interface Props {
   endHour?: number;
   hourHeight?: number;
   showHeader?: boolean;
+  /** Days with no classes, and why (e.g. "Martin Luther King Jr. Day"). */
+  noClass?: Map<ISODate, string>;
   onOpen: (o: Occurrence) => void;
   onToggle?: (o: Occurrence) => void;
   onEmpty?: (date: ISODate, minute: number) => void;
@@ -59,8 +62,9 @@ function lanes(items: Occurrence[]) {
 
 export function TimeGrid({
   days, items, allDay, today, nowMinute, startHour = 6, endHour = 23, hourHeight = 48, showHeader = true,
-  onOpen, onToggle, onEmpty,
+  noClass, onOpen, onToggle, onEmpty,
 }: Props) {
+  const ids = useIdColors();
   const scroller = useRef<HTMLDivElement>(null);
   const top = (m: number) => ((m - startHour * 60) / 60) * hourHeight;
   const height = (endHour - startHour) * hourHeight;
@@ -84,6 +88,7 @@ export function TimeGrid({
               <div key={d} className={`tg-head-col${d === today ? ' today' : ''}`}>
                 <div className="wd">{weekday(d)}</div>
                 <div className="dn">{Number(d.slice(8))}</div>
+                {noClass?.has(d) && <div><span className="noclass" title={noClass.get(d)}>No classes</span></div>}
               </div>
             ))}
           </div>
@@ -98,7 +103,7 @@ export function TimeGrid({
                 {(allDay![d] ?? []).map((a) => (
                   <button key={a.key} className={`pill ${a.cls}`} style={{ border: 0, cursor: a.onClick ? 'pointer' : 'default' }}
                     onClick={a.onClick}>
-                    <span className="ellipsis">{a.label}</span>
+                    <span className="ellipsis"><Tagged title={a.label} color={a.color} /></span>
                   </button>
                 ))}
               </div>
@@ -119,7 +124,7 @@ export function TimeGrid({
             const dayItems = items.filter((o) => o.date === d && o.start_min != null && o.end_min != null);
             const layout = lanes(dayItems);
             return (
-              <div key={d} className={`tg-col${d === today && days.length > 1 ? ' today' : ''}`}
+              <div key={d} className={`tg-col${d === today && days.length > 1 ? ' today' : ''}${noClass?.has(d) ? ' noclass-day' : ''}`}
                 onClick={(e) => {
                   if (!onEmpty || e.target !== e.currentTarget) return;
                   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -140,9 +145,12 @@ export function TimeGrid({
                   const h = Math.max(18, top(o.end_min!) - top(o.start_min!) - 2);
                   const w = 100 / l.of;
                   const isWork = o.calendar === 'work';
+                  const idc = ids.colorOf(o);
+                  // Tall blocks let the title wrap (tag on one line, name on the next) and keep a line for the time.
+                  const lines = Math.max(1, Math.floor((h - 6) / 15) - (h > 32 ? 1 : 0));
                   return (
                     <button key={o.key}
-                      className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}`}
+                      className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}${idClass(idc)}`}
                       style={{
                         top: top(o.start_min!) + 1,
                         height: h,
@@ -152,11 +160,14 @@ export function TimeGrid({
                       }}
                       onClick={() => onOpen(o)}
                       title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}`}>
-                      <div className="t ellipsis" style={{ paddingRight: isWork && onToggle ? 22 : 0 }}>{o.title}</div>
+                      <div className={`t ${lines > 1 ? 'wrap' : 'ellipsis'}`}
+                        style={{ paddingRight: isWork && onToggle ? 22 : 0, ['--lines' as string]: lines }}>
+                        <Tagged title={o.title} tag={o.tag} label={o.label} color={idc} />
+                      </div>
                       {h > 32 && (
                         <div className="ellipsis" style={{ opacity: 0.8 }}>
                           {fmtTime(o.start_min!, true)}–{fmtTime(o.end_min!, true)}
-                          {o.location ? ` · ${o.location}` : ''}
+                          {o.location && o.tag !== o.location ? ` · ${o.location}` : ''}
                         </div>
                       )}
                       {isWork && onToggle && h >= 26 && (
