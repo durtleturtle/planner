@@ -1,0 +1,236 @@
+// Shared data model. Used by the app (stored in IndexedDB) and by the nightly
+// cloud job (stored in Supabase). Dates are local "YYYY-MM-DD" strings and
+// times are minutes after local midnight, so a 9:30 class is 570.
+
+export type ISODate = string; // "2027-01-04"
+export type Day = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun';
+export const DAYS: Day[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Columns every synced row has. */
+export interface Row {
+  id: string;
+  updated_at?: string; // set by the server on every write
+  deleted?: boolean; // soft delete so other devices learn about it
+}
+
+export type AreaKind = 'school' | 'personal';
+export interface Area extends Row {
+  name: string;
+  kind: AreaKind;
+  color: ColorName;
+  sort?: number;
+}
+
+export type ColorName =
+  | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink' | 'gray' | 'brown';
+
+export type Workload = 'Light' | 'Average' | 'Heavy';
+
+export interface Term extends Row {
+  name: string; // "Winter 2027"
+  classes_start: ISODate;
+  classes_end: ISODate;
+  finals_start?: ISODate | null;
+  finals_end?: ISODate | null;
+}
+
+export interface Course extends Row {
+  code: string; // "ECON 181"
+  title?: string | null;
+  term: string; // matches Term.name
+  workload?: Workload | null;
+  instructor?: string | null;
+  instructor_email?: string | null;
+  office_hours?: string | null;
+  site?: string | null;
+  color?: ColorName | null;
+  area_id?: string | null;
+  notes?: string | null;
+}
+
+export type MeetingKind = 'Lecture' | 'Section' | 'Discussion' | 'Lab' | 'Seminar' | 'Office Hours';
+export interface CourseMeeting extends Row {
+  course_id: string;
+  kind: MeetingKind;
+  days: Day[];
+  start_min: number;
+  end_min: number;
+  location?: string | null;
+}
+
+/** Which colored calendar an event belongs to. */
+export type CalendarKind =
+  | 'key' // Key Dates (red)
+  | 'class' // Classes (purple)
+  | 'club' // Social / Clubs (orange)
+  | 'holiday' // Holidays & breaks (green)
+  | 'work' // Work blocks made by the planner (blue)
+  | 'personal' // Personal (teal)
+  | 'meal' // Meals (yellow)
+  | 'workout'; // Workouts (pink)
+
+export type EventSource = 'manual' | 'planner' | 'override';
+
+export interface CalEvent extends Row {
+  title: string;
+  calendar: CalendarKind;
+  date: ISODate;
+  end_date?: ISODate | null; // all-day events spanning several days
+  start_min?: number | null; // null = all day
+  end_min?: number | null;
+  location?: string | null;
+  notes?: string | null;
+  course_id?: string | null;
+  area_id?: string | null;
+  task_id?: string | null; // work blocks point at their task
+  source: EventSource;
+  /** For overrides: "routine:<id>:<date>" or "class:<meetingId>:<date>". For planner rows: "plan:<date>:...". */
+  source_key?: string | null;
+  cancelled?: boolean; // override that removes one occurrence
+  done?: boolean;
+  /** Set on planner rows: the date of the plan that made it. */
+  plan_date?: ISODate | null;
+}
+
+export type TaskType =
+  | 'assignment' | 'exam' | 'quiz' | 'reading' | 'study' | 'writing' | 'task' | 'errand';
+export type Size = 'S' | 'M' | 'L' | 'XL';
+export type TaskStatus = 'todo' | 'doing' | 'done';
+export type Took = 'less' | 'expected' | 'more';
+
+export interface Task extends Row {
+  title: string;
+  type: TaskType;
+  course_id?: string | null;
+  area_id?: string | null;
+  due_date: ISODate | null;
+  due_min?: number | null; // time it's due, if it matters
+  size?: Size | null;
+  pages?: number | null;
+  est_min?: number | null; // your own estimate (minutes)
+  predicted_min?: number | null; // the planner's estimate
+  progress?: number | null; // 0-100, set by you
+  status: TaskStatus;
+  done_at?: string | null;
+  took?: Took | null;
+  difficulty?: 1 | 2 | 3 | 4 | 5 | null;
+  urgent?: boolean;
+  start_date?: ISODate | null; // don't schedule before this date
+  do_date?: ISODate | null; // next day the planner scheduled it
+  notes?: string | null;
+}
+
+export type RoutineCalendar = 'club' | 'personal' | 'meal' | 'workout' | 'key';
+export interface Routine extends Row {
+  name: string;
+  days: Day[];
+  start_min: number; // fixed start, or window start if flexible
+  end_min: number; // fixed end, or window end if flexible
+  flexible?: boolean; // placed by the planner inside the window
+  duration_min?: number | null; // for flexible routines
+  preferred_min?: number | null; // for flexible routines: ideal start
+  calendar: RoutineCalendar;
+  area_id?: string | null;
+  location?: string | null;
+  active_from?: ISODate | null;
+  active_until?: ISODate | null;
+  active: boolean;
+  skip_holidays?: boolean;
+  /** Fixed routines block time like a class. Flexible ones are placed nightly. */
+}
+
+export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'any';
+export interface Commitment extends Row {
+  name: string;
+  hours_per_week: number;
+  max_per_day_min?: number | null;
+  days: Day[];
+  preferred: TimeOfDay;
+  difficulty?: 1 | 2 | 3 | 4 | 5 | null;
+  area_id?: string | null;
+  start_date?: ISODate | null;
+  end_date?: ISODate | null;
+  active: boolean;
+  notes?: string | null;
+}
+
+export interface PlanSummary {
+  totalWorkMin: number;
+  tasks: { id: string; title: string; minutes: number; remainingAfter: number; dueDate: ISODate | null }[];
+  atRisk: { id: string; title: string; dueDate: ISODate | null; shortMin: number }[];
+  overdue: { id: string; title: string; dueDate: ISODate | null }[];
+  doneToday: { id: string; title: string }[];
+  missedBlocks: { taskId: string | null; title: string; minutes: number }[];
+  dueTomorrow: { id: string; title: string }[];
+  firstItem?: { title: string; start_min: number } | null;
+  notes: string[];
+}
+
+export interface Plan extends Row {
+  date: ISODate; // the day this plan is for
+  generated_at: string;
+  generated_by: 'cloud' | 'device';
+  summary: PlanSummary;
+  notified_night?: boolean;
+  notified_morning?: boolean;
+}
+
+export interface SettingsRow extends Row {
+  data: Settings;
+}
+
+export interface PushSub extends Row {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  device?: string | null;
+}
+
+/** Everything the planner can be tuned with. Edited on the Settings screen. */
+export interface Settings {
+  timezone: string;
+  // Schedule
+  dayStart: number; // earliest work block, minutes
+  softEnd: number; // aim to be done by
+  hardEnd: number; // never past
+  lightMorningUntil: number; // before this only light tasks
+  peakStart: number; // best focus window
+  peakEnd: number;
+  weekdayCapMin: number; // max work per weekday
+  weekendMode: 'deadline-only' | 'half' | 'normal';
+  maxBlockMin: number;
+  minBlockMin: number;
+  breakMin: number;
+  maxBigTasksPerDay: number;
+  smallTaskMin: number; // tasks at or under this don't count toward the limit
+  // Estimates (minutes, before scaling)
+  est: {
+    shortWriting: number;
+    paragraph: number;
+    paper: number;
+    paperPerPage: number;
+    pagesPerHour: number;
+    readingDefault: number;
+    problemSet: number;
+    quizPrep: number;
+    examPrep: Record<Workload, number>;
+    examStartDays: Record<Workload, number>;
+    midtermRatio: number;
+    article: number;
+    presentation: number;
+    studySession: number;
+    admin: number;
+    errand: number;
+    assignment: number;
+  };
+  // Scaling
+  overrun: number; // 1.25 = things take 25% longer than you think
+  workloadScale: Record<Workload, number>;
+  sizeScale: Record<Size, number>;
+  // Lead time: days before due to be finished
+  leadDays: Record<Size, number>;
+  // Notifications
+  nightNotify: boolean;
+  morningNotify: boolean;
+  morningAt: number;
+  planAt: number; // nightly plan time (22:00)
+}

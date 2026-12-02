@@ -1,0 +1,201 @@
+-- Planner database. Paste this whole file into Supabase › SQL Editor › New query › Run.
+set client_min_messages = warning;
+-- Safe to run again: it only creates what's missing.
+
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at := clock_timestamp();
+  return new;
+end $$;
+
+-- Every table gets the same bookkeeping columns, an index for sync, the
+-- updated_at trigger, and row-level security so only you can see your rows.
+create or replace function public.planner_setup_table(t text) returns void
+language plpgsql as $$
+begin
+  execute format('alter table public.%I enable row level security', t);
+  execute format('create index if not exists %I on public.%I (user_id, updated_at)', t || '_sync_idx', t);
+  execute format('drop trigger if exists %I on public.%I', t || '_touch', t);
+  execute format('create trigger %I before insert or update on public.%I for each row execute function public.touch_updated_at()', t || '_touch', t);
+  execute format('drop policy if exists "own rows" on public.%I', t);
+  execute format('create policy "own rows" on public.%I for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+end $$;
+
+create table if not exists public.areas (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  name text not null,
+  kind text not null default 'personal',
+  color text,
+  sort int
+);
+
+create table if not exists public.terms (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  name text not null,
+  classes_start date,
+  classes_end date,
+  finals_start date,
+  finals_end date
+);
+
+create table if not exists public.courses (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  code text not null,
+  title text,
+  term text,
+  workload text,
+  instructor text,
+  instructor_email text,
+  office_hours text,
+  site text,
+  color text,
+  area_id text,
+  notes text
+);
+
+create table if not exists public.meetings (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  course_id text,
+  kind text,
+  days text[] not null default '{}',
+  start_min int,
+  end_min int,
+  location text
+);
+
+create table if not exists public.events (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  title text not null default '',
+  calendar text not null,
+  date date not null,
+  end_date date,
+  start_min int,
+  end_min int,
+  location text,
+  notes text,
+  course_id text,
+  area_id text,
+  task_id text,
+  source text not null default 'manual',
+  source_key text,
+  cancelled boolean,
+  done boolean,
+  plan_date date
+);
+
+create table if not exists public.tasks (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  title text not null,
+  type text not null default 'assignment',
+  course_id text,
+  area_id text,
+  due_date date,
+  due_min int,
+  size text,
+  pages real,
+  est_min real,
+  predicted_min real,
+  progress real,
+  status text not null default 'todo',
+  done_at timestamptz,
+  took text,
+  difficulty int,
+  urgent boolean,
+  start_date date,
+  do_date date,
+  notes text
+);
+
+create table if not exists public.routines (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  name text not null,
+  days text[] not null default '{}',
+  start_min int not null,
+  end_min int not null,
+  flexible boolean,
+  duration_min int,
+  preferred_min int,
+  calendar text not null,
+  area_id text,
+  location text,
+  active_from date,
+  active_until date,
+  active boolean not null default true,
+  skip_holidays boolean
+);
+
+create table if not exists public.commitments (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  name text not null,
+  hours_per_week real not null default 0,
+  max_per_day_min int,
+  days text[] not null default '{}',
+  preferred text not null default 'any',
+  difficulty int,
+  area_id text,
+  start_date date,
+  end_date date,
+  active boolean not null default true,
+  notes text
+);
+
+create table if not exists public.plans (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  date date not null,
+  generated_at timestamptz not null,
+  generated_by text not null,
+  summary jsonb not null default '{}',
+  notified_night boolean,
+  notified_morning boolean
+);
+
+create table if not exists public.settings (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  data jsonb not null default '{}'
+);
+
+create table if not exists public.push_subscriptions (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  endpoint text not null,
+  keys jsonb not null,
+  device text
+);
+
+select public.planner_setup_table(t) from unnest(array[
+  'areas', 'terms', 'courses', 'meetings', 'events', 'tasks', 'routines', 'commitments', 'plans', 'settings',
+  'push_subscriptions'
+]) as t;

@@ -1,0 +1,182 @@
+// The cloud job. GitHub Actions runs it every hour; it decides what's due:
+//   - at/after your plan time (10 pm): review today and plan tomorrow, then notify
+//   - at your morning time: send the morning summary
+// It uses the same planning code as the app, so results are identical.
+//
+// Needs: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and for notifications
+// VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (and optionally VAPID_SUBJECT).
+// Run with FORCE=night or FORCE=morning to do a step right now.
+
+import { createClient } from '@supabase/supabase-js';
+import webpush from 'web-push';
+import { addDays, fmtDuration, fmtTime, nowIn } from '../src/core/dates';
+import { withDefaults } from '../src/core/defaults';
+import { planDay } from '../src/core/planner';
+import { expand, type Snapshot } from '../src/core/recurrence';
+import type { Plan, PushSub } from '../src/core/types';
+
+const url = process.env.SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!url || !key) {
+  console.log('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set yet: nothing to do.');
+  process.exit(0);
+}
+const db = createClient(url, key, { auth: { persistSession: false } });
+const FORCE = process.env.FORCE ?? '';
+
+const TABLES = ['areas', 'terms', 'courses', 'meetings', 'events', 'tasks', 'routines', 'commitments', 'plans'] as const;
+
+async function all(table: string, userId: string) {
+  const out: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from(table).select('*').eq('user_id', userId).eq('deleted', false).range(from, from + 999);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out.map(({ user_id, updated_at, ...r }) => {
+    void user_id;
+    void updated_at;
+    return r;
+  });
+}
+
+async function loadUser(userId: string): Promise<Snapshot> {
+  const [areas, terms, courses, meetings, events, tasks, routines, commitments, plans] = await Promise.all(
+    TABLES.map((t) => all(t, userId)),
+  );
+  const { data: settings } = await db.from('settings').select('id,data').eq('user_id', userId).eq('deleted', false).limit(1);
+  return {
+    areas, terms, courses, meetings, events, tasks, routines, commitments, plans,
+    settings: (settings?.[0] as Snapshot['settings']) ?? null,
+  } as unknown as Snapshot;
+}
+
+async function upsert(table: string, userId: string, rows: object[]) {
+  for (let i = 0; i < rows.length; i += 200) {
+    const chunk = rows.slice(i, i + 200).map((r) => ({ ...r, user_id: userId }));
+    const { error } = await db.from(table).upsert(chunk, { onConflict: 'id' });
+    if (error) throw new Error(`${table}: ${error.message}`);
+  }
+}
+
+async function notify(userId: string, payload: { title: string; body: string; url?: string; tag: string }) {
+  const pub = process.env.VAPID_PUBLIC_KEY;
+  const priv = process.env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) {
+    console.log('No VAPID keys: skipping notification:', payload.title, '—', payload.body);
+    return 0;
+  }
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:planner@example.com', pub, priv);
+  const { data: subs } = await db.from('push_subscriptions').select('*').eq('user_id', userId).eq('deleted', false);
+  let sent = 0;
+  for (const s of (subs ?? []) as PushSub[]) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 6 * 3600 });
+      sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await db.from('push_subscriptions').update({ deleted: true }).eq('id', s.id);
+      else console.log('Push failed:', code, (e as Error).message);
+    }
+  }
+  return sent;
+}
+
+async function runNight(
+  userId: string, snap: Snapshot, planDate: string, now: { date: string; minute: number }, notifyNight = true,
+) {
+  const s = withDefaults(snap.settings?.data);
+  const existing = snap.plans.find((p) => p.date === planDate);
+  const result = planDay({ snap, planDate, now, generatedBy: 'cloud' });
+
+  await upsert('events', userId, result.upserts);
+  if (result.removeIds.length) {
+    const { error } = await db.from('events').update({ deleted: true }).in('id', result.removeIds);
+    if (error) throw new Error(error.message);
+  }
+  const changedTasks = result.taskUpdates
+    .map((u) => {
+      const t = snap.tasks.find((x) => x.id === u.id)!;
+      return (t.predicted_min ?? null) !== u.predicted_min || (t.do_date ?? null) !== u.do_date
+        ? { ...t, predicted_min: u.predicted_min, do_date: u.do_date }
+        : null;
+    })
+    .filter(Boolean) as object[];
+  await upsert('tasks', userId, changedTasks);
+
+  const plan: Plan = { ...result.plan, notified_night: existing?.notified_night ?? false, notified_morning: existing?.notified_morning ?? false };
+  const sum = result.plan.summary;
+  console.log(`Planned ${planDate}: ${fmtDuration(sum.totalWorkMin)} across ${sum.tasks.length} tasks, ${sum.atRisk.length} at risk.`);
+
+  if (notifyNight && !plan.notified_night && s.nightNotify) {
+    const parts: string[] = [];
+    parts.push(sum.totalWorkMin ? `${fmtDuration(sum.totalWorkMin)} of work across ${sum.tasks.length} task${sum.tasks.length === 1 ? '' : 's'}.` : 'No work blocks needed.');
+    if (sum.firstItem) parts.push(`First: ${sum.firstItem.title} at ${fmtTime(sum.firstItem.start_min, true)}.`);
+    if (sum.dueTomorrow.length) parts.push(`Due: ${sum.dueTomorrow.map((d) => d.title).join(', ')}.`);
+    if (sum.atRisk.length) parts.push(`⚠️ At risk: ${sum.atRisk.map((a) => a.title).join(', ')}.`);
+    const sent = await notify(userId, { title: "Tomorrow's plan is ready", body: parts.join(' '), url: './#today', tag: 'night-' + planDate });
+    plan.notified_night = true;
+    console.log(`Night notification sent to ${sent} device(s).`);
+  }
+  await upsert('plans', userId, [plan]);
+}
+
+async function runMorning(userId: string, snap: Snapshot, date: string) {
+  const s = withDefaults(snap.settings?.data);
+  const plan = snap.plans.find((p) => p.date === date);
+  if (!plan || plan.notified_morning || !s.morningNotify) return;
+  const occ = expand(snap, date, date).filter((o) => o.start_min != null && o.calendar !== 'meal');
+  const work = occ.filter((o) => o.calendar === 'work');
+  const fixed = occ.filter((o) => o.calendar !== 'work' && o.calendar !== 'workout');
+  const due = snap.tasks.filter((t) => t.status !== 'done' && t.due_date === date);
+  const nextFixed = fixed[0];
+  const body = [
+    `${fmtDuration(work.reduce((a, o) => a + o.end_min! - o.start_min!, 0))} of work in ${work.length} block${work.length === 1 ? '' : 's'}.`,
+    nextFixed ? `${nextFixed.title} at ${fmtTime(nextFixed.start_min!, true)}.` : 'No classes or events.',
+    due.length ? `Due today: ${due.map((d) => d.title).join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
+  const sent = await notify(userId, { title: 'Today', body, url: './#today', tag: 'morning-' + date });
+  await upsert('plans', userId, [{ ...plan, notified_morning: true }]);
+  console.log(`Morning summary sent to ${sent} device(s).`);
+}
+
+async function main() {
+  const { data: users, error } = await db.from('settings').select('user_id').eq('deleted', false);
+  if (error) throw new Error(error.message);
+  if (!users?.length) {
+    console.log('No user data yet. Open the app and sign in first.');
+    return;
+  }
+  for (const { user_id: userId } of users as { user_id: string }[]) {
+    let snap = await loadUser(userId);
+    const s = withDefaults(snap.settings?.data);
+    // NOW lets you test as if it were another time, e.g. NOW=2027-01-10T22:05:00-08:00
+    const now = nowIn(s.timezone, process.env.NOW ? new Date(process.env.NOW) : new Date());
+    console.log(`Local time ${now.date} ${fmtTime(now.minute)} (${s.timezone})`);
+
+    // Night: from plan time until 3 am, make sure the next day is planned.
+    const nightTarget =
+      FORCE === 'night' ? addDays(now.date, now.minute >= 12 * 60 ? 1 : 0)
+        : now.minute >= s.planAt ? addDays(now.date, 1)
+          : now.minute < 3 * 60 ? now.date : null;
+    if (nightTarget) {
+      const p = snap.plans.find((x) => x.date === nightTarget);
+      if (FORCE === 'night' || !p || !p.notified_night) await runNight(userId, snap, nightTarget, now);
+      else console.log(`${nightTarget} already planned and notified.`);
+    }
+
+    // Morning summary, any time in the 3 hours after your morning time.
+    if (FORCE === 'morning' || (now.minute >= s.morningAt && now.minute < s.morningAt + 180)) {
+      snap = await loadUser(userId);
+      if (!snap.plans.find((p) => p.date === now.date)) await runNight(userId, snap, now.date, now, false);
+      snap = await loadUser(userId);
+      await runMorning(userId, snap, now.date);
+    }
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

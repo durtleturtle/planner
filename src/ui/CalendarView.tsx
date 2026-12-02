@@ -1,0 +1,173 @@
+import { useMemo, useState } from 'react';
+import {
+  addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, startOfMonth, startOfWeek,
+} from '../core/dates';
+import { expand, type Occurrence, type Snapshot } from '../core/recurrence';
+import type { ISODate, Task } from '../core/types';
+import { DAYS } from '../core/types';
+import { patch } from '../lib/repo';
+import { calClass, Icon, Seg, useMedia } from './common';
+import { TimeGrid, type AllDayItem } from './TimeGrid';
+
+export type Filter = 'all' | 'school' | 'personal';
+
+export function useFilter(snap: Snapshot) {
+  return useMemo(() => {
+    const areaKind = new Map(snap.areas.map((a) => [a.id, a.kind]));
+    const taskById = new Map(snap.tasks.map((t) => [t.id, t]));
+    const isSchool = (o: { calendar?: string; course_id?: string | null; area_id?: string | null; task_id?: string | null }) => {
+      if (o.calendar === 'class' || o.course_id) return true;
+      if (o.task_id) {
+        const t = taskById.get(o.task_id);
+        if (t?.course_id) return true;
+        if (t?.area_id) return areaKind.get(t.area_id) === 'school';
+      }
+      return o.area_id ? areaKind.get(o.area_id) === 'school' : false;
+    };
+    return (f: Filter, o: Occurrence | Task) => {
+      if (f === 'all') return true;
+      const cal = (o as Occurrence).calendar;
+      if (cal === 'key' || cal === 'holiday') return true;
+      const school = 'type' in o ? !!o.course_id || (o.area_id ? areaKind.get(o.area_id) === 'school' : false) : isSchool(o);
+      return f === 'school' ? school : !school;
+    };
+  }, [snap.areas, snap.tasks]);
+}
+
+interface Props {
+  snap: Snapshot;
+  now: { date: ISODate; minute: number };
+  onOpenOcc: (o: Occurrence) => void;
+  onOpenTask: (t: Task) => void;
+  onNewEvent: (date: ISODate, minute?: number) => void;
+}
+
+export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: Props) {
+  const phone = useMedia('(max-width: 760px)');
+  const [view, setView] = useState<'week' | 'month'>('week');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [anchor, setAnchor] = useState<ISODate>(now.date);
+  const [selected, setSelected] = useState<ISODate>(now.date);
+  const pass = useFilter(snap);
+
+  const days = useMemo(() => {
+    if (view === 'month') return [];
+    if (phone) return dateRange(anchor, addDays(anchor, 2));
+    const st = startOfWeek(anchor);
+    return dateRange(st, addDays(st, 6));
+  }, [view, phone, anchor]);
+
+  const monthDays = useMemo(() => {
+    const st = startOfWeek(startOfMonth(anchor));
+    const en = addDays(startOfWeek(endOfMonth(anchor)), 6);
+    return dateRange(st, en);
+  }, [anchor]);
+
+  const range = view === 'month' ? monthDays : days;
+  const occ = useMemo(
+    () => expand(snap, range[0], range[range.length - 1]).filter((o) => pass(filter, o)),
+    [snap, range, filter, pass],
+  );
+  const dueTasks = snap.tasks.filter((t) => t.due_date && t.due_date >= range[0] && t.due_date <= range[range.length - 1] && pass(filter, t));
+
+  const allDay: Record<ISODate, AllDayItem[]> = {};
+  for (const o of occ.filter((x) => x.start_min == null)) {
+    (allDay[o.date] ??= []).push({ key: o.key, label: o.title, cls: calClass(o.calendar), onClick: () => onOpenOcc(o) });
+  }
+  for (const t of dueTasks) {
+    (allDay[t.due_date!] ??= []).push({
+      key: 'task:' + t.id,
+      label: `${t.status === 'done' ? '✓ ' : 'Due: '}${t.title}`,
+      cls: t.type === 'exam' ? 'c-key' : 'c-gray',
+      onClick: () => onOpenTask(t),
+    });
+  }
+
+  const step = view === 'month' ? 0 : phone ? 3 : 7;
+  const move = (dir: number) => {
+    if (view === 'month') {
+      const d = new Date(Date.UTC(Number(anchor.slice(0, 4)), Number(anchor.slice(5, 7)) - 1 + dir, 1, 12));
+      setAnchor(d.toISOString().slice(0, 10));
+    } else setAnchor(addDays(anchor, dir * step));
+  };
+  const title =
+    view === 'month'
+      ? `${monthName(anchor, true)} ${anchor.slice(0, 4)}`
+      : `${monthName(range[0], true)} ${range[0].slice(0, 4)}`;
+
+  return (
+    <div className="page-inner" style={{ maxWidth: view === 'week' && !phone ? 1300 : undefined }}>
+      <div className="page-head">
+        <h1 className="grow">{title}</h1>
+        <Seg value={filter} onChange={setFilter}
+          options={[{ value: 'all', label: 'Everything' }, { value: 'school', label: 'School' }, { value: 'personal', label: 'Personal' }]} />
+        <Seg value={view} onChange={setView} options={[{ value: 'week', label: phone ? '3 days' : 'Week' }, { value: 'month', label: 'Month' }]} />
+        <div className="row" style={{ gap: 2 }}>
+          <button className="btn icon ghost" onClick={() => move(-1)} aria-label="Back"><Icon name="left" /></button>
+          <button className="btn sm" onClick={() => { setAnchor(now.date); setSelected(now.date); }}>Today</button>
+          <button className="btn icon ghost" onClick={() => move(1)} aria-label="Forward"><Icon name="right" /></button>
+        </div>
+        <button className="btn primary sm" onClick={() => onNewEvent(selected)}><Icon name="plus" size={16} />Event</button>
+      </div>
+
+      {view === 'week' ? (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <TimeGrid days={days} items={occ.filter((o) => o.start_min != null)} allDay={allDay} today={now.date}
+            nowMinute={now.minute} onOpen={onOpenOcc} onEmpty={onNewEvent}
+            onToggle={(o) => o.eventId && patch('events', o.eventId, { done: !o.done })}
+            startHour={6} endHour={23} hourHeight={phone ? 44 : 46} />
+        </div>
+      ) : (
+        <>
+          <div className="month">
+            {DAYS.map((d) => <div key={d} className="wd">{phone ? d.slice(0, 1) : d}</div>)}
+            {monthDays.map((d) => {
+              const items = [...(allDay[d] ?? []).map((a) => ({ key: a.key, label: a.label, cls: a.cls })),
+                ...occ.filter((o) => o.date === d && o.start_min != null && o.calendar !== 'meal')
+                  .map((o) => ({ key: o.key, label: `${fmtTime(o.start_min!, true)} ${o.title}`, cls: calClass(o.calendar) }))];
+              const out = d.slice(0, 7) !== anchor.slice(0, 7);
+              return (
+                <button key={d} className={`mcell${out ? ' out' : ''}${d === now.date ? ' today' : ''}${d === selected ? ' sel' : ''}`}
+                  onClick={() => setSelected(d)} onDoubleClick={() => onNewEvent(d)}>
+                  <span className="mnum">{Number(d.slice(8))}</span>
+                  {items.slice(0, 4).map((it) => <span key={it.key} className={`mev ellipsis ${it.cls}`}>{it.label}</span>)}
+                  {items.length > 4 && <span className="tiny faint mev" style={{ background: 'none' }}>+{items.length - 4} more</span>}
+                  <span className="mdots">
+                    {[...new Set(items.map((i) => i.cls))].slice(0, 4).map((c) => <span key={c} className={`dot ${c}`} />)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <DayList date={selected} occ={occ.filter((o) => o.date === selected)}
+            due={dueTasks.filter((t) => t.due_date === selected)} onOpenOcc={onOpenOcc} onOpenTask={onOpenTask} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function DayList({ date, occ, due, onOpenOcc, onOpenTask }: {
+  date: ISODate; occ: Occurrence[]; due: Task[]; onOpenOcc: (o: Occurrence) => void; onOpenTask: (t: Task) => void;
+}) {
+  return (
+    <div style={{ marginTop: 16 }}>
+      <h3 style={{ marginBottom: 8 }}>{fmtDay(date, { long: true })}</h3>
+      <div className="agenda">
+        {due.map((t) => (
+          <button key={t.id} className={`ag ${t.type === 'exam' ? 'c-key' : 'c-gray'}`} onClick={() => onOpenTask(t)}>
+            <span className="bar" /><span className="time">Due</span><span className="grow title">{t.title}</span>
+          </button>
+        ))}
+        {occ.map((o) => (
+          <button key={o.key} className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}`} onClick={() => onOpenOcc(o)}>
+            <span className="bar" />
+            <span className="time">{o.start_min == null ? 'All day' : fmtTime(o.start_min, true)}</span>
+            <span className="grow title ellipsis">{o.title}</span>
+          </button>
+        ))}
+        {!occ.length && !due.length && <div className="muted small">Nothing on this day.</div>}
+      </div>
+    </div>
+  );
+}

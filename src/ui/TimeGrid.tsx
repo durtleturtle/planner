@@ -1,0 +1,175 @@
+import { useEffect, useRef } from 'react';
+import { fmtTime, weekday } from '../core/dates';
+import type { Occurrence } from '../core/recurrence';
+import type { ISODate } from '../core/types';
+import { calClass, Check } from './common';
+
+export interface AllDayItem {
+  key: string;
+  label: string;
+  cls: string;
+  onClick?: () => void;
+}
+
+interface Props {
+  days: ISODate[];
+  items: Occurrence[]; // timed items for these days
+  allDay?: Record<ISODate, AllDayItem[]>;
+  today: ISODate;
+  nowMinute: number;
+  startHour?: number;
+  endHour?: number;
+  hourHeight?: number;
+  showHeader?: boolean;
+  onOpen: (o: Occurrence) => void;
+  onToggle?: (o: Occurrence) => void;
+  onEmpty?: (date: ISODate, minute: number) => void;
+}
+
+/** Lay out overlapping events side by side. */
+function lanes(items: Occurrence[]) {
+  const sorted = [...items].sort((a, b) => a.start_min! - b.start_min! || b.end_min! - a.end_min!);
+  const out = new Map<string, { lane: number; of: number }>();
+  let cluster: Occurrence[] = [];
+  let clusterEnd = -1;
+  const flush = () => {
+    const laneEnds: number[] = [];
+    const assigned: [Occurrence, number][] = [];
+    for (const o of cluster) {
+      let l = laneEnds.findIndex((e) => e <= o.start_min!);
+      if (l === -1) {
+        l = laneEnds.length;
+        laneEnds.push(0);
+      }
+      laneEnds[l] = o.end_min!;
+      assigned.push([o, l]);
+    }
+    for (const [o, l] of assigned) out.set(o.key, { lane: l, of: laneEnds.length });
+    cluster = [];
+    clusterEnd = -1;
+  };
+  for (const o of sorted) {
+    if (cluster.length && o.start_min! >= clusterEnd) flush();
+    cluster.push(o);
+    clusterEnd = Math.max(clusterEnd, o.end_min!);
+  }
+  if (cluster.length) flush();
+  return out;
+}
+
+export function TimeGrid({
+  days, items, allDay, today, nowMinute, startHour = 6, endHour = 23, hourHeight = 48, showHeader = true,
+  onOpen, onToggle, onEmpty,
+}: Props) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const top = (m: number) => ((m - startHour * 60) / 60) * hourHeight;
+  const height = (endHour - startHour) * hourHeight;
+  const cols = `repeat(${days.length}, minmax(0, 1fr))`;
+
+  useEffect(() => {
+    // Scroll so the morning (or now) is in view.
+    const el = scroller.current?.closest('.page') as HTMLElement | null;
+    if (!el) return;
+  }, []);
+
+  const hasAllDay = allDay && days.some((d) => allDay[d]?.length);
+
+  return (
+    <div ref={scroller}>
+      {showHeader && (
+        <div className="tg-head">
+          <div className="tg-hours" />
+          <div className="tg-head-cols" style={{ gridTemplateColumns: cols }}>
+            {days.map((d) => (
+              <div key={d} className={`tg-head-col${d === today ? ' today' : ''}`}>
+                <div className="wd">{weekday(d)}</div>
+                <div className="dn">{Number(d.slice(8))}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {hasAllDay && (
+        <div className="tg-head" style={{ position: 'static' }}>
+          <div className="tg-hours"><div className="tiny faint" style={{ textAlign: 'right', paddingRight: 8, paddingTop: 2 }}>all-day</div></div>
+          <div className="tg-head-cols" style={{ gridTemplateColumns: cols }}>
+            {days.map((d) => (
+              <div key={d} className="tg-allday">
+                {(allDay![d] ?? []).map((a) => (
+                  <button key={a.key} className={`pill ${a.cls}`} style={{ border: 0, cursor: a.onClick ? 'pointer' : 'default' }}
+                    onClick={a.onClick}>
+                    <span className="ellipsis">{a.label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="tg" style={{ height }}>
+        <div className="tg-hours">
+          {Array.from({ length: endHour - startHour }, (_, i) => (
+            <div key={i} className="tg-hour" style={{ top: i * hourHeight }}>
+              {i === 0 ? '' : fmtTime((startHour + i) * 60, true)}
+            </div>
+          ))}
+        </div>
+        <div className="tg-cols" style={{ gridTemplateColumns: cols }}>
+          {days.map((d) => {
+            const dayItems = items.filter((o) => o.date === d && o.start_min != null && o.end_min != null);
+            const layout = lanes(dayItems);
+            return (
+              <div key={d} className={`tg-col${d === today && days.length > 1 ? ' today' : ''}`}
+                onClick={(e) => {
+                  if (!onEmpty || e.target !== e.currentTarget) return;
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const min = startHour * 60 + Math.floor(((e.clientY - rect.top) / hourHeight) * 4) * 15;
+                  onEmpty(d, min);
+                }}>
+                {Array.from({ length: endHour - startHour }, (_, i) => (
+                  <div key={i}>
+                    <div className="tg-line" style={{ top: i * hourHeight }} />
+                    <div className="tg-line half" style={{ top: i * hourHeight + hourHeight / 2 }} />
+                  </div>
+                ))}
+                {d === today && nowMinute >= startHour * 60 && nowMinute <= endHour * 60 && (
+                  <div className="tg-now" style={{ top: top(nowMinute) }} />
+                )}
+                {dayItems.map((o) => {
+                  const l = layout.get(o.key) ?? { lane: 0, of: 1 };
+                  const h = Math.max(18, top(o.end_min!) - top(o.start_min!) - 2);
+                  const w = 100 / l.of;
+                  const isWork = o.calendar === 'work';
+                  return (
+                    <button key={o.key}
+                      className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}`}
+                      style={{
+                        top: top(o.start_min!) + 1,
+                        height: h,
+                        left: `calc(${l.lane * w}% + 2px)`,
+                        width: `calc(${w}% - 5px)`,
+                        right: 'auto',
+                      }}
+                      onClick={() => onOpen(o)}
+                      title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}`}>
+                      <div className="t ellipsis" style={{ paddingRight: isWork && onToggle ? 22 : 0 }}>{o.title}</div>
+                      {h > 32 && (
+                        <div className="ellipsis" style={{ opacity: 0.8 }}>
+                          {fmtTime(o.start_min!, true)}–{fmtTime(o.end_min!, true)}
+                          {o.location ? ` · ${o.location}` : ''}
+                        </div>
+                      )}
+                      {isWork && onToggle && h >= 26 && (
+                        <span className="chk"><Check on={!!o.done} onClick={() => onToggle(o)} round /></span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,53 @@
+name: Nightly planner
+
+# Runs every hour; the script decides whether it's time to plan tomorrow
+# (from 10 pm Pacific) or send the morning summary. Times follow your Planner
+# rules, so changing them in the app needs no change here.
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run a step right now: "night" or "morning" (leave blank for normal)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: planner
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Plan and notify
+        run: npm run nightly
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          FORCE: ${{ inputs.force }}
+      # GitHub pauses scheduled jobs in repos with no commits for 60 days.
+      - name: Keep the schedule alive
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( ($(date +%s) - last) / 86400 )) -ge 45 ]; then
+            git config user.name "planner-bot"
+            git config user.email "planner-bot@users.noreply.github.com"
+            date -u > .github/keepalive
+            git add .github/keepalive
+            git commit -m "Keep the nightly schedule active"
+            git push
+          fi

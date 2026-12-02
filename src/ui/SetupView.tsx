@@ -1,0 +1,798 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { fmtDay, fmtDuration, fmtTime, parseTime, toHHMM } from '../core/dates';
+import { DEFAULT_SETTINGS, withDefaults } from '../core/defaults';
+import { newId } from '../core/ids';
+import type { Snapshot } from '../core/recurrence';
+import {
+  DAYS, type Commitment, type Course, type CourseMeeting, type Day, type MeetingKind, type Routine,
+  type RoutineCalendar, type Settings, type Size, type Term, type TimeOfDay, type Workload,
+} from '../core/types';
+import { getConnection, hasCloud, saveConnection } from '../lib/config';
+import { db, TABLES, tableOf } from '../lib/db';
+import { enablePush, pushEnabledHere, pushSupport } from '../lib/push';
+import { patch, remove, save } from '../lib/repo';
+import { SETTINGS_ID } from '../lib/seed';
+import { sb } from '../lib/supabase';
+import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
+import { CAL_LABEL, calClass, Check, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
+
+export type SetupSection =
+  | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'account' | 'notifications' | 'install' | 'backup';
+
+const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
+  { id: 'courses', label: 'Courses', hint: 'Class times, workload' },
+  { id: 'terms', label: 'Quarter dates', hint: 'When classes run' },
+  { id: 'routines', label: 'Routines', hint: 'Workouts, meals, clubs' },
+  { id: 'commitments', label: 'Commitments', hint: 'Standing goals like LSAT prep' },
+  { id: 'settings', label: 'Planner rules', hint: 'Hours, limits, estimates' },
+  { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
+  { id: 'notifications', label: 'Notifications', hint: '10 pm plan, morning summary' },
+  { id: 'install', label: 'Install on your devices', hint: 'iPhone, iPad, Mac' },
+  { id: 'backup', label: 'Backup', hint: 'Export or import everything' },
+];
+
+export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSection | null }) {
+  const wide = useMedia('(min-width: 900px)');
+  const [sec, setSec] = useState<SetupSection | null>(initial ?? (wide ? 'courses' : null));
+  useEffect(() => {
+    if (initial) setSec(initial);
+  }, [initial]);
+  const showList = wide || !sec;
+  const showDetail = !!sec;
+
+  const panel: Record<SetupSection, ReactNode> = {
+    courses: <CoursesPanel snap={snap} />,
+    terms: <TermsPanel snap={snap} />,
+    routines: <RoutinesPanel snap={snap} />,
+    commitments: <CommitmentsPanel snap={snap} />,
+    settings: <SettingsPanel snap={snap} />,
+    account: <AccountPanel />,
+    notifications: <NotificationsPanel snap={snap} />,
+    install: <InstallPanel />,
+    backup: <BackupPanel />,
+  };
+
+  return (
+    <div className="page-inner">
+      <div className="page-head">
+        {!wide && sec && (
+          <button className="btn icon ghost" onClick={() => setSec(null)} aria-label="Back"><Icon name="left" /></button>
+        )}
+        <h1 className="grow">{!wide && sec ? SECTIONS.find((x) => x.id === sec)!.label : 'Setup'}</h1>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: wide ? '240px minmax(0,1fr)' : '1fr', gap: 24 }}>
+        {showList && (
+          <div className="list card" style={{ padding: '4px 8px', alignSelf: 'start' }}>
+            {SECTIONS.map((x) => (
+              <button key={x.id} className="item" onClick={() => setSec(x.id)}
+                style={sec === x.id && wide ? { background: 'var(--bg-soft)', borderRadius: 8 } : undefined}>
+                <div className="grow">
+                  <div style={{ fontWeight: 600 }}>{x.label}</div>
+                  <div className="tiny muted">{x.hint}</div>
+                </div>
+                {!wide && <Icon name="right" size={16} />}
+              </button>
+            ))}
+          </div>
+        )}
+        {showDetail && (!showList || wide) && <div style={{ minWidth: 0 }}>{panel[sec!]}</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- helpers ---------------- */
+function DayPicker({ value, onChange }: { value: Day[]; onChange: (d: Day[]) => void }) {
+  return (
+    <div className="row wrap" style={{ gap: 4 }}>
+      {DAYS.map((d) => {
+        const on = value.includes(d);
+        return (
+          <button key={d} type="button" className={`chip click${on ? ' on' : ''}`}
+            onClick={() => onChange(on ? value.filter((x) => x !== d) : DAYS.filter((x) => x === d || value.includes(x)))}>
+            {d}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TimeInput({ value, onChange }: { value: number; onChange: (m: number) => void }) {
+  return (
+    <input type="time" step={300} value={toHHMM(value)} onChange={(e) => {
+      const m = parseTime(e.target.value);
+      if (m != null) onChange(m);
+    }} />
+  );
+}
+
+function PanelHead({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div className="row"><h2 className="grow">{title}</h2>{action}</div>
+      {children && <div className="small muted" style={{ marginTop: 4 }}>{children}</div>}
+    </div>
+  );
+}
+
+/* ---------------- Courses ---------------- */
+function CoursesPanel({ snap }: { snap: Snapshot }) {
+  const [edit, setEdit] = useState<Course | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const byTerm = new Map<string, Course[]>();
+  for (const c of snap.courses) {
+    if (!byTerm.has(c.term)) byTerm.set(c.term, []);
+    byTerm.get(c.term)!.push(c);
+  }
+  const defaultTerm = snap.terms.slice().sort((a, b) => a.classes_start.localeCompare(b.classes_start)).at(-2)?.name
+    ?? snap.terms[0]?.name ?? 'Winter 2027';
+  return (
+    <div>
+      <PanelHead title="Courses" action={
+        <button className="btn primary sm" onClick={() => {
+          setIsNew(true);
+          setEdit({ id: newId(), code: '', term: defaultTerm, workload: 'Average', area_id: snap.areas.find((a) => a.kind === 'school')?.id });
+        }}><Icon name="plus" size={16} />Course</button>
+      }>
+        Lectures, sections and labs appear on your calendar automatically between the quarter's start and end dates,
+        skipping holidays and finals week. Workload scales every time estimate for that course.
+      </PanelHead>
+      {snap.courses.length === 0 && <div className="card soft muted">No courses yet. Add this quarter's classes.</div>}
+      {[...byTerm.entries()].map(([term, list]) => (
+        <div key={term}>
+          <div className="section-title">{term}</div>
+          <div className="list card" style={{ padding: '2px 12px' }}>
+            {list.map((c) => {
+              const ms = snap.meetings.filter((m) => m.course_id === c.id);
+              return (
+                <button key={c.id} className="item" onClick={() => { setIsNew(false); setEdit(c); }}>
+                  <span className="dot c-class" />
+                  <div className="grow">
+                    <div style={{ fontWeight: 600 }}>{c.code}{c.title ? <span className="muted"> · {c.title}</span> : null}</div>
+                    <div className="tiny muted">
+                      {ms.map((m) => `${m.kind} ${m.days.join('/')} ${fmtTime(m.start_min, true)}`).join(' · ') || 'No meeting times yet'}
+                    </div>
+                  </div>
+                  <span className="chip">{c.workload ?? 'Average'}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {edit && <CourseSheet snap={snap} course={edit} isNew={isNew} onClose={() => setEdit(null)} />}
+    </div>
+  );
+}
+
+function CourseSheet({ snap, course, isNew, onClose }: { snap: Snapshot; course: Course; isNew: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const [c, setC] = useState<Course>(course);
+  const [meetings, setMeetings] = useState<CourseMeeting[]>(() => snap.meetings.filter((m) => m.course_id === course.id));
+  const [removed, setRemoved] = useState<string[]>([]);
+  const set = (p: Partial<Course>) => setC((x) => ({ ...x, ...p }));
+  const setM = (id: string, p: Partial<CourseMeeting>) => setMeetings((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m)));
+
+  async function saveIt() {
+    if (!c.code.trim()) return toast('Add the course code, e.g. ECON 181');
+    await save('courses', { ...c, code: c.code.trim().toUpperCase().replace(/\s+/g, ' ') });
+    await save('meetings', meetings);
+    if (removed.length) await remove('meetings', removed);
+    toast('Course saved');
+    onClose();
+  }
+
+  return (
+    <Sheet title={isNew ? 'New course' : c.code} onClose={onClose} wide footer={
+      <>
+        {!isNew && <button className="btn danger ghost" onClick={async () => {
+          await remove('courses', c.id);
+          await remove('meetings', meetings.map((m) => m.id));
+          onClose();
+        }}><Icon name="trash" size={16} />Delete</button>}
+        <span className="spacer" />
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={saveIt}>Save</button>
+      </>
+    }>
+      <div className="fields">
+        <Field label="Code"><input type="text" value={c.code} placeholder="ECON 181" autoFocus={isNew} onChange={(e) => set({ code: e.target.value })} /></Field>
+        <Field label="Name"><input type="text" value={c.title ?? ''} placeholder="Topics in Economics" onChange={(e) => set({ title: e.target.value })} /></Field>
+        <Field label="Quarter">
+          <select value={c.term} onChange={(e) => set({ term: e.target.value })}>
+            {snap.terms.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Instructor"><input type="text" value={c.instructor ?? ''} onChange={(e) => set({ instructor: e.target.value })} /></Field>
+        <Field label="Instructor email"><input type="email" value={c.instructor_email ?? ''} onChange={(e) => set({ instructor_email: e.target.value })} /></Field>
+        <Field label="Office hours"><input type="text" value={c.office_hours ?? ''} onChange={(e) => set({ office_hours: e.target.value })} /></Field>
+        <Field label="Course site" wide><input type="url" value={c.site ?? ''} placeholder="https://canvas.ucsd.edu/…" onChange={(e) => set({ site: e.target.value })} /></Field>
+      </div>
+      <div className="col" style={{ gap: 4 }}>
+        <span className="small muted" style={{ fontWeight: 600 }}>Workload: how heavy this course is for you</span>
+        <Seg<Workload> value={c.workload ?? 'Average'} onChange={(v) => set({ workload: v })}
+          options={[{ value: 'Light', label: 'Light ×0.75' }, { value: 'Average', label: 'Average' }, { value: 'Heavy', label: 'Heavy ×1.4' }]} />
+      </div>
+
+      <div>
+        <div className="row" style={{ marginBottom: 6 }}>
+          <h3 className="grow">Meeting times</h3>
+          <button className="btn sm" onClick={() => setMeetings((ms) => [...ms, {
+            id: newId(), course_id: c.id, kind: ms.length ? 'Section' : 'Lecture', days: [], start_min: 9 * 60, end_min: 10 * 60 + 20, location: '',
+          }])}><Icon name="plus" size={16} />Add</button>
+        </div>
+        {meetings.length === 0 && <div className="small muted">Add the lecture, plus any section or lab.</div>}
+        <div className="col" style={{ gap: 10 }}>
+          {meetings.map((m) => (
+            <div key={m.id} className="card soft col" style={{ gap: 8 }}>
+              <div className="row wrap">
+                <select value={m.kind} style={{ width: 150 }} onChange={(e) => setM(m.id, { kind: e.target.value as MeetingKind })}>
+                  {(['Lecture', 'Section', 'Discussion', 'Lab', 'Seminar', 'Office Hours'] as MeetingKind[]).map((k) => <option key={k}>{k}</option>)}
+                </select>
+                <DayPicker value={m.days} onChange={(days) => setM(m.id, { days })} />
+                <span className="spacer" />
+                <button className="btn icon ghost" aria-label="Remove meeting" onClick={() => {
+                  setMeetings((ms) => ms.filter((x) => x.id !== m.id));
+                  setRemoved((r) => [...r, m.id]);
+                }}><Icon name="trash" size={16} /></button>
+              </div>
+              <div className="fields">
+                <Field label="Starts"><TimeInput value={m.start_min} onChange={(v) => setM(m.id, { start_min: v, end_min: Math.max(m.end_min, v + 30) })} /></Field>
+                <Field label="Ends"><TimeInput value={m.end_min} onChange={(v) => setM(m.id, { end_min: v })} /></Field>
+                <Field label="Room"><input type="text" value={m.location ?? ''} placeholder="COA 125" onChange={(e) => setM(m.id, { location: e.target.value })} /></Field>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <Field label="Notes" wide><textarea value={c.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
+    </Sheet>
+  );
+}
+
+/* ---------------- Terms ---------------- */
+function TermsPanel({ snap }: { snap: Snapshot }) {
+  const [edit, setEdit] = useState<Term | null>(null);
+  const breaks = snap.events.filter((e) => e.calendar === 'holiday' && e.source === 'manual').sort((a, b) => a.date.localeCompare(b.date));
+  return (
+    <div>
+      <PanelHead title="Quarter dates" action={
+        <button className="btn sm" onClick={() => setEdit({ id: newId(), name: '', classes_start: '', classes_end: '' })}><Icon name="plus" size={16} />Quarter</button>
+      }>
+        Classes are generated only between these dates. A course's “Quarter” must match the name here.
+      </PanelHead>
+      <div className="list card" style={{ padding: '2px 12px' }}>
+        {snap.terms.slice().sort((a, b) => a.classes_start.localeCompare(b.classes_start)).map((t) => (
+          <button key={t.id} className="item" onClick={() => setEdit(t)}>
+            <div className="grow">
+              <div style={{ fontWeight: 600 }}>{t.name}</div>
+              <div className="tiny muted">
+                Classes {t.classes_start && fmtDay(t.classes_start)} – {t.classes_end && fmtDay(t.classes_end)}
+                {t.finals_start ? ` · finals ${fmtDay(t.finals_start)} – ${fmtDay(t.finals_end!)}` : ''}
+              </div>
+            </div>
+            <Icon name="right" size={16} />
+          </button>
+        ))}
+      </div>
+      <div className="section-title">School breaks</div>
+      <div className="small muted" style={{ marginBottom: 6 }}>
+        Add breaks as events on the “Holidays & breaks” calendar (Calendar › Event). No classes are generated on them.
+      </div>
+      <div className="list card" style={{ padding: '2px 12px' }}>
+        {breaks.map((b) => (
+          <div key={b.id} className="item small">
+            <span className="dot c-holiday" />
+            <span className="grow">{b.title}</span>
+            <span className="muted">{fmtDay(b.date)}{b.end_date ? ` – ${fmtDay(b.end_date)}` : ''}</span>
+          </div>
+        ))}
+      </div>
+      {edit && <TermSheet term={edit} onClose={() => setEdit(null)} />}
+    </div>
+  );
+}
+
+function TermSheet({ term, onClose }: { term: Term; onClose: () => void }) {
+  const [t, setT] = useState(term);
+  const toast = useToast();
+  const set = (p: Partial<Term>) => setT((x) => ({ ...x, ...p }));
+  return (
+    <Sheet title={term.name || 'New quarter'} onClose={onClose} footer={
+      <>
+        <button className="btn danger ghost" onClick={async () => { await remove('terms', t.id); onClose(); }}>Delete</button>
+        <span className="spacer" />
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={async () => {
+          if (!t.name || !t.classes_start || !t.classes_end) return toast('Name, first and last day of classes are needed');
+          await save('terms', t);
+          onClose();
+        }}>Save</button>
+      </>
+    }>
+      <div className="fields">
+        <Field label="Name" wide hint="Must match the Quarter on your courses"><input type="text" value={t.name} placeholder="Spring 2027" onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="First day of classes"><input type="date" value={t.classes_start} onChange={(e) => set({ classes_start: e.target.value })} /></Field>
+        <Field label="Last day of classes"><input type="date" value={t.classes_end} onChange={(e) => set({ classes_end: e.target.value })} /></Field>
+        <Field label="Finals start"><input type="date" value={t.finals_start ?? ''} onChange={(e) => set({ finals_start: e.target.value || null })} /></Field>
+        <Field label="Finals end"><input type="date" value={t.finals_end ?? ''} onChange={(e) => set({ finals_end: e.target.value || null })} /></Field>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------------- Routines ---------------- */
+const ROUTINE_CALS: RoutineCalendar[] = ['workout', 'meal', 'club', 'personal', 'key'];
+
+function RoutinesPanel({ snap }: { snap: Snapshot }) {
+  const [edit, setEdit] = useState<Routine | null>(null);
+  const list = snap.routines.slice().sort((a, b) => a.start_min - b.start_min);
+  return (
+    <div>
+      <PanelHead title="Routines" action={
+        <button className="btn primary sm" onClick={() => setEdit({
+          id: newId(), name: '', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], start_min: 9 * 60, end_min: 10 * 60, calendar: 'personal', active: true,
+        })}><Icon name="plus" size={16} />Routine</button>
+      }>
+        Things that repeat every week. Fixed routines block their time. Flexible ones (like lunch) are placed
+        each night anywhere inside their window, as close to the preferred time as your day allows.
+      </PanelHead>
+      <div className="list card" style={{ padding: '2px 12px' }}>
+        {list.map((r) => (
+          <button key={r.id} className="item" onClick={() => setEdit(r)} style={{ opacity: r.active ? 1 : 0.5 }}>
+            <span className={`dot ${calClass(r.calendar)}`} />
+            <div className="grow">
+              <div style={{ fontWeight: 600 }}>{r.name}</div>
+              <div className="tiny muted">
+                {r.days.length === 7 ? 'Every day' : r.days.join(' ')} ·{' '}
+                {r.flexible
+                  ? `${r.duration_min} min between ${fmtTime(r.start_min, true)} and ${fmtTime(r.end_min, true)}`
+                  : `${fmtTime(r.start_min, true)}–${fmtTime(r.end_min, true)}`}
+                {r.location ? ` · ${r.location}` : ''}
+              </div>
+            </div>
+            {!r.active && <span className="chip">Paused</span>}
+          </button>
+        ))}
+      </div>
+      {edit && <RoutineSheet snap={snap} routine={edit} onClose={() => setEdit(null)} />}
+    </div>
+  );
+}
+
+function RoutineSheet({ snap, routine, onClose }: { snap: Snapshot; routine: Routine; onClose: () => void }) {
+  const [r, setR] = useState(routine);
+  const toast = useToast();
+  const set = (p: Partial<Routine>) => setR((x) => ({ ...x, ...p }));
+  const exists = snap.routines.some((x) => x.id === routine.id);
+  return (
+    <Sheet title={exists ? r.name : 'New routine'} onClose={onClose} footer={
+      <>
+        {exists && <button className="btn danger ghost" onClick={async () => { await remove('routines', r.id); onClose(); }}>Delete</button>}
+        <span className="spacer" />
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={async () => {
+          if (!r.name.trim()) return toast('Name it first');
+          if (!r.days.length) return toast('Pick at least one day');
+          if (r.end_min <= r.start_min) return toast('End must be after start');
+          await save('routines', r);
+          toast('Saved');
+          onClose();
+        }}>Save</button>
+      </>
+    }>
+      <div className="fields">
+        <Field label="Name" wide><input type="text" value={r.name} onChange={(e) => set({ name: e.target.value })} placeholder="Guardian: News Meeting" /></Field>
+        <Field label="Calendar">
+          <select value={r.calendar} onChange={(e) => set({ calendar: e.target.value as RoutineCalendar })}>
+            {ROUTINE_CALS.map((c) => <option key={c} value={c}>{CAL_LABEL[c]}</option>)}
+          </select>
+        </Field>
+        <Field label="Area">
+          <select value={r.area_id ?? ''} onChange={(e) => set({ area_id: e.target.value || null })}>
+            <option value="">None</option>
+            {snap.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Location"><input type="text" value={r.location ?? ''} onChange={(e) => set({ location: e.target.value })} /></Field>
+      </div>
+      <DayPicker value={r.days} onChange={(days) => set({ days })} />
+      <label className="row small" style={{ fontWeight: 600 }}>
+        <Check on={!!r.flexible} onClick={() => set({ flexible: !r.flexible, duration_min: r.duration_min ?? 40, preferred_min: r.preferred_min ?? r.start_min })} />
+        Flexible: place it anywhere in a window (meals)
+      </label>
+      <div className="fields">
+        <Field label={r.flexible ? 'Window opens' : 'Starts'}><TimeInput value={r.start_min} onChange={(v) => set({ start_min: v })} /></Field>
+        <Field label={r.flexible ? 'Window closes' : 'Ends'}><TimeInput value={r.end_min} onChange={(v) => set({ end_min: v })} /></Field>
+        {r.flexible && (
+          <>
+            <Field label="Length (min)"><input type="number" min={5} step={5} value={r.duration_min ?? 40} onChange={(e) => set({ duration_min: Number(e.target.value) })} /></Field>
+            <Field label="Ideally at"><TimeInput value={r.preferred_min ?? r.start_min} onChange={(v) => set({ preferred_min: v })} /></Field>
+          </>
+        )}
+        <Field label="Starting (optional)"><input type="date" value={r.active_from ?? ''} onChange={(e) => set({ active_from: e.target.value || null })} /></Field>
+        <Field label="Until (optional)"><input type="date" value={r.active_until ?? ''} onChange={(e) => set({ active_until: e.target.value || null })} /></Field>
+      </div>
+      <label className="row small"><Check on={!!r.skip_holidays} onClick={() => set({ skip_holidays: !r.skip_holidays })} />Skip on holidays and school breaks</label>
+      <label className="row small"><Check on={r.active} onClick={() => set({ active: !r.active })} />Active</label>
+    </Sheet>
+  );
+}
+
+/* ---------------- Commitments ---------------- */
+function CommitmentsPanel({ snap }: { snap: Snapshot }) {
+  const [edit, setEdit] = useState<Commitment | null>(null);
+  return (
+    <div>
+      <PanelHead title="Commitments" action={
+        <button className="btn primary sm" onClick={() => setEdit({
+          id: newId(), name: '', hours_per_week: 5, max_per_day_min: 90, days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+          preferred: 'afternoon', active: true, difficulty: 4,
+        })}><Icon name="plus" size={16} />Commitment</button>
+      }>
+        Standing goals with no single deadline, like “LSAT prep, 6 hours a week, afternoons, from March 1”. The planner gives
+        them leftover time each day after deadlines are covered.
+      </PanelHead>
+      {snap.commitments.length === 0 && <div className="card soft muted small">None yet. When you're ready to start LSAT prep, add it here.</div>}
+      <div className="list card" style={{ padding: '2px 12px', display: snap.commitments.length ? undefined : 'none' }}>
+        {snap.commitments.map((c) => (
+          <button key={c.id} className="item" onClick={() => setEdit(c)} style={{ opacity: c.active ? 1 : 0.5 }}>
+            <div className="grow">
+              <div style={{ fontWeight: 600 }}>{c.name}</div>
+              <div className="tiny muted">{c.hours_per_week} h/week · {c.days.join(' ')} · {c.preferred}
+                {c.start_date ? ` · from ${fmtDay(c.start_date)}` : ''}</div>
+            </div>
+          </button>
+        ))}
+      </div>
+      {edit && <CommitmentSheet snap={snap} c={edit} onClose={() => setEdit(null)} />}
+    </div>
+  );
+}
+
+function CommitmentSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitment; onClose: () => void }) {
+  const [c, setC] = useState(init);
+  const toast = useToast();
+  const set = (p: Partial<Commitment>) => setC((x) => ({ ...x, ...p }));
+  const exists = snap.commitments.some((x) => x.id === init.id);
+  return (
+    <Sheet title={exists ? c.name : 'New commitment'} onClose={onClose} footer={
+      <>
+        {exists && <button className="btn danger ghost" onClick={async () => { await remove('commitments', c.id); onClose(); }}>Delete</button>}
+        <span className="spacer" />
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={async () => {
+          if (!c.name.trim()) return toast('Name it first');
+          await save('commitments', c);
+          onClose();
+        }}>Save</button>
+      </>
+    }>
+      <div className="fields">
+        <Field label="Name" wide><input type="text" value={c.name} placeholder="LSAT prep" onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="Hours per week"><input type="number" min={0} step={0.5} value={c.hours_per_week} onChange={(e) => set({ hours_per_week: Number(e.target.value) })} /></Field>
+        <Field label="Most per day (min)"><input type="number" min={15} step={15} value={c.max_per_day_min ?? 90} onChange={(e) => set({ max_per_day_min: Number(e.target.value) })} /></Field>
+        <Field label="Start"><input type="date" value={c.start_date ?? ''} onChange={(e) => set({ start_date: e.target.value || null })} /></Field>
+        <Field label="End"><input type="date" value={c.end_date ?? ''} onChange={(e) => set({ end_date: e.target.value || null })} /></Field>
+        <Field label="Area">
+          <select value={c.area_id ?? ''} onChange={(e) => set({ area_id: e.target.value || null })}>
+            <option value="">None</option>
+            {snap.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Field>
+      </div>
+      <DayPicker value={c.days} onChange={(days) => set({ days })} />
+      <div className="row wrap">
+        <span className="small muted" style={{ fontWeight: 600 }}>Best time</span>
+        <Seg<TimeOfDay> value={c.preferred} onChange={(v) => set({ preferred: v })}
+          options={[{ value: 'morning', label: 'Morning' }, { value: 'afternoon', label: 'Afternoon' }, { value: 'evening', label: 'Evening' }, { value: 'any', label: 'Any' }]} />
+      </div>
+      <div className="row wrap">
+        <span className="small muted" style={{ fontWeight: 600 }}>Difficulty</span>
+        <Seg<string> value={String(c.difficulty ?? 3)} onChange={(v) => set({ difficulty: Number(v) as Commitment['difficulty'] })}
+          options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
+      </div>
+      <label className="row small"><Check on={c.active} onClick={() => set({ active: !c.active })} />Active</label>
+      <Field label="Notes" wide><textarea value={c.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
+    </Sheet>
+  );
+}
+
+/* ---------------- Planner rules ---------------- */
+function SettingsPanel({ snap }: { snap: Snapshot }) {
+  const toast = useToast();
+  const [st, setSt] = useState<Settings>(() => withDefaults(snap.settings?.data));
+  const set = (p: Partial<Settings>) => setSt((x) => ({ ...x, ...p }));
+  const setEst = (p: Partial<Settings['est']>) => setSt((x) => ({ ...x, est: { ...x.est, ...p } }));
+  const num = (v: number, fn: (n: number) => void, step = 5) => (
+    <input type="number" step={step} value={v} onChange={(e) => fn(Number(e.target.value))} />
+  );
+  async function saveIt() {
+    await save('settings', { id: SETTINGS_ID, data: st });
+    toast('Planner rules saved. Tonight’s plan will use them.');
+  }
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <PanelHead title="Planner rules" action={
+        <div className="row">
+          <button className="btn sm ghost" onClick={() => setSt(structuredClone(DEFAULT_SETTINGS))}>Reset</button>
+          <button className="btn primary sm" onClick={saveIt}>Save</button>
+        </div>
+      }>Everything the nightly planner uses. Times are when work may happen; estimates are in minutes, before scaling.</PanelHead>
+
+      <div className="card col">
+        <h3>Your day</h3>
+        <div className="fields">
+          <Field label="Earliest work"><TimeInput value={st.dayStart} onChange={(v) => set({ dayStart: v })} /></Field>
+          <Field label="Aim to finish by"><TimeInput value={st.softEnd} onChange={(v) => set({ softEnd: v })} /></Field>
+          <Field label="Hard stop" hint="Only used when a deadline needs it"><TimeInput value={st.hardEnd} onChange={(v) => set({ hardEnd: v })} /></Field>
+          <Field label="Light work only before"><TimeInput value={st.lightMorningUntil} onChange={(v) => set({ lightMorningUntil: v })} /></Field>
+          <Field label="Best focus from"><TimeInput value={st.peakStart} onChange={(v) => set({ peakStart: v })} /></Field>
+          <Field label="Best focus until"><TimeInput value={st.peakEnd} onChange={(v) => set({ peakEnd: v })} /></Field>
+          <Field label="Most work per weekday (min)" hint={fmtDuration(st.weekdayCapMin)}>{num(st.weekdayCapMin, (n) => set({ weekdayCapMin: n }), 15)}</Field>
+          <Field label="Weekends">
+            <select value={st.weekendMode} onChange={(e) => set({ weekendMode: e.target.value as Settings['weekendMode'] })}>
+              <option value="deadline-only">Only if a deadline needs it</option>
+              <option value="half">Half a weekday</option>
+              <option value="normal">Like a weekday</option>
+            </select>
+          </Field>
+          <Field label="Longest block (min)">{num(st.maxBlockMin, (n) => set({ maxBlockMin: n }), 15)}</Field>
+          <Field label="Shortest block (min)">{num(st.minBlockMin, (n) => set({ minBlockMin: n }))}</Field>
+          <Field label="Break between blocks (min)">{num(st.breakMin, (n) => set({ breakMin: n }))}</Field>
+          <Field label="Big tasks per day">{num(st.maxBigTasksPerDay, (n) => set({ maxBigTasksPerDay: n }), 1)}</Field>
+          <Field label="“Quick” task is up to (min)" hint="Quick tasks don't count toward the limit">{num(st.smallTaskMin, (n) => set({ smallTaskMin: n }))}</Field>
+          <Field label="Plan tomorrow at"><TimeInput value={st.planAt} onChange={(v) => set({ planAt: v })} /></Field>
+        </div>
+      </div>
+
+      <div className="card col">
+        <h3>How long things take you</h3>
+        <div className="fields">
+          <Field label="Short response (1 page)">{num(st.est.shortWriting, (n) => setEst({ shortWriting: n }))}</Field>
+          <Field label="Paragraph / post">{num(st.est.paragraph, (n) => setEst({ paragraph: n }))}</Field>
+          <Field label="Paper (no page count)">{num(st.est.paper, (n) => setEst({ paper: n }), 15)}</Field>
+          <Field label="Paper, per page">{num(st.est.paperPerPage, (n) => setEst({ paperPerPage: n }))}</Field>
+          <Field label="Reading, pages per hour">{num(st.est.pagesPerHour, (n) => setEst({ pagesPerHour: n }), 1)}</Field>
+          <Field label="Reading (no page count)">{num(st.est.readingDefault, (n) => setEst({ readingDefault: n }))}</Field>
+          <Field label="Problem set">{num(st.est.problemSet, (n) => setEst({ problemSet: n }), 15)}</Field>
+          <Field label="Quiz prep">{num(st.est.quizPrep, (n) => setEst({ quizPrep: n }), 15)}</Field>
+          <Field label="Article (Guardian / Prospect)">{num(st.est.article, (n) => setEst({ article: n }), 15)}</Field>
+          <Field label="Presentation / debate">{num(st.est.presentation, (n) => setEst({ presentation: n }), 15)}</Field>
+          <Field label="Study session">{num(st.est.studySession, (n) => setEst({ studySession: n }), 15)}</Field>
+          <Field label="Admin task">{num(st.est.admin, (n) => setEst({ admin: n }))}</Field>
+          <Field label="Errand">{num(st.est.errand, (n) => setEst({ errand: n }))}</Field>
+          <Field label="Other assignment">{num(st.est.assignment, (n) => setEst({ assignment: n }), 15)}</Field>
+        </div>
+        <h3 style={{ marginTop: 6 }}>Finals & midterms</h3>
+        <div className="fields">
+          {(['Light', 'Average', 'Heavy'] as Workload[]).map((w) => (
+            <Field key={w} label={`${w} course: study minutes`}>{num(st.est.examPrep[w], (n) => setEst({ examPrep: { ...st.est.examPrep, [w]: n } }), 30)}</Field>
+          ))}
+          {(['Light', 'Average', 'Heavy'] as Workload[]).map((w) => (
+            <Field key={w + 'd'} label={`${w}: start days before`}>{num(st.est.examStartDays[w], (n) => setEst({ examStartDays: { ...st.est.examStartDays, [w]: n } }), 1)}</Field>
+          ))}
+          <Field label="Midterm vs final" hint="1 = same as a final">{num(st.est.midtermRatio, (n) => setEst({ midtermRatio: n }), 0.1)}</Field>
+        </div>
+      </div>
+
+      <div className="card col">
+        <h3>Scaling & lead time</h3>
+        <div className="fields">
+          <Field label="Usual overrun" hint="1.25 = things take 25% longer than you think">{num(st.overrun, (n) => set({ overrun: n }), 0.05)}</Field>
+          {(['Light', 'Average', 'Heavy'] as Workload[]).map((w) => (
+            <Field key={w} label={`${w} course ×`}>{num(st.workloadScale[w], (n) => set({ workloadScale: { ...st.workloadScale, [w]: n } }), 0.05)}</Field>
+          ))}
+          {(['S', 'M', 'L', 'XL'] as Size[]).map((z) => (
+            <Field key={z} label={`Size ${z} ×`}>{num(st.sizeScale[z], (n) => set({ sizeScale: { ...st.sizeScale, [z]: n } }), 0.1)}</Field>
+          ))}
+          {(['S', 'M', 'L', 'XL'] as Size[]).map((z) => (
+            <Field key={z + 'l'} label={`Size ${z}: finish days early`}>{num(st.leadDays[z], (n) => set({ leadDays: { ...st.leadDays, [z]: n } }), 1)}</Field>
+          ))}
+        </div>
+      </div>
+      <div className="row"><span className="spacer" /><button className="btn primary" onClick={saveIt}>Save rules</button></div>
+    </div>
+  );
+}
+
+/* ---------------- Account & sync ---------------- */
+function useSyncState() {
+  const [st, setSt] = useState<SyncState>(getSyncState());
+  useEffect(() => onSyncState(setSt), []);
+  return st;
+}
+
+function AccountPanel() {
+  const toast = useToast();
+  const sync = useSyncState();
+  const [conn, setConn] = useState(getConnection());
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [user, setUser] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const cloud = hasCloud();
+
+  useEffect(() => {
+    const c = sb();
+    if (!c) return;
+    c.auth.getSession().then(({ data }) => setUser(data.session?.user.email ?? null));
+    const { data } = c.auth.onAuthStateChange((_e, session) => setUser(session?.user.email ?? null));
+    return () => data.subscription.unsubscribe();
+  }, [cloud]);
+
+  async function signIn(create: boolean) {
+    const c = sb();
+    if (!c) return;
+    setBusy(true);
+    try {
+      const fn = create ? c.auth.signUp({ email, password: pw }) : c.auth.signInWithPassword({ email, password: pw });
+      const { error, data } = await fn;
+      if (error) throw error;
+      if (create && !data.session) {
+        toast('Check your email to confirm, then sign in');
+        return;
+      }
+      await resetSyncCursors();
+      await syncNow();
+      toast('Signed in and synced');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const status =
+    sync.kind === 'ok' ? `Synced ${new Date(sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : sync.kind === 'syncing' ? 'Syncing…'
+        : sync.kind === 'offline' ? 'Offline: changes are saved here and will sync later'
+          : sync.kind === 'error' ? `Sync problem: ${sync.message}`
+            : sync.kind === 'signed-out' ? 'Signed out' : 'This device only (no cloud connected)';
+
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <PanelHead title="Sync & account">
+        Everything is stored on this device and works offline. Connect the free cloud database to keep your phone, iPad and
+        Mac in step and to let the 10 pm plan run while your devices are off.
+      </PanelHead>
+      <div className="card row">
+        <span className={`sync-dot ${sync.kind === 'ok' ? 'ok' : sync.kind === 'error' ? 'err' : sync.kind === 'syncing' ? 'busy' : ''}`} />
+        <span className="grow small">{status}</span>
+        {user && <button className="btn sm" onClick={() => syncNow()}><Icon name="sync" size={16} />Sync now</button>}
+      </div>
+
+      {cloud && user && (
+        <div className="card row">
+          <div className="grow"><div className="small muted">Signed in as</div><b>{user}</b></div>
+          <button className="btn sm" onClick={async () => { await sb()!.auth.signOut(); setUser(null); }}>Sign out</button>
+        </div>
+      )}
+
+      {cloud && !user && (
+        <div className="card col">
+          <h3>Sign in</h3>
+          <div className="fields">
+            <Field label="Email"><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+            <Field label="Password"><input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+          </div>
+          <div className="row">
+            <button className="btn primary" disabled={busy} onClick={() => signIn(false)}>Sign in</button>
+            <button className="btn" disabled={busy} onClick={() => signIn(true)}>Create account</button>
+          </div>
+          <div className="tiny muted">Create the account once (first device), then sign in on the others.</div>
+        </div>
+      )}
+
+      <details className="card">
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Cloud connection {cloud ? '(connected)' : '(not set up)'}</summary>
+        <div className="col" style={{ marginTop: 10 }}>
+          <div className="small muted">Usually filled in automatically by the build. Values come from your Supabase project's API settings.</div>
+          <Field label="Supabase project URL"><input type="url" value={conn.supabaseUrl} placeholder="https://xxxx.supabase.co" onChange={(e) => setConn({ ...conn, supabaseUrl: e.target.value.trim() })} /></Field>
+          <Field label="Supabase anon (public) key"><input type="text" value={conn.supabaseAnonKey} onChange={(e) => setConn({ ...conn, supabaseAnonKey: e.target.value.trim() })} /></Field>
+          <Field label="Push public key (VAPID)"><input type="text" value={conn.vapidPublicKey} onChange={(e) => setConn({ ...conn, vapidPublicKey: e.target.value.trim() })} /></Field>
+          <div><button className="btn" onClick={() => { saveConnection(conn); toast('Saved. Reloading…'); setTimeout(() => location.reload(), 600); }}>Save connection</button></div>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+/* ---------------- Notifications ---------------- */
+function NotificationsPanel({ snap }: { snap: Snapshot }) {
+  const toast = useToast();
+  const st = withDefaults(snap.settings?.data);
+  const [here, setHere] = useState(false);
+  const support = pushSupport();
+  useEffect(() => { void pushEnabledHere().then(setHere); }, []);
+  const setS = (p: Partial<Settings>) => patch('settings', SETTINGS_ID, { data: { ...st, ...p } });
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <PanelHead title="Notifications">Sent by the nightly cloud run, so they arrive even when the app is closed.</PanelHead>
+      <div className="card col">
+        <label className="row"><Check on={st.nightNotify} onClick={() => setS({ nightNotify: !st.nightNotify })} />
+          <span className="grow"><b>Plan ready</b> at {fmtTime(st.planAt, true)}<div className="tiny muted">Tomorrow's first item, total work and any deadline at risk.</div></span></label>
+        <label className="row"><Check on={st.morningNotify} onClick={() => setS({ morningNotify: !st.morningNotify })} />
+          <span className="grow"><b>Morning summary</b><div className="tiny muted">What today looks like.</div></span>
+          <span style={{ width: 130 }}><TimeInput value={st.morningAt} onChange={(v) => setS({ morningAt: v })} /></span></label>
+      </div>
+      <div className="card col">
+        <div className="row">
+          <Icon name="bell" />
+          <span className="grow">{here ? <b>On for this device</b> : 'Not on for this device yet'}</span>
+          <button className="btn primary sm" disabled={!support.ok} onClick={async () => {
+            try {
+              const d = await enablePush();
+              setHere(true);
+              toast(`Notifications on for this ${d}`);
+            } catch (e) {
+              toast(e instanceof Error ? e.message : String(e));
+            }
+          }}>{here ? 'Re-register' : 'Turn on here'}</button>
+        </div>
+        {!support.ok && <div className="small muted">{support.reason}</div>}
+        <div className="tiny muted">Turn this on separately on each device you want to buzz. Usually just your phone.</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Install ---------------- */
+function InstallPanel() {
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      <PanelHead title="Install on your devices">Once installed, it opens like an app and works with no internet.</PanelHead>
+      <div className="card"><h3>iPhone & iPad</h3><ol className="small" style={{ paddingLeft: 18, margin: '6px 0 0' }}>
+        <li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</li>
+        <li>Open it from the Home Screen icon, sign in once, then turn on notifications (Setup › Notifications).</li></ol></div>
+      <div className="card"><h3>Mac</h3><ol className="small" style={{ paddingLeft: 18, margin: '6px 0 0' }}>
+        <li>In <b>Safari</b>: File › <b>Add to Dock</b>. (In Chrome: the install icon in the address bar.)</li>
+        <li>Open it from the Dock and sign in once.</li></ol></div>
+      <div className="small muted">Updates install themselves the next time you open the app while online.</div>
+    </div>
+  );
+}
+
+/* ---------------- Backup ---------------- */
+function BackupPanel() {
+  const toast = useToast();
+  async function exportAll() {
+    const out: Record<string, unknown[]> = {};
+    for (const t of TABLES) out[t] = (await tableOf(t).toArray()).filter((r) => !r.deleted).map(({ _dirty, _local_at, ...r }) => { void _dirty; void _local_at; return r; });
+    const blob = new Blob([JSON.stringify({ app: 'winter-planner', version: 1, exported: new Date().toISOString(), data: out }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `planner-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  async function importFile(f: File) {
+    try {
+      const json = JSON.parse(await f.text());
+      if (json.app !== 'winter-planner') throw new Error('Not a planner backup file');
+      for (const t of TABLES) if (Array.isArray(json.data?.[t])) await save(t, json.data[t]);
+      toast('Backup imported');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not read that file');
+    }
+  }
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      <PanelHead title="Backup">A single file with everything: courses, tasks, events, routines and rules.</PanelHead>
+      <div className="row wrap">
+        <button className="btn" onClick={exportAll}><Icon name="upload" size={16} />Export backup</button>
+        <label className="btn">Import backup<input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} /></label>
+      </div>
+      <div className="small muted">Importing merges into what's here; nothing is deleted.</div>
+      <details>
+        <summary className="small muted" style={{ cursor: 'pointer' }}>Danger zone</summary>
+        <button className="btn danger" style={{ marginTop: 8 }} onClick={async () => {
+          if (!confirm('Erase all data on this device? Synced data stays in the cloud and comes back when you sign in.')) return;
+          await db.delete();
+          location.reload();
+        }}>Erase this device</button>
+      </details>
+    </div>
+  );
+}

@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { Occurrence } from './core/recurrence';
+import type { ISODate, Task } from './core/types';
+import { autoPlan } from './lib/autoplan';
+import { hasCloud } from './lib/config';
+import { settingsOf, useNow, useSnapshot } from './lib/data';
+import { onLocalChange } from './lib/repo';
+import { seedIfEmpty } from './lib/seed';
+import { currentUserId } from './lib/supabase';
+import { getSyncState, onSyncState, syncNow, type SyncState } from './lib/sync';
+import { CalendarView } from './ui/CalendarView';
+import { Icon, ToastHost } from './ui/common';
+import { EventSheet, type EventTarget } from './ui/EventSheet';
+import { SetupView, type SetupSection } from './ui/SetupView';
+import { TaskSheet } from './ui/TaskSheet';
+import { TasksView } from './ui/TasksView';
+import { TodayView } from './ui/TodayView';
+
+type Tab = 'today' | 'calendar' | 'tasks' | 'setup';
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'today', label: 'Today', icon: 'today' },
+  { id: 'calendar', label: 'Calendar', icon: 'calendar' },
+  { id: 'tasks', label: 'Tasks', icon: 'tasks' },
+  { id: 'setup', label: 'Setup', icon: 'setup' },
+];
+
+function readHash(): { tab: Tab; section: SetupSection | null } {
+  const [t, s] = location.hash.replace('#', '').split('/');
+  const tab = (TABS.some((x) => x.id === t) ? t : 'today') as Tab;
+  return { tab, section: (s as SetupSection) || null };
+}
+
+/** Start-up: seed defaults, sync, and build a plan if one is due. */
+async function boot() {
+  if (hasCloud() && (await currentUserId())) {
+    await syncNow(); // pull first so we don't seed over your real data
+  }
+  await seedIfEmpty();
+  const planned = await autoPlan();
+  if (planned || hasCloud()) void syncNow();
+}
+
+export default function App() {
+  const snap = useSnapshot();
+  const s = settingsOf(snap);
+  const now = useNow(s.timezone);
+  const [{ tab, section }, setRoute] = useState(readHash);
+  const [evt, setEvt] = useState<EventTarget | null>(null);
+  const [task, setTask] = useState<{ t: Task; isNew?: boolean } | null>(null);
+  const [sync, setSync] = useState<SyncState>(getSyncState());
+
+  useEffect(() => {
+    void boot();
+    const onHash = () => setRoute(readHash());
+    window.addEventListener('hashchange', onHash);
+    const offSync = onSyncState(setSync);
+    // Upload changes a moment after you make them.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const offChange = onLocalChange(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void syncNow(), 1500);
+    });
+    // Catch up whenever the app comes back to the foreground.
+    const onVisible = async () => {
+      if (document.visibilityState !== 'visible') return;
+      await syncNow();
+      if (await autoPlan()) void syncNow();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
+    const every = setInterval(() => void syncNow(), 5 * 60_000);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
+      offSync();
+      offChange();
+      clearInterval(every);
+    };
+  }, []);
+
+  const go = useCallback((t: Tab, sec?: SetupSection) => {
+    location.hash = sec ? `${t}/${sec}` : t;
+  }, []);
+
+  if (!snap) return <div className="page-inner muted">Loading…</div>;
+
+  const openOcc = (o: Occurrence) => setEvt({ kind: 'occurrence', occ: o });
+  const openTask = (t: Task, isNew?: boolean) => setTask({ t, isNew });
+  const newEvent = (date: ISODate, minute?: number) => setEvt({ kind: 'new', date, start_min: minute });
+
+  const syncDot = sync.kind === 'ok' ? 'ok' : sync.kind === 'error' ? 'err' : sync.kind === 'syncing' ? 'busy' : '';
+  const syncText = sync.kind === 'local' ? 'This device only' : sync.kind === 'ok' ? 'Synced' : sync.kind === 'syncing'
+    ? 'Syncing…' : sync.kind === 'offline' ? 'Offline' : sync.kind === 'signed-out' ? 'Signed out' : 'Sync problem';
+
+  return (
+    <ToastHost>
+      <div className="app">
+        <nav className="nav">
+          <div className="brand"><span className="logo" />Planner</div>
+          {TABS.map((t) => (
+            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
+              <Icon name={t.icon} />{t.label}
+            </button>
+          ))}
+          <div className="foot row small muted" role="button" onClick={() => go('setup', 'account')} style={{ cursor: 'pointer' }}>
+            <span className={`sync-dot ${syncDot}`} />{syncText}
+          </div>
+        </nav>
+        <main className="main">
+          <div className="page">
+            {tab === 'today' && (
+              <TodayView snap={snap} s={s} now={now} onOpenOcc={openOcc} onOpenTask={(t) => openTask(t)} onNewEvent={newEvent} />
+            )}
+            {tab === 'calendar' && (
+              <CalendarView snap={snap} now={now} onOpenOcc={openOcc} onOpenTask={(t) => openTask(t)} onNewEvent={newEvent} />
+            )}
+            {tab === 'tasks' && <TasksView snap={snap} now={now} onOpenTask={openTask} />}
+            {tab === 'setup' && <SetupView snap={snap} initial={section} />}
+          </div>
+        </main>
+        <div className="tabbar">
+          {TABS.map((t) => (
+            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
+              <Icon name={t.icon} size={22} />{t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {evt && (
+        <EventSheet target={evt} snap={snap} onClose={() => setEvt(null)}
+          onOpenTask={(id) => {
+            const t = snap.tasks.find((x) => x.id === id);
+            setEvt(null);
+            if (t) openTask(t);
+          }}
+          onGoSetup={(sec) => { setEvt(null); go('setup', sec); }} />
+      )}
+      {task && <TaskSheet task={task.t} isNew={task.isNew} snap={snap} onClose={() => setTask(null)} />}
+    </ToastHost>
+  );
+}
