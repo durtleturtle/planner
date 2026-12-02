@@ -10,7 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "nightly": "tsx scripts/nightly.ts",
-    "morning": "tsx scripts/morning.ts"
+    "morning": "FORCE=morning tsx scripts/nightly.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.4",
