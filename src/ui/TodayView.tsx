@@ -5,7 +5,7 @@ import type { ISODate, Settings, Task } from '../core/types';
 import { runPlanner } from '../lib/autoplan';
 import { patch } from '../lib/repo';
 import { syncNow } from '../lib/sync';
-import { calClass, Check, courseLabel, Icon, idClass, Seg, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
+import { calClass, Check, courseLabel, Icon, idClass, Seg, Sheet, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
 import { setDone } from './TaskSheet';
 import { nextSteps, toggleStep } from './GoalsView';
 import { TimeGrid } from './TimeGrid';
@@ -25,6 +25,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const [offset, setOffset] = useState(() => (now.minute >= s.planAt - 60 ? 1 : 0));
   const [mode, setMode] = useState<'list' | 'grid'>('list');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const wide = useMedia('(min-width: 1021px)');
   const date = addDays(now.date, offset);
   const occ = useMemo(() => expand(snap, date, date), [snap, date]);
@@ -54,6 +55,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   }
 
   async function rebuild() {
+    setConfirming(false);
     setBusy(true);
     try {
       await runPlanner(date);
@@ -224,7 +226,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
 
       <div className="row wrap">
         {(isTomorrow || isToday) && (
-          <button className="btn" disabled={busy} onClick={rebuild}>
+          <button className="btn" disabled={busy} onClick={() => (plan ? setConfirming(true) : rebuild())}>
             <Icon name="sparkle" size={16} />
             {!plan ? 'Plan this day now' : isToday ? 'Re-plan rest of today' : 'Rebuild this plan'}
           </button>
@@ -271,6 +273,23 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         </div>
         {side}
       </div>
+      {confirming && (
+        <Sheet title={isToday ? 'Re-plan the rest of today?' : `Rebuild the plan for ${relDay(date, now.date).toLowerCase()}?`}
+          onClose={() => setConfirming(false)} footer={
+            <>
+              <span className="spacer" />
+              <button className="btn" onClick={() => setConfirming(false)}>Keep current plan</button>
+              <button className="btn primary" onClick={rebuild}>{isToday ? 'Re-plan' : 'Rebuild'}</button>
+            </>
+          }>
+          <div className="small">
+            {isToday
+              ? 'Blocks you\'ve checked off and anything earlier today stay as they are. Everything from about 15 minutes from now until the end of the day is planned again from your current tasks. Work from blocks that already passed without a check mark is fit into what\'s left of today, or moved to later days.'
+              : 'This day\'s blocks are planned again from your current tasks. Anything you\'ve already checked off stays.'}
+          </div>
+          <div className="small muted">The plan never changes on its own once a day has started. This is only for when your day goes off track.</div>
+        </Sheet>
+      )}
     </div>
   );
 }
