@@ -505,6 +505,10 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
   const [st, setSt] = useState<Settings>(() => withDefaults(snap.settings?.data));
   const set = (p: Partial<Settings>) => setSt((x) => ({ ...x, ...p }));
   const setEst = (p: Partial<Settings['est']>) => setSt((x) => ({ ...x, est: { ...x.est, ...p } }));
+  const setF = (p: Partial<Settings['formula']>) => setSt((x) => ({ ...x, formula: { ...x.formula, ...p } }));
+  const fnum = (v: number, fn: (n: number) => void, step: number) => (
+    <input type="number" step={step} min={0} value={v} onChange={(e) => fn(Number(e.target.value))} />
+  );
   const num = (v: number, fn: (n: number) => void, step = 5) => (
     <input type="number" step={step} value={v} onChange={(e) => fn(Number(e.target.value))} />
   );
@@ -590,6 +594,27 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           {(['S', 'M', 'L', 'XL'] as Size[]).map((z) => (
             <Field key={z + 'l'} label={`Size ${z}: finish days early`}>{num(st.leadDays[z], (n) => set({ leadDays: { ...st.leadDays, [z]: n } }), 1)}</Field>
           ))}
+        </div>
+      </div>
+      <div className="card col">
+        <h3>Scheduling formula</h3>
+        <div className="small muted">
+          How difficulty, dread and size push work earlier than the due date. Start date = finish-by date minus
+          (sessions needed × runway) workdays.
+        </div>
+        <div className="fields">
+          <Field label="Extra time per difficulty point above 3" hint="0.08 = +8%">{fnum(st.formula.difficultyPad, (n) => setF({ difficultyPad: n }), 0.01)}</Field>
+          <Field label="Extra finish-early days at difficulty 4–5">{fnum(st.formula.hardExtraLeadDays, (n) => setF({ hardExtraLeadDays: n }), 1)}</Field>
+          <Field label="Most per day on one task, easiest (min)">{fnum(st.formula.perTaskDayEasy, (n) => setF({ perTaskDayEasy: n }), 15)}</Field>
+          <Field label="Most per day on one task, hardest (min)">{fnum(st.formula.perTaskDayHard, (n) => setF({ perTaskDayHard: n }), 15)}</Field>
+          <Field label="Runway at difficulty 3, no dread" hint="1.5 = allow 1.5× the sessions needed">{fnum(st.formula.runwayBase, (n) => setF({ runwayBase: n }), 0.25)}</Field>
+          <Field label="Runway added per difficulty point">{fnum(st.formula.runwayPerDifficulty, (n) => setF({ runwayPerDifficulty: n }), 0.05)}</Field>
+          <Field label="Runway added per dread point">{fnum(st.formula.runwayPerDread, (n) => setF({ runwayPerDread: n }), 0.05)}</Field>
+          <Field label="“Get started” block from dread">{fnum(st.formula.starterDreadAt, (n) => setF({ starterDreadAt: n }), 1)}</Field>
+          <Field label="“Get started” block length (min)">{fnum(st.formula.starterMin, (n) => setF({ starterMin: n }), 5)}</Field>
+          <Field label="Protected personal time per week (min)" hint={fmtDuration(st.formula.personalMinPerWeek)}>{fnum(st.formula.personalMinPerWeek, (n) => setF({ personalMinPerWeek: n }), 30)}</Field>
+          <Field label="School takes it if due within (days)">{fnum(st.formula.personalYieldDays, (n) => setF({ personalYieldDays: n }), 1)}</Field>
+          <Field label="Split papers into stages above (min)">{fnum(st.formula.splitPapersOverMin, (n) => setF({ splitPapersOverMin: n }), 30)}</Field>
         </div>
       </div>
       <div className="row"><span className="spacer" /><button className="btn primary" onClick={saveIt}>Save rules</button></div>

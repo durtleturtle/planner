@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
     problemSet: 120,
     quizPrep: 90,
     examPrep: { Light: 300, Average: 480, Heavy: 720 },
-    examStartDays: { Light: 3, Average: 5, Heavy: 7 },
+    examStartDays: { Light: 7, Average: 10, Heavy: 14 },
     midtermRatio: 1,
     article: 270,
     presentation: 120,
@@ -39,6 +39,20 @@ export const DEFAULT_SETTINGS: Settings = {
   workloadScale: { Light: 0.75, Average: 1, Heavy: 1.4 },
   sizeScale: { S: 0.6, M: 1, L: 1.6, XL: 2.5 },
   leadDays: { S: 1, M: 2, L: 3, XL: 4 },
+  formula: {
+    difficultyPad: 0.08,
+    hardExtraLeadDays: 1,
+    perTaskDayEasy: 180,
+    perTaskDayHard: 120,
+    runwayBase: 1.5,
+    runwayPerDifficulty: 0.25,
+    runwayPerDread: 0.25,
+    starterDreadAt: 3,
+    starterMin: 30,
+    personalMinPerWeek: 180,
+    personalYieldDays: 2,
+    splitPapersOverMin: 240,
+  },
   nightNotify: true,
   morningNotify: true,
   morningAt: 7 * 60 + 30,
@@ -61,6 +75,7 @@ export function withDefaults(s: Partial<Settings> | null | undefined): Settings 
     workloadScale: { ...d.workloadScale, ...(s.workloadScale ?? {}) },
     sizeScale: { ...d.sizeScale, ...(s.sizeScale ?? {}) },
     leadDays: { ...d.leadDays, ...(s.leadDays ?? {}) },
+    formula: { ...d.formula, ...(s.formula ?? {}) },
   };
 }
 

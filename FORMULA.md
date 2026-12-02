@@ -1,0 +1,90 @@
+# How the planner decides when to do each task
+
+The due date comes first. Difficulty, size, and how much you dread a task push
+its work much earlier than the due date. Every number below can be changed in
+**Setup › Planner rules › Scheduling formula**.
+
+## What you enter for each task
+
+| Input | Meaning |
+|---|---|
+| Due date | When it's due |
+| Difficulty **D** (1–5, required) | 1 = easy, 5 = very hard |
+| Dread **R** (1–5) | 1 = happy to do it, 5 = I'll avoid this. Leave it at 1 if you don't mind the task |
+| Size / pages / your estimate | Used to predict how long it takes |
+| After (optional) | A task that must be finished first |
+
+## Step 1. How long it will really take (H)
+
+```
+H = base estimate × 1.25 (your usual overrun)
+                  × learned correction (from your "Took less / about right / more" ratings)
+                  × difficulty pad  P = 1 + 0.08 × max(0, D − 3)
+```
+P is 1.00 for difficulty 1–3, 1.08 for 4 and 1.16 for 5. People underestimate
+their own tasks more as tasks get bigger and harder (the "planning fallacy").
+In a classic study, honors students guessed 34 days for their thesis and took 55.
+
+## Step 2. Finish-by date (F): how far ahead of the due date
+
+```
+buffer B = size lead days (S 1, M 2, L 3, XL 4) + 1 if D ≥ 4
+F = due date − B
+```
+
+## Step 3. Most time per day on one task (C)
+
+```
+C = 180 min at D = 1, falling 15 min per difficulty step, down to 120 min at D = 5
+sessions needed N = ceil(H ÷ C)
+```
+
+## Step 4. Start date (S): the main "push earlier" rule
+
+```
+runway multiplier M = 1.5 + 0.25 × (D − 3) + 0.25 × (R − 1)     (never below 1)
+S = F − ceil(N × M) workdays        (weekends skipped unless you work weekends)
+```
+A task with N = 4 sessions gets 6 workdays of runway at difficulty 3 and
+dread 1. At difficulty 5 and dread 5 it gets 12. This follows Piers Steel's
+procrastination equation, Motivation = (Expectancy × Value) ÷ (1 + Impulsiveness × Delay):
+hard tasks (low expectancy) and dreaded tasks with far-off deadlines are the
+ones that slip, so they get the longest runway.
+
+## Step 5. Which task gets time first (each night's look-ahead)
+
+1. Overdue or urgent (`!`) tasks.
+2. Personal tasks due today or tomorrow.
+3. **School tasks**, most squeezed first.
+4. Personal tasks, most squeezed first.
+
+"Most squeezed" uses the critical ratio from production scheduling:
+`CR = workdays left until F ÷ sessions still needed`. A lower ratio means less
+slack, so that task goes first.
+
+**Protected personal time:** about 35 minutes each weekday (3 hours a week)
+are held for personal projects. School can't take them unless a school task
+is due within 2 days.
+
+## Step 6. How the hours are laid out
+
+- **Front-loaded:** each task takes up to C minutes a day starting on S, so most
+  of it is done early and the last days are slack for anything that comes up.
+- **Dread starter:** if R ≥ 3 and you haven't started, the first session is a
+  30-minute "Get started" block.
+- **Exams and midterms, spaced review:** study starts 7 / 10 / 14 days out
+  (light / average / heavy course), plus 1 day per difficulty point above 3
+  and 1 per dread point above 1. Sessions go every other day, with a final
+  review the day before. Spaced study beats cramming: in Cepeda et al. (2008)
+  the best gap between reviews was roughly 20–40% of the time until a test a
+  week or so away.
+- **Quizzes:** two short sessions, 3 days before and 1 day before.
+- **Papers over 4 hours** are split into stages: Research 25% → Outline 15% →
+  Draft 40% → Revise 20%. Draft starts the day after research and outline, and
+  revise starts the day after the draft.
+- **Dependencies:** a task set to come "after" another isn't scheduled until
+  the day after that one is finished.
+- **If the time doesn't fit:** work is pulled earlier than S where there's room,
+  then 8–10 pm evenings are used, and weekends come last.
+
+Each day's plan is built once at 10 pm for the next day only.

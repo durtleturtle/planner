@@ -33,6 +33,13 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
 
   async function quickAdd() {
     if (!parsed) return;
+    if (!parsed.difficulty) {
+      // Difficulty is required: finish the task in the form.
+      onOpenTask(parsedToTask(parsed, newId()), true);
+      setText('');
+      toast('Rate how hard it is, then add it');
+      return;
+    }
     await save('tasks', parsedToTask(parsed, newId()));
     setText('');
     toast(`Added: ${parsed.title}${parsed.due_date ? ` · due ${relDay(parsed.due_date, now.date).toLowerCase()}` : ''}`);
@@ -117,7 +124,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
         <span className="plus"><Icon name="plus" /></span>
         <input type="text" value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && quickAdd()}
-          placeholder="ECON 181 essay 3 due fri L" aria-label="Quick add a task" enterKeyHint="done" />
+          placeholder="ECON 181 essay 3 due fri L d4" aria-label="Quick add a task" enterKeyHint="done" />
       </div>
       {parsed ? (
         <div className="row wrap" style={{ marginTop: 8 }}>
@@ -128,11 +135,12 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
             onOpenTask(parsedToTask(parsed, newId()), true);
             setText('');
           }}>More details</button>
-          <button className="btn sm primary" onClick={quickAdd}>Add</button>
+          <button className="btn sm primary" onClick={quickAdd}>{parsed.difficulty ? 'Add' : 'Rate & add'}</button>
         </div>
       ) : (
         <div className="tiny faint" style={{ marginTop: 6 }}>
-          Type a course, what it is, and when it's due. Optional: size <span className="kbd">S M L XL</span>, pages{' '}
+          Type a course, what it is, when it's due, and difficulty <span className="kbd">d1</span>–<span className="kbd">d5</span>.
+          Optional: dread <span className="kbd">dr1</span>–<span className="kbd">dr5</span>, size <span className="kbd">S M L XL</span>, pages{' '}
           <span className="kbd">40p</span>, your estimate <span className="kbd">2h</span>, <span className="kbd">!</span> for urgent,{' '}
           <span className="kbd">#writing</span>.
         </div>
@@ -166,10 +174,18 @@ function SyllabusSheet({ snap, today, onClose }: { snap: Snapshot; today: ISODat
   const toast = useToast();
   const [courseId, setCourseId] = useState(snap.courses[0]?.id ?? '');
   const [text, setText] = useState('');
+  const [diff, setDiff] = useState<Task['difficulty']>(null);
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-  const parsed = lines.map((l) => parseQuickAdd(l, { today, courses: snap.courses, areas: snap.areas, defaultCourseId: courseId || null }));
+  const parsed = lines
+    .map((l) => parseQuickAdd(l, { today, courses: snap.courses, areas: snap.areas, defaultCourseId: courseId || null }))
+    .map((p) => ({ ...p, difficulty: p.difficulty ?? diff }));
+  const unrated = parsed.filter((p) => !p.difficulty).length;
 
   async function addAll() {
+    if (unrated) {
+      toast('Pick a difficulty for lines without d1–d5');
+      return;
+    }
     await save('tasks', parsed.map((p) => parsedToTask(p, newId())));
     toast(`Added ${parsed.length} tasks`);
     onClose();
@@ -179,7 +195,12 @@ function SyllabusSheet({ snap, today, onClose }: { snap: Snapshot; today: ISODat
     <Sheet title="Add from a syllabus" onClose={onClose} wide
       footer={
         <>
-          <span className="small muted grow">{parsed.filter((p) => !p.due_date).length > 0 && `${parsed.filter((p) => !p.due_date).length} without a due date`}</span>
+          <span className="small muted grow">
+            {[
+              parsed.filter((p) => !p.due_date).length > 0 && `${parsed.filter((p) => !p.due_date).length} without a due date`,
+              unrated > 0 && `${unrated} need a difficulty`,
+            ].filter(Boolean).join(' · ')}
+          </span>
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={!parsed.length} onClick={addAll}>Add {parsed.length || ''} tasks</button>
         </>
@@ -191,8 +212,12 @@ function SyllabusSheet({ snap, today, onClose }: { snap: Snapshot; today: ISODat
             {snap.courses.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}
           </select>
         </Field>
+        <Field label="Difficulty" hint="For lines without d1–d5">
+          <Seg<string> value={String(diff ?? '')} onChange={(v) => setDiff(Number(v) as Task['difficulty'])}
+            options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
+        </Field>
       </div>
-      <Field label="One task per line" hint="e.g. “1/12 Reading: Smith ch 1-2 40p” or “Essay 1 due 1/22 M” or “Midterm 2/9 9:30am”">
+      <Field label="One task per line" hint="e.g. “1/12 Reading: Smith ch 1-2 40p d2” or “Essay 1 due 1/22 M d4 dr3” or “Midterm 2/9 9:30am d5”">
         <textarea rows={9} value={text} onChange={(e) => setText(e.target.value)}
           placeholder={'1/7 Reading ch 1 30p\n1/12 Problem set 1\nEssay 1 due 1/22 M\nMidterm 2/9 9:30am\nFinal paper due 3/12 XL 8p'} />
       </Field>
@@ -204,6 +229,8 @@ function SyllabusSheet({ snap, today, onClose }: { snap: Snapshot; today: ISODat
               <span className="grow ellipsis"><b>{p.title}</b> <span className="faint">{TYPE_LABEL[p.type]}</span></span>
               <span className={p.due_date ? '' : 'faint'}>{p.due_date ? fmtDay(p.due_date) : 'no date'}</span>
               {p.size && <span className="chip">{p.size}</span>}
+              {p.difficulty ? <span className="chip">d{p.difficulty}</span> : <span className="chip faint">d?</span>}
+              {p.dread && p.dread > 1 && <span className="chip">dr{p.dread}</span>}
               {p.pages && <span className="chip">{p.pages}p</span>}
             </div>
           ))}

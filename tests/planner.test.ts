@@ -60,8 +60,8 @@ describe('estimates', () => {
 
   it('scales by course workload, size and the 25% overrun', () => {
     const pset = estimateTotal(task({ title: 'Homework 2', course_id: 'math' }), S, courses);
-    // 120 min x 1.4 heavy x 1.25 overrun = 210
-    expect(pset.minutes).toBe(210);
+    // 120 min x 1.4 heavy x 1.25 overrun x 1.08 (difficulty 4) = 226.8 -> 225
+    expect(pset.minutes).toBe(225);
     const reading = estimateTotal(task({ title: 'Reading', type: 'reading', pages: 40, course_id: 'hieu' }), S, courses);
     // 40/32*60 = 75 x 0.75 light x 1.25 = 70.3 -> 70
     expect(reading.minutes).toBe(70);
@@ -69,7 +69,7 @@ describe('estimates', () => {
     expect(mine.minutes).toBe(75);
     expect(mine.source).toBe('yours');
     const finalHeavy = estimateTotal(task({ title: 'MATH 10C Final', type: 'exam', course_id: 'math' }), S, courses);
-    expect(finalHeavy.minutes).toBe(900); // 720 x 1.25
+    expect(finalHeavy.minutes).toBe(970); // 720 x 1.25 x 1.08 (difficulty 4)
   });
 
   it('learns from Took ratings', () => {
@@ -78,8 +78,8 @@ describe('estimates', () => {
     );
     const snap = snapshot(done);
     const r = run({ ...snap, tasks: [...done, task({ id: 'hw', title: 'Homework 5', course_id: 'econ', due_date: '2027-01-15' })] }, '2027-01-11');
-    // 4 "more" ratings: (3 + 4*1.3)/7 = 1.171 -> 120 x 1.25 x 1.171 = 175.7 -> 175
-    expect(r.taskUpdates.find((u) => u.id === 'hw')!.predicted_min).toBe(175);
+    // 4 "more" ratings: (3 + 4*1.3)/7 = 1.171 -> 120 x 1.25 x 1.171 x 1.08 (difficulty 4) = 189.8 -> 190
+    expect(r.taskUpdates.find((u) => u.id === 'hw')!.predicted_min).toBe(190);
   });
 });
 
@@ -179,8 +179,9 @@ describe('review of the day', () => {
     const snap = snapshot([t1], { events: [doneBlock, missed] });
     const r = run(snap, '2027-01-12', '2027-01-11');
     checkInvariants(snap, r, '2027-01-12');
-    // 400 x 1.25 = 500 total, 120 done -> 380 left
-    expect(r.plan.summary.tasks.find((x) => x.id === 'p')!.remainingAfter + r.plan.summary.tasks.find((x) => x.id === 'p')!.minutes).toBe(380);
+    // 400 x 1.25 x 1.16 (difficulty 5) = 580 total, 120 done -> 460 left
+    const row = r.plan.summary.tasks.find((x) => x.id === 'p')!;
+    expect(row.remainingAfter + row.minutes).toBe(460);
     expect(r.plan.summary.missedBlocks).toHaveLength(1);
   });
 
@@ -188,7 +189,8 @@ describe('review of the day', () => {
     const t1 = task({ id: 'p', title: 'Research paper', course_id: 'econ', due_date: '2027-01-25', est_min: 400, progress: 50 });
     const r = run(snapshot([t1]), '2027-01-12');
     const row = r.plan.summary.tasks.find((x) => x.id === 'p')!;
-    expect(row.minutes + row.remainingAfter).toBe(250);
+    // 580 total, half done
+    expect(row.minutes + row.remainingAfter).toBe(290);
   });
 });
 

@@ -46,4 +46,16 @@ describe('quick add', () => {
     expect(parseQuickAdd('MGT 166 final exam 3/16 3pm', ctx).type).toBe('exam');
     expect(parseQuickAdd('ECON 181 final draft due 3/10', ctx).type).toBe('assignment');
   });
+
+  it('reads difficulty and dread', () => {
+    const p = parseQuickAdd('ECON 181 paper draft due 1/20 XL d5 dr4', ctx);
+    expect(p.difficulty).toBe(5);
+    expect(p.dread).toBe(4);
+    expect(p.size).toBe('XL');
+    expect(p.title).toBe('Paper draft');
+    const q = parseQuickAdd('HIEU 124 reading ch 2 d2', ctx);
+    expect(q.difficulty).toBe(2);
+    expect(q.dread).toBeNull();
+    expect(q.title).toBe('Reading ch 2');
+  });
 });

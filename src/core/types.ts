@@ -114,6 +114,10 @@ export interface Task extends Row {
   done_at?: string | null;
   took?: Took | null;
   difficulty?: 1 | 2 | 3 | 4 | 5 | null;
+  /** How much you'll want to put it off: 1 = not at all, 5 = a lot. */
+  dread?: 1 | 2 | 3 | 4 | 5 | null;
+  /** Another task that must be finished before this one starts. */
+  after_id?: string | null;
   urgent?: boolean;
   start_date?: ISODate | null; // don't schedule before this date
   do_date?: ISODate | null; // next day the planner scheduled it
@@ -228,6 +232,21 @@ export interface Settings {
   sizeScale: Record<Size, number>;
   // Lead time: days before due to be finished
   leadDays: Record<Size, number>;
+  // Scheduling formula (see FORMULA.md)
+  formula: {
+    difficultyPad: number; // extra time per difficulty point above 3 (0.08 = 8%)
+    hardExtraLeadDays: number; // extra finish-early days when difficulty >= 4
+    perTaskDayEasy: number; // most minutes per day on one task at difficulty 1
+    perTaskDayHard: number; // ...and at difficulty 5
+    runwayBase: number; // start-date runway multiplier at difficulty 3, dread 1
+    runwayPerDifficulty: number;
+    runwayPerDread: number;
+    starterDreadAt: number; // dread at or above this gets a short first session
+    starterMin: number;
+    personalMinPerWeek: number; // protected weekday time for personal projects
+    personalYieldDays: number; // give it up when a school task is due within this many days
+    splitPapersOverMin: number; // papers bigger than this are split into stages
+  };
   // Notifications
   nightNotify: boolean;
   morningNotify: boolean;

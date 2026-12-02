@@ -30,6 +30,7 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
   const courses = useMemo(() => new Map(snap.courses.map((c) => [c.id, c])), [snap.courses]);
   const learned = useMemo(() => learnedMultipliers(snap.tasks), [snap.tasks]);
   const est = estimateTotal(t, s, courses, learned);
+  const courseCode = (id?: string | null) => (id && courses.get(id) ? `${courses.get(id)!.code}: ` : '');
   const blocks = snap.events
     .filter((e) => e.source === 'planner' && e.task_id === t.id)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.start_min ?? 0) - (b.start_min ?? 0));
@@ -38,6 +39,10 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
   async function saveIt() {
     if (!t.title.trim()) {
       toast('Give the task a name');
+      return;
+    }
+    if (!t.difficulty) {
+      toast('Rate how hard it is (1–5)');
       return;
     }
     const row: Task = { ...t, title: t.title.trim() };
@@ -120,11 +125,33 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
               options={sizes.map((z) => ({ value: z, label: z || 'Auto' }))} />
           </div>
           <div className="col" style={{ gap: 4 }}>
-            <span className="small muted" style={{ fontWeight: 600 }}>Difficulty</span>
-            <Seg<string> value={String(t.difficulty ?? '')} onChange={(v) => set({ difficulty: v ? (Number(v) as Task['difficulty']) : null })}
-              options={['', '1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d || 'Auto' }))} />
+            <span className="small muted" style={{ fontWeight: 600 }}>
+              Difficulty{!t.difficulty && <span style={{ color: 'var(--red, #d33)' }}> · required</span>}
+            </span>
+            <Seg<string> value={String(t.difficulty ?? '')} onChange={(v) => set({ difficulty: Number(v) as Task['difficulty'] })}
+              options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
+            <span className="tiny faint">1 easy · 5 very hard</span>
+          </div>
+          <div className="col" style={{ gap: 4 }}>
+            <span className="small muted" style={{ fontWeight: 600 }}>Dread</span>
+            <Seg<string> value={String(t.dread ?? 1)} onChange={(v) => set({ dread: Number(v) as Task['dread'] })}
+              options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
+            <span className="tiny faint">1 don't mind · 5 will avoid it</span>
           </div>
         </div>
+        <Field label="Do after" hint="Won't be scheduled until this one is finished">
+          <select value={t.after_id ?? ''} onChange={(e) => set({ after_id: e.target.value || null })}>
+            <option value="">Nothing</option>
+            {snap.tasks
+              .filter((x) => !x.deleted && x.id !== t.id && (x.status !== 'done' || x.id === t.after_id) && x.after_id !== t.id)
+              .sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {courseCode(x.course_id)}{x.title}{x.due_date ? ` (due ${fmtDay(x.due_date)})` : ''}
+                </option>
+              ))}
+          </select>
+        </Field>
         <div className="fields">
           <Field label="Pages (to read or write)">
             <input type="number" min={0} inputMode="numeric" value={t.pages ?? ''}

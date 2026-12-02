@@ -4,20 +4,23 @@ Carter's calendar, tasks and nightly day-planner. It installs on iPhone, iPad an
 
 ## How the planning works
 
-1. **Review.** Work blocks you ticked off, and any Progress % you set, count toward each task. Unfinished blocks don't count.
-2. **Estimate.** Each task gets a time estimate from its type and title (essay, reading, problem set, paper, quiz, final…), its pages and size, and the course's workload. Then it's multiplied by your usual 25% overrun and adjusted by what it has learned from your "Took less / about right / more" ratings. Your own estimate always wins.
-3. **Look ahead.** Tasks are spread over the coming days, earliest deadline first. Small tasks are done in one sitting; big ones are split into sessions of an hour or more. Finals are spread across a study window. Each task should finish 1–4 days before it's due, depending on size. No day goes past your daily limit or holds more than 3 big tasks.
-4. **Lay out tomorrow.** Lunch and dinner go in first, then the work blocks around your classes, routines and events. Light work goes in the morning, hard work in your 12–4 focus window, and the 8–10 pm slot is used only when a deadline needs it. Weekends stay empty unless a deadline needs them.
+The full formula, with the research behind it, is in [`FORMULA.md`](FORMULA.md). In short:
 
-Each day's plan is fixed once that day starts. During the day you just tick things off; that night's run builds the next day from what you got done.
+1. **Review.** Work blocks you ticked off, and any Progress % you set, count toward each task.
+2. **Estimate.** Each task's time comes from its type, pages, size and course workload (or your own estimate). It's then raised by your usual 25% overrun, by what the app has learned from your "Took less / about right / more" ratings, and by +8% per difficulty point above 3.
+3. **Push it earlier.** Each task gets a finish-by date, 1–4 days before it's due by size, plus 1 more if difficulty is 4–5. Its start date comes before that: the sessions it needs × a runway that grows with difficulty and dread. Hard, dreaded tasks start much earlier.
+4. **Who gets time first.** Overdue and urgent tasks, then personal tasks due within a day, then school, then personal, with the least slack first. About 35 min each weekday (3 h a week) is held for personal projects unless a school task is due within 2 days.
+5. **Lay it out.** Work is front-loaded: up to 3 h a day on one easy task, 2 h on a hard one. Dreaded tasks open with a 30-minute "Get started" block. Exams get spaced reviews every other day plus a final review the day before. Big papers go research → outline → draft → revise. Tasks set to "Do after" another wait for it. If time runs short, work moves earlier, then into 8–10 pm, and weekends come last.
 
-Every rule (hours, limits, time estimates, lead times) lives in **Setup › Planner rules**, not in the code.
+Each day's plan is built once, the night before. During the day you just tick things off; that night's run builds the next day from what you got done.
+
+Every number lives in **Setup › Planner rules** (including the **Scheduling formula** card), not in the code.
 
 ## One-time setup (about 15 minutes)
 
 ### 1. Supabase (the free sync database)
 1. Go to [supabase.com](https://supabase.com), sign up (Sign in with GitHub is easiest) and click **New project**. Name it `planner`, pick any database password, region **West US**, and keep the **Free** plan.
-2. When it's ready, open **SQL Editor › New query**, paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
+2. When it's ready, open **SQL Editor › New query**, paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. (It's safe to run again after an update.)
 3. Optional: **Authentication › Sign In / Providers › Email** and turn off **Confirm email**, so you can sign in without a confirmation email.
 4. Open **Project Settings › API Keys** (or **Data API**) and copy three things:
    - Project URL (`https://xxxx.supabase.co`)
@@ -48,18 +51,18 @@ In this repository, open **Settings › Secrets and variables › Actions › Ne
 1. **Setup › Courses:** add each class with its meeting times, room and workload (Light / Average / Heavy).
 2. **Setup › Quarter dates:** Winter and Spring 2027 (UC San Diego) are already in.
 3. **Setup › Routines:** workouts, breakfast, flexible lunch and dinner, and Guardian / Prospect Journal are pre-filled. Adjust as needed.
-4. **Tasks › From syllabus:** pick a course and paste one deadline per line.
+4. **Tasks › From syllabus:** pick a course and a difficulty, then paste one deadline per line (add `d1`–`d5` to a line to rate it differently).
 
 ## Adding tasks fast
 
 The Tasks bar understands lines like:
 
 ```
-ECON 181 essay 3 due fri L
-HIEU 124 reading ch 4-5 40p due 1/12
-MATH 10C homework 2 due tue 11:59pm
-Guardian article on housing due jan 20 #writing 4h
-buy groceries tomorrow !
+ECON 181 essay 3 due fri L d4
+HIEU 124 reading ch 4-5 40p due 1/12 d2
+MATH 10C homework 2 due tue 11:59pm d3
+Guardian article on housing due jan 20 #writing 4h d3 dr4
+buy groceries tomorrow ! d1
 ```
 
 | You type | Meaning |
@@ -70,6 +73,8 @@ buy groceries tomorrow !
 | `S` `M` `L` `XL` | size (how big, and how early to finish) |
 | `40p` | pages to read or write |
 | `2h`, `90m` | your own estimate |
+| `d1` … `d5` | difficulty (required; without it the task form opens so you can rate it) |
+| `dr1` … `dr5` | dread: how much you'll want to put it off (optional, 1 if left out) |
 | `!` | urgent: scheduled before everything else |
 | `#writing` `#career` `#health` `#home` `#school` | area (for the School / Personal filters) |
 
@@ -81,7 +86,7 @@ buy groceries tomorrow !
 ```
 npm install
 npm run dev        # local app at http://localhost:5173
-npm test           # planner and quick-add tests
+npm test           # planner, formula and quick-add tests
 npm run build
 ```
 The planning engine lives in `src/core/` and is shared by the app and `scripts/nightly.ts`.

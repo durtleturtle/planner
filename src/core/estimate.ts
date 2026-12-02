@@ -1,5 +1,5 @@
 import type { Course, ISODate, Settings, Size, Task, Workload } from './types';
-import { addDays } from './dates';
+import { addDays, isWeekend } from './dates';
 
 /** What kind of work a task is, read from its type, title, size and pages. */
 export type Kind =
@@ -67,7 +67,40 @@ export function isLight(task: Task, kind = classify(task)): boolean {
   return difficultyOf(task, kind) <= 2;
 }
 
-const isExam = (k: Kind) => k === 'exam' || k === 'midterm';
+export const isExam = (k: Kind) => k === 'exam' || k === 'midterm';
+
+export function dreadOf(task: Task): number {
+  return task.dread ?? 1;
+}
+
+/** Hard tasks run over more: +8% per difficulty point above 3 (Planner rules). */
+export function difficultyPad(d: number, s: Settings): number {
+  return 1 + s.formula.difficultyPad * Math.max(0, d - 3);
+}
+
+/** Most minutes a day on one task: 3 h when easy, 2 h when hard. */
+export function perTaskDayCap(d: number, s: Settings): number {
+  const f = s.formula;
+  const step = (f.perTaskDayEasy - f.perTaskDayHard) / 4;
+  return Math.round((f.perTaskDayEasy - step * (Math.min(5, Math.max(1, d)) - 1)) / 5) * 5;
+}
+
+/** Runway multiplier: how many times the needed sessions to allow before the finish-by date. */
+export function runwayMultiplier(d: number, r: number, s: Settings): number {
+  const f = s.formula;
+  return Math.max(1, f.runwayBase + f.runwayPerDifficulty * (d - 3) + f.runwayPerDread * (r - 1));
+}
+
+/** Step back n workdays (weekends skipped unless you work weekends). */
+export function backWorkdays(from: ISODate, n: number, s: Settings): ISODate {
+  let d = from;
+  let left = n;
+  while (left > 0) {
+    d = addDays(d, -1);
+    if (s.weekendMode === 'normal' || !isWeekend(d)) left--;
+  }
+  return d;
+}
 
 export function workloadOf(task: Task, courses: Map<string, Course>): Workload {
   return (task.course_id && courses.get(task.course_id)?.workload) || 'Average';
@@ -112,13 +145,15 @@ export function estimateTotal(
 ): { minutes: number; kind: Kind; source: 'yours' | 'predicted'; breakdown: string } {
   const kind = classify(task);
   const learn = learned[kind] ?? 1;
+  const pad = difficultyPad(difficultyOf(task, kind), s);
+  const padTxt = pad !== 1 ? ` × ${pad.toFixed(2)} difficulty` : '';
   if (task.est_min && task.est_min > 0) {
-    const m = round5(task.est_min * s.overrun * learn);
+    const m = round5(task.est_min * s.overrun * learn * pad);
     return {
       minutes: m,
       kind,
       source: 'yours',
-      breakdown: `your ${task.est_min} min × ${s.overrun} usual overrun${learn !== 1 ? ` × ${learn.toFixed(2)} learned` : ''}`,
+      breakdown: `your ${task.est_min} min × ${s.overrun} usual overrun${learn !== 1 ? ` × ${learn.toFixed(2)} learned` : ''}${padTxt}`,
     };
   }
   const e = s.est;
@@ -190,6 +225,10 @@ export function estimateTotal(
     m *= learn;
     parts.push(`× ${learn.toFixed(2)} learned`);
   }
+  if (pad !== 1) {
+    m *= pad;
+    parts.push(`× ${pad.toFixed(2)} difficulty`);
+  }
   return { minutes: round5(m), kind, source: 'predicted', breakdown: parts.join(' ') };
 }
 
@@ -203,35 +242,62 @@ export function sizeOf(task: Task, totalMin: number): Size {
 }
 
 /**
- * The window the planner may work on a task in: earliest start and the date it
- * should be finished by (due date minus lead time, never before tomorrow).
+ * The window the planner may work on a task in (see FORMULA.md):
+ *   finish-by F = due − (size lead days + 1 if difficulty ≥ 4)
+ *   start S     = F − ceil(sessions × runway) workdays
+ * Exams use a spaced study window instead.
  */
 export function workWindow(
   task: Task,
+  remainingMin: number,
   totalMin: number,
   s: Settings,
   courses: Map<string, Course>,
   planDate: ISODate,
-): { start: ISODate; target: ISODate; overdue: boolean } {
+): { start: ISODate; target: ISODate; overdue: boolean; sessions: ISODate[] | null } {
   const kind = classify(task);
+  const d = difficultyOf(task, kind);
+  const r = dreadOf(task);
   const due = task.due_date;
+  const floor = (x: ISODate) => (task.start_date && task.start_date > x ? task.start_date : x);
+  const notBefore = (x: ISODate) => (x < planDate ? planDate : x);
+  const works = (x: ISODate) => s.weekendMode === 'normal' || !isWeekend(x);
   if (!due) {
     // No due date: treat as two weeks out so it gets steady attention.
-    return { start: task.start_date ?? planDate, target: addDays(planDate, 14), overdue: false };
+    return { start: notBefore(floor(planDate)), target: addDays(planDate, 14), overdue: false, sessions: null };
   }
-  if (due < planDate) return { start: planDate, target: planDate, overdue: true };
+  if (due < planDate) return { start: planDate, target: planDate, overdue: true, sessions: null };
+  const dayBefore = addDays(due, -1) < planDate ? planDate : addDays(due, -1);
+
   if (isExam(kind)) {
+    // Spaced review: every other day from the start, then a final review the day before.
     const wl = workloadOf(task, courses);
-    const start = addDays(due, -s.est.examStartDays[wl]);
-    const target = addDays(due, -1) < planDate ? planDate : addDays(due, -1);
-    return { start: task.start_date && task.start_date > start ? task.start_date : start, target, overdue: false };
+    const days = s.est.examStartDays[wl] + Math.max(0, d - 3) + Math.max(0, r - 1);
+    const open = notBefore(floor(addDays(due, -days)));
+    // Every other workday, so there's a gap between reviews.
+    const workdays: ISODate[] = [];
+    for (let x = open; x <= addDays(due, -2); x = addDays(x, 1)) if (works(x)) workdays.push(x);
+    const sessions = workdays.filter((_, i) => i % 2 === 0);
+    if (!sessions.includes(dayBefore)) sessions.push(dayBefore);
+    return { start: sessions[0], target: dayBefore, overdue: false, sessions };
   }
-  const lead = s.leadDays[sizeOf(task, totalMin)];
+  if (kind === 'quiz') {
+    // Two short spaced sessions: three days out and the day before.
+    let q = addDays(due, -3);
+    while (!works(q) && q > planDate) q = addDays(q, -1);
+    const start = notBefore(floor(q));
+    const sessions = remainingMin >= 60 && start < dayBefore ? [start, dayBefore] : [dayBefore];
+    return { start, target: dayBefore, overdue: false, sessions };
+  }
+
+  const lead = s.leadDays[sizeOf(task, totalMin)] + (d >= 4 ? s.formula.hardExtraLeadDays : 0);
   let target = addDays(due, -lead);
-  if (target < planDate) target = due === planDate ? planDate : addDays(due, -1) < planDate ? planDate : addDays(due, -1);
-  let start = task.start_date ?? planDate;
-  // Quiz prep sticks better close to the quiz: start at most two days before.
-  if (kind === 'quiz' && addDays(due, -2) > start) start = addDays(due, -2);
+  if (target < planDate) target = due === planDate ? planDate : dayBefore;
+  // Sessions from the whole task, so the start date doesn't slide later as you make progress.
+  const n = Math.max(1, Math.ceil(totalMin / perTaskDayCap(d, s)));
+  const runway = Math.ceil(n * runwayMultiplier(d, r, s));
+  // The finish-by day itself is a workday, so step back runway − 1 more.
+  let start = notBefore(floor(backWorkdays(target, Math.max(0, runway - 1), s)));
   if (start > target) start = target;
-  return { start, target, overdue: false };
+  return { start, target, overdue: false, sessions: null };
 }

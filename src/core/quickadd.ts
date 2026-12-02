@@ -11,7 +11,8 @@ import { addDays, parseTime, weekday } from './dates';
    buy groceries tomorrow !
  Pieces: a course code, a due date (today, tomorrow, mon..sun, next fri, 1/12,
  jan 12), a time (11:59pm), a size (S M L XL), pages (40p), your own estimate
- (2h, 90m, 1h30), ! for urgent, and #school #writing #career #health #home.
+ (2h, 90m, 1h30), difficulty d1-d5, dread dr1-dr5, ! for urgent, and
+ #school #writing #career #health #home.
 */
 
 export interface Parsed {
@@ -25,6 +26,8 @@ export interface Parsed {
   est_min: number | null;
   type: TaskType;
   urgent: boolean;
+  difficulty: Task['difficulty'];
+  dread: Task['dread'];
   /** Bits of the line that were understood, for the preview chips. */
   chips: string[];
 }
@@ -97,6 +100,18 @@ export function parseQuickAdd(
   take(/\s(!+|urgent)(?=\s)/i, () => {
     urgent = true;
     chips.push('urgent');
+  });
+
+  // Dread (dr1-dr5) before difficulty (d1-d5), so "dr4" isn't read as d + r4.
+  let dread: Task['dread'] = null;
+  take(/\s(?:dr|dread)\s?([1-5])(?=\s)/i, (m) => {
+    dread = Number(m[1]) as Task['dread'];
+    chips.push(`dread ${dread}`);
+  });
+  let difficulty: Task['difficulty'] = null;
+  take(/\s(?:d|diff|difficulty)\s?([1-5])(?=\s)/i, (m) => {
+    difficulty = Number(m[1]) as Task['difficulty'];
+    chips.push(`difficulty ${difficulty}`);
   });
 
   // Due date
@@ -197,6 +212,8 @@ export function parseQuickAdd(
     est_min: est,
     type,
     urgent,
+    difficulty,
+    dread,
     chips,
   };
 }
@@ -215,6 +232,8 @@ export function parsedToTask(p: Parsed, id: string): Task {
     est_min: p.est_min,
     status: 'todo',
     urgent: p.urgent,
+    difficulty: p.difficulty,
+    dread: p.dread,
     progress: null,
   };
 }

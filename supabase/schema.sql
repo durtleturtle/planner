@@ -119,11 +119,16 @@ create table if not exists public.tasks (
   done_at timestamptz,
   took text,
   difficulty int,
+  dread int,
+  after_id text,
   urgent boolean,
   start_date date,
   do_date date,
   notes text
 );
+-- Added with the scheduling formula. Safe to re-run on an existing database.
+alter table public.tasks add column if not exists dread int;
+alter table public.tasks add column if not exists after_id text;
 
 create table if not exists public.routines (
   id text primary key,
