@@ -31,6 +31,7 @@
   --personal-bg: #d6f4f0; --personal: #2fb7a6; --personal-ink: #135d55;
   --meal-bg: #fff3c7; --meal: #f1c232; --meal-ink: #725700;
   --workout-bg: #ffe1f0; --workout: #ee69a8; --workout-ink: #882356;
+  --travel-bg: #f0f0ee; --travel: #b4b4b0; --travel-ink: #5c5c59;
   --gray-bg: #eeeeec; --gray: #a3a3a0; --gray-ink: #50504d;
   color-scheme: light;
 }
@@ -211,6 +212,8 @@ button.item:hover { background: var(--bg-soft); }
 .c-personal { --c-bg: var(--personal-bg); --c: var(--personal); --c-ink: var(--personal-ink); }
 .c-meal { --c-bg: var(--meal-bg); --c: var(--meal); --c-ink: var(--meal-ink); }
 .c-workout { --c-bg: var(--workout-bg); --c: var(--workout); --c-ink: var(--workout-ink); }
+.c-travel { --c-bg: var(--travel-bg); --c: var(--travel); --c-ink: var(--travel-ink); }
+.ev.c-travel { background: repeating-linear-gradient(90deg, var(--travel-bg), var(--travel-bg) 6px, #f7f7f5 6px, #f7f7f5 12px); font-weight: 500; }
 .c-gray { --c-bg: var(--gray-bg); --c: var(--gray); --c-ink: var(--gray-ink); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex-shrink: 0; display: inline-block; }
 .pill {

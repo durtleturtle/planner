@@ -1,7 +1,8 @@
 import {
   DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { db } from './db';
+import { db, getMeta, setMeta } from './db';
+import { patch } from './repo';
 import { save } from './repo';
 
 export const SETTINGS_ID = 'settings';
@@ -16,4 +17,32 @@ export async function seedIfEmpty(): Promise<boolean> {
   await save('routines', DEFAULT_ROUTINES, true);
   await save('settings', { id: SETTINGS_ID, data: structuredClone(DEFAULT_SETTINGS) }, true);
   return true;
+}
+
+/**
+ * One-time updates to routines that still have their original default times,
+ * so new defaults reach an app that was set up before them. Anything you've
+ * edited yourself is left alone.
+ */
+export async function migrateDefaults(): Promise<void> {
+  if (await getMeta<boolean>('migrated:morning-v2', false)) return;
+  const t = (h: number, m = 0) => h * 60 + m;
+  const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
+  // Old default → new default for the morning routine (Dec 2026).
+  const moves: [string, [number, number]][] = [
+    ['Upper Workout + Swim', [t(6), t(7, 30)]],
+    ['Lower Workout', [t(6), t(7, 30)]],
+    ['Breakfast', [t(7, 30), t(8)]],
+  ];
+  for (const r of await db.routines.toArray()) {
+    const def = byId.get(r.id);
+    if (!def || r.deleted) continue;
+    const old = moves.find(([name]) => name === def.name)?.[1];
+    if (old && r.start_min === old[0] && r.end_min === old[1] && def.days.join() === r.days.join()) {
+      await patch('routines', r.id, { start_min: def.start_min, end_min: def.end_min });
+    }
+  }
+  const ready = DEFAULT_ROUTINES.find((r) => r.name === 'Get ready');
+  if (ready && !(await db.routines.get(ready.id)) && (await db.settings.get(SETTINGS_ID))) await save('routines', ready);
+  await setMeta('migrated:morning-v2', true);
 }

@@ -565,6 +565,8 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
   const set = (p: Partial<Settings>) => setSt((x) => ({ ...x, ...p }));
   const setEst = (p: Partial<Settings['est']>) => setSt((x) => ({ ...x, est: { ...x.est, ...p } }));
   const setF = (p: Partial<Settings['formula']>) => setSt((x) => ({ ...x, formula: { ...x.formula, ...p } }));
+  const setC = (p: Partial<Settings['campus']>) => setSt((x) => ({ ...x, campus: { ...x.campus, ...p } }));
+  const setFo = (p: Partial<Settings['focus']>) => setSt((x) => ({ ...x, focus: { ...x.focus, ...p } }));
   const fnum = (v: number, fn: (n: number) => void, step: number) => (
     <input type="number" step={step} min={0} value={v} onChange={(e) => fn(Number(e.target.value))} />
   );
@@ -603,6 +605,38 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
       </div>
 
       <div className="card col">
+        <h3>Class days</h3>
+        <div className="small muted">
+          On days with class: commute in so you're seated a few minutes early, stay on campus between classes, head
+          home after the last one, then some time to decompress before any work.
+        </div>
+        <div className="fields">
+          <Field label="Plan commutes">
+            <Seg<string> value={st.campus.enabled ? 'on' : 'off'} onChange={(v) => setC({ enabled: v === 'on' })}
+              options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+          </Field>
+          <Field label="Commute each way (min)" hint="Door to classroom">{fnum(st.campus.commuteMin, (n) => setC({ commuteMin: n }), 5)}</Field>
+          <Field label="Arrive early (min)">{fnum(st.campus.arriveEarlyMin, (n) => setC({ arriveEarlyMin: n }), 5)}</Field>
+          <Field label="Walk after class (min)" hint="Before the next thing on campus">{fnum(st.campus.walkMin, (n) => setC({ walkMin: n }), 5)}</Field>
+          <Field label="Decompress after getting home (min)">{fnum(st.campus.decompressMin, (n) => setC({ decompressMin: n }), 5)}</Field>
+          <Field label="Hard work in gaps of at least (min)" hint={`Shorter gaps between classes get light work only · ${fmtDuration(st.campus.hardGapMin)}`}>
+            {fnum(st.campus.hardGapMin, (n) => setC({ hardGapMin: n }), 15)}
+          </Field>
+        </div>
+      </div>
+
+      <div className="card col">
+        <h3>Breaks</h3>
+        <div className="fields">
+          <Field label="Short break between blocks (min)">{num(st.breakMin, (n) => set({ breakMin: n }), 5)}</Field>
+          <Field label="Longer break after hard work of (min)" hint={fmtDuration(st.focus.longBreakAfterMin) + ' in a row'}>
+            {fnum(st.focus.longBreakAfterMin, (n) => setFo({ longBreakAfterMin: n }), 15)}
+          </Field>
+          <Field label="Longer break length (min)">{fnum(st.focus.longBreakMin, (n) => setFo({ longBreakMin: n }), 5)}</Field>
+        </div>
+      </div>
+
+      <div className="card col">
         <h3>Your day</h3>
         <div className="fields">
           <Field label="Earliest work"><TimeInput value={st.dayStart} onChange={(v) => set({ dayStart: v })} /></Field>
@@ -621,7 +655,6 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           </Field>
           <Field label="Longest block (min)">{num(st.maxBlockMin, (n) => set({ maxBlockMin: n }), 15)}</Field>
           <Field label="Shortest block (min)">{num(st.minBlockMin, (n) => set({ minBlockMin: n }))}</Field>
-          <Field label="Break between blocks (min)">{num(st.breakMin, (n) => set({ breakMin: n }))}</Field>
           <Field label="Big tasks per day">{num(st.maxBigTasksPerDay, (n) => set({ maxBigTasksPerDay: n }), 1)}</Field>
           <Field label="“Quick” task is up to (min)" hint="Quick tasks don't count toward the limit">{num(st.smallTaskMin, (n) => set({ smallTaskMin: n }))}</Field>
           <Field label="Plan tomorrow at"><TimeInput value={st.planAt} onChange={(v) => set({ planAt: v })} /></Field>

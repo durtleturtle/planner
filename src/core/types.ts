@@ -67,7 +67,8 @@ export type CalendarKind =
   | 'work' // Work blocks made by the planner (blue)
   | 'personal' // Personal (teal)
   | 'meal' // Meals (yellow)
-  | 'workout'; // Workouts (pink)
+  | 'workout' // Workouts (pink)
+  | 'travel'; // Commutes (gray)
 
 export type EventSource = 'manual' | 'planner' | 'override';
 
@@ -275,6 +276,20 @@ export interface Settings {
   };
   // Notifications
   nightNotify: boolean;
+  // Getting to and around campus on days with class
+  campus: {
+    enabled: boolean;
+    commuteMin: number; // door to classroom, each way
+    arriveEarlyMin: number; // be in your seat this early
+    walkMin: number; // after a class, before the next thing on campus
+    decompressMin: number; // free time after getting home, before any work
+    hardGapMin: number; // gaps between classes shorter than this get light work only
+  };
+  // Long breaks
+  focus: {
+    longBreakAfterMin: number; // hard work in a row before a longer break
+    longBreakMin: number;
+  };
   morningNotify: boolean;
   morningAt: number;
   planAt: number; // nightly plan time (22:00)

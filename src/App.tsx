@@ -5,7 +5,7 @@ import { autoPlan } from './lib/autoplan';
 import { hasCloud } from './lib/config';
 import { settingsOf, useNow, useSnapshot } from './lib/data';
 import { onLocalChange } from './lib/repo';
-import { seedIfEmpty } from './lib/seed';
+import { migrateDefaults, seedIfEmpty } from './lib/seed';
 import { currentUserId } from './lib/supabase';
 import { getSyncState, onSyncState, syncNow, type SyncState } from './lib/sync';
 import { CalendarView } from './ui/CalendarView';
@@ -37,7 +37,8 @@ async function boot() {
   if (hasCloud() && (await currentUserId())) {
     await syncNow(); // pull first so we don't seed over your real data
   }
-  await seedIfEmpty();
+  const fresh = await seedIfEmpty();
+  if (!fresh) await migrateDefaults();
   const planned = await autoPlan();
   if (planned || hasCloud()) void syncNow();
 }

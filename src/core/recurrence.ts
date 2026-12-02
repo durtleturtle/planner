@@ -3,6 +3,8 @@ import type {
 } from './types';
 import { addDays, dateRange, daysBetween, startOfWeek, weekday } from './dates';
 import { holidaysBetween } from './holidays';
+import { campusDay, travelBlocks } from './campus';
+import { withDefaults } from './defaults';
 
 /** Everything the planner and the calendar need, as plain arrays. */
 export interface Snapshot {
@@ -19,7 +21,7 @@ export interface Snapshot {
   settings?: SettingsRow | null;
 }
 
-export type OccurrenceSource = 'class' | 'routine' | 'holiday' | 'manual' | 'planner';
+export type OccurrenceSource = 'class' | 'routine' | 'holiday' | 'manual' | 'planner' | 'travel';
 
 /** One thing on the calendar on one day. */
 export interface Occurrence {
@@ -198,6 +200,32 @@ export function expand(snap: Snapshot, from: ISODate, to: ISODate): Occurrence[]
         meetingId: m.id,
         eventId: ov?.id,
       });
+    }
+  }
+
+  // 3b. Class days: commute in, commute home, then time to decompress.
+  const st = withDefaults(snap.settings?.data);
+  if (st.campus.enabled) {
+    const byDay = new Map<ISODate, [number, number][]>();
+    for (const o of out) {
+      if (o.source !== 'class' || o.start_min == null || o.end_min == null) continue;
+      if (!byDay.has(o.date)) byDay.set(o.date, []);
+      byDay.get(o.date)!.push([o.start_min, o.end_min]);
+    }
+    for (const [d, times] of byDay) {
+      const cd = campusDay(times);
+      if (!cd) continue;
+      for (const b of travelBlocks(cd, st)) {
+        out.push({
+          key: `travel:${b.kind}:${d}`,
+          title: b.kind === 'in' ? 'Commute to campus' : b.kind === 'home' ? 'Commute home' : 'Decompress',
+          calendar: b.kind === 'decompress' ? 'personal' : 'travel',
+          date: d,
+          start_min: b.start,
+          end_min: b.end,
+          source: 'travel',
+        });
+      }
     }
   }
 

@@ -47,6 +47,7 @@ export const CAL_LABEL: Record<CalendarKind, string> = {
   personal: 'Personal',
   meal: 'Meals',
   workout: 'Workouts',
+  travel: 'Commutes',
 };
 export const calClass = (c: CalendarKind | string) => `c-${c}`;
 

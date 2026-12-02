@@ -35,6 +35,12 @@ Everything is changed inside the app; nothing needs code or AI.
   and type (turn off in **Planner rules › Display**). Time estimates learn from your "took less / about right / more"
   ratings.
 - **Week view** starts on Sunday (or Monday, in Display settings).
+- **Class days** (Planner rules › Class days): a commute in so you're seated a few minutes early, 10 minutes to walk
+  after each class, light work only in gaps between classes shorter than 2.5 hours, the commute home right after the last
+  class, then 30 minutes to decompress. Days without class get no commute; add one as an event if you go in.
+- **Breaks** (Planner rules › Breaks): 10 minutes between blocks, and 15 minutes after 2 hours of hard work in a row.
+- **Meals** stay in their window, but on a packed day (classes until 7) they can slide up to an hour so they're never
+  dropped.
 
 ## One-time setup (about 15 minutes)
 
