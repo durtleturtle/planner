@@ -61,9 +61,12 @@ function lanes(items: Occurrence[]) {
 }
 
 export function TimeGrid({
-  days, items, allDay, today, nowMinute, startHour = 6, endHour = 23, hourHeight = 48, showHeader = true,
+  days, items, allDay, today, nowMinute, startHour: wantStart = 6, endHour = 23, hourHeight = 48, showHeader = true,
   noClass, onOpen, onToggle, onEmpty,
 }: Props) {
+  // Start early enough to show the earliest block (a 5:30 workout), so nothing is drawn above the grid.
+  const earliest = Math.min(...items.filter((o) => o.start_min != null).map((o) => o.start_min!), wantStart * 60);
+  const startHour = Math.max(0, Math.min(wantStart, Math.floor(earliest / 60)));
   const ids = useIdColors();
   const scroller = useRef<HTMLDivElement>(null);
   const top = (m: number) => ((m - startHour * 60) / 60) * hourHeight;
@@ -150,7 +153,7 @@ export function TimeGrid({
                   const lines = Math.max(1, Math.floor((h - 6) / 15) - (h > 32 ? 1 : 0));
                   return (
                     <button key={o.key}
-                      className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}${idClass(idc)}`}
+                      className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}${o.projected ? ' projected' : ''}${idClass(idc)}`}
                       style={{
                         top: top(o.start_min!) + 1,
                         height: h,
@@ -170,7 +173,7 @@ export function TimeGrid({
                           {o.location && o.tag !== o.location ? ` · ${o.location}` : ''}
                         </div>
                       )}
-                      {isWork && onToggle && h >= 26 && (
+                      {isWork && onToggle && !o.projected && h >= 26 && (
                         <span className="chk"><Check on={!!o.done} onClick={() => onToggle(o)} round /></span>
                       )}
                     </button>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { addDays, fmtDay, fmtDuration, fmtTime, relDay } from '../core/dates';
+import { addDays, fmtDay, fmtDuration, fmtTime, relDay, weekday } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
 import type { ISODate, Settings, Task } from '../core/types';
 import { runPlanner } from '../lib/autoplan';
@@ -9,6 +9,7 @@ import { syncNow } from '../lib/sync';
 import { calClass, Check, courseLabel, Icon, idClass, Seg, Sheet, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
 import { setDone } from './TaskSheet';
 import { nextSteps, toggleStep } from './GoalsView';
+import { outlineWeek } from '../core/outline';
 import { TimeGrid } from './TimeGrid';
 
 interface Props {
@@ -42,6 +43,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const workMin = workBlocks.reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
   const doneMin = workBlocks.filter((o) => o.done).reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
   const isToday = date === now.date;
+  // Sunday: a rough outline of Monday–Saturday, assuming everything goes to plan.
+  const isSunday = isToday && weekday(date) === 'Sun';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const week = useMemo(() => (isSunday ? outlineWeek(snap, now) : null), [snap, now.date, isSunday]);
   const isTomorrow = date === addDays(now.date, 1);
 
   const blockLabel = (o: Occurrence) => {
@@ -147,6 +152,41 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         <div className="stat"><div className="v">{fmtDuration(workMin)}</div><div className="k">planned work</div></div>
         <div className="stat"><div className="v">{fmtDuration(doneMin)}</div><div className="k">done</div></div>
       </div>
+      {week && (
+        <div className="card">
+          <div className="row" style={{ marginBottom: 2 }}>
+            <h3 className="grow">The week ahead</h3>
+            <span className="small muted">{fmtDuration(week.totalWorkMin)} of work</span>
+          </div>
+          <div className="tiny muted" style={{ marginBottom: 6 }}>
+            A rough outline, assuming everything goes to plan. It changes as you add work; the real plan is still made each night.
+          </div>
+          {week.days.map((d) => {
+            const most = Math.max(...week.days.map((x) => x.workMin), 1);
+            return (
+              <div key={d.date} className="row" style={{ gap: 8, padding: '3px 0', alignItems: 'center' }}>
+                <span className="small" style={{ width: 34, fontWeight: 600 }}>{weekday(d.date)}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="wk-bar" style={{ width: `${Math.max(2, (d.workMin / most) * 100)}%` }} />
+                  {d.due.length > 0 && <div className="tiny muted ellipsis">Due: {d.due.map((x) => x.title).join(', ')}</div>}
+                </div>
+                <span className="tiny muted" style={{ width: 52, textAlign: 'right' }}>{fmtDuration(d.workMin)}</span>
+              </div>
+            );
+          })}
+          {week.atRisk.length > 0 && (
+            <div className="small" style={{ marginTop: 6, color: 'var(--red-ink, #a1221f)' }}>
+              <b>Heads-up:</b> {week.atRisk.map((a) => `${a.title} (~${fmtDuration(a.shortMin)} short)`).join(', ')} may not fit as things stand.
+            </div>
+          )}
+          {week.projects.some((p) => p.status !== 'normal') && (
+            <div className="small" style={{ marginTop: 4 }}>
+              <b>Tight week:</b> {week.projects.filter((p) => p.status !== 'normal').map((p) => `${p.name} ${p.status === 'weekend' ? 'moves to the weekend' : 'skipped'}`).join(', ')}.
+            </div>
+          )}
+          <a className="small" href="#calendar" style={{ display: 'inline-block', marginTop: 6 }}>See it on the calendar</a>
+        </div>
+      )}
       {dayOff && (
         <div className="callout info">
           <Icon name="skip" size={18} />

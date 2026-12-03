@@ -39,6 +39,8 @@ Everything is changed inside the app; nothing needs code or AI.
   Guardian, Prospect) rank with classes; personal and club projects move to the weekend first in a tight week.
 - **When you're behind**: evenings, then open weekends; then personal/club minimums move to the weekend; then that week's
   minimums are skipped; anything still short appears on Today with fixes. Nothing is ever planned past the hard stop.
+- **Week outline**: on Sundays, Today shows the week ahead (Mon–Sat), and the calendar shows faded outline blocks for
+  days without a real plan. It assumes everything goes to plan, is recalculated live, and never replaces the nightly plan.
 - **Take today off** (Today): no work that day; it spreads over the coming days.
 - **Cheat sheet**: [`docs/cheatsheet.html`](docs/cheatsheet.html) explains every rule and where to change it. Update it
   with each change and print it to PDF.

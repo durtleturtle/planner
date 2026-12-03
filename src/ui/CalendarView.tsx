@@ -3,6 +3,7 @@ import {
   addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, orderedDays, startOfMonth, startOfWeek,
 } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
+import { outlineWeek } from '../core/outline';
 import type { ISODate, Task } from '../core/types';
 import { settingsOf } from '../lib/data';
 import { patch } from '../lib/repo';
@@ -48,6 +49,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const [filter, setFilter] = useState<Filter>('all');
   const [anchor, setAnchor] = useState<ISODate>(now.date);
   const [selected, setSelected] = useState<ISODate>(now.date);
+  const [showOutline, setShowOutline] = useState(true);
   const pass = useFilter(snap);
   const ws = settingsOf(snap).weekStart;
   const ids = useIdColors();
@@ -70,6 +72,40 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
     () => expand(snap, range[0], range[range.length - 1]).filter((o) => pass(filter, o)),
     [snap, range, filter, pass],
   );
+  // The week outline for days that don't have a real plan yet (up to two weeks out).
+  const rangeEnd = range[range.length - 1];
+  const outline = useMemo(() => {
+    if (!showOutline || rangeEnd <= now.date) return null;
+    const limit = addDays(now.date, 13);
+    return outlineWeek(snap, now, rangeEnd < limit ? rangeEnd : limit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snap, now.date, rangeEnd, showOutline]);
+  const projected: Occurrence[] = useMemo(() => {
+    if (!outline) return [];
+    return outline.days
+      .filter((d) => !d.real && d.date >= range[0])
+      .flatMap((d) => d.blocks)
+      .map((b): Occurrence => ({
+        key: 'outline:' + b.id,
+        title: b.title,
+        calendar: b.calendar,
+        date: b.date,
+        start_min: b.start_min ?? null,
+        end_min: b.end_min ?? null,
+        course_id: b.course_id,
+        area_id: b.area_id,
+        task_id: b.task_id,
+        source: 'planner',
+        projected: true,
+      }))
+      .filter((o) => pass(filter, o));
+  }, [outline, range, filter, pass]);
+  const shown = useMemo(() => [...occ, ...projected], [occ, projected]);
+  const openOcc = (o: Occurrence) => {
+    if (!o.projected) return onOpenOcc(o);
+    const t = o.task_id ? snap.tasks.find((x) => x.id === o.task_id) : undefined;
+    if (t) onOpenTask(t);
+  };
   const noClass = useMemo(() => noClassDays(snap, range[0], range[range.length - 1]), [snap, range]);
   const dueTasks = snap.tasks.filter((t) => t.due_date && t.due_date >= range[0] && t.due_date <= range[range.length - 1] && pass(filter, t));
 
@@ -111,13 +147,25 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
           <button className="btn sm" onClick={() => { setAnchor(now.date); setSelected(now.date); }}>Today</button>
           <button className="btn icon ghost" onClick={() => move(1)} aria-label="Forward"><Icon name="right" /></button>
         </div>
+        <button className={`btn sm${showOutline ? '' : ' ghost'}`} onClick={() => setShowOutline(!showOutline)}
+          title="Faded blocks: a rough outline of the week, assuming everything goes to plan">
+          <Icon name="sparkle" size={16} />Outline {showOutline ? 'on' : 'off'}
+        </button>
         <button className="btn primary sm" onClick={() => onNewEvent(selected)}><Icon name="plus" size={16} />Event</button>
       </div>
+      {showOutline && projected.length > 0 && (
+        <div className="tiny muted" style={{ margin: '-6px 0 8px' }}>
+          Faded blocks are the week outline: a rough guess, assuming everything goes to plan. The real plan is still made each night for the next day.
+          {outline && outline.atRisk.length > 0 && (
+            <b style={{ color: 'var(--red-ink, #a1221f)' }}> Heads-up: {outline.atRisk.map((a) => a.title).join(', ')} may not fit.</b>
+          )}
+        </div>
+      )}
 
       {view === 'week' ? (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <TimeGrid days={days} items={occ.filter((o) => o.start_min != null)} allDay={allDay} today={now.date}
-            nowMinute={now.minute} onOpen={onOpenOcc} onEmpty={onNewEvent} noClass={noClass}
+          <TimeGrid days={days} items={shown.filter((o) => o.start_min != null)} allDay={allDay} today={now.date}
+            nowMinute={now.minute} onOpen={openOcc} onEmpty={onNewEvent} noClass={noClass}
             onToggle={(o) => o.eventId && patch('events', o.eventId, { done: !o.done })}
             startHour={6} endHour={23} hourHeight={phone ? 44 : 46} />
         </div>
@@ -127,11 +175,11 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
             {orderedDays(ws).map((d) => <div key={d} className="wd">{phone ? d.slice(0, 1) : d}</div>)}
             {monthDays.map((d) => {
               const items = [...(allDay[d] ?? []).map((a) => ({ key: a.key, label: <Tagged title={a.label} color={a.color} />, cls: a.cls, id: a.color })),
-                ...occ.filter((o) => o.date === d && o.start_min != null && o.calendar !== 'meal')
+                ...shown.filter((o) => o.date === d && o.start_min != null && o.calendar !== 'meal')
                   .map((o) => ({
                     key: o.key,
                     label: <>{fmtTime(o.start_min!, true)} <Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></>,
-                    cls: calClass(o.calendar),
+                    cls: calClass(o.calendar) + (o.projected ? ' projected' : ''),
                     id: ids.colorOf(o),
                   }))];
               const out = d.slice(0, 7) !== anchor.slice(0, 7);
@@ -149,8 +197,8 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
               );
             })}
           </div>
-          <DayList date={selected} occ={occ.filter((o) => o.date === selected)} noClass={noClass.get(selected)}
-            due={dueTasks.filter((t) => t.due_date === selected)} onOpenOcc={onOpenOcc} onOpenTask={onOpenTask} />
+          <DayList date={selected} occ={shown.filter((o) => o.date === selected)} noClass={noClass.get(selected)}
+            due={dueTasks.filter((t) => t.due_date === selected)} onOpenOcc={openOcc} onOpenTask={onOpenTask} />
         </>
       )}
     </div>
@@ -174,7 +222,7 @@ function DayList({ date, occ, due, noClass, onOpenOcc, onOpenTask }: {
           </button>
         ))}
         {occ.map((o) => (
-          <button key={o.key} className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${idClass(ids.colorOf(o))}`} onClick={() => onOpenOcc(o)}>
+          <button key={o.key} className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${idClass(ids.colorOf(o))}`} style={o.projected ? { opacity: 0.6 } : undefined} onClick={() => onOpenOcc(o)}>
             <span className="bar" />
             <span className="time">{o.start_min == null ? 'All day' : fmtTime(o.start_min, true)}</span>
             <span className="grow title ellipsis"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></span>

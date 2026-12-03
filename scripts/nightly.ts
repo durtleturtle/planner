@@ -9,7 +9,8 @@
 
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
-import { addDays, fmtDuration, fmtTime, nowIn } from '../src/core/dates';
+import { addDays, fmtDuration, fmtTime, nowIn, weekday } from '../src/core/dates';
+import { outlineWeek } from '../src/core/outline';
 import { withDefaults } from '../src/core/defaults';
 import { planDay } from '../src/core/planner';
 import { expand, type Snapshot } from '../src/core/recurrence';
@@ -118,6 +119,14 @@ async function runNight(
     const moved = (sum.projects ?? []).filter((p) => p.status !== 'normal');
     if (moved.length) parts.push(`Tight week: ${moved.map((p) => `${p.name} ${p.status === 'weekend' ? 'moved to the weekend' : 'skipped'}`).join(', ')}.`);
     if (sum.skipped?.length) parts.push(`Keeps getting skipped: ${sum.skipped.map((x) => x.title).join(', ')}.`);
+    // Sunday night: a rough outline of the week ahead.
+    if (weekday(planDate) === 'Mon') {
+      const w = outlineWeek(snap, { date: addDays(planDate, -1), minute: s.planAt });
+      const busiest = [...w.days].sort((a, b) => b.workMin - a.workMin)[0];
+      const due = w.days.reduce((a, d) => a + d.due.length, 0);
+      parts.push(`Week ahead: about ${fmtDuration(w.totalWorkMin)} of work${busiest?.workMin ? `, busiest ${weekday(busiest.date)} (${fmtDuration(busiest.workMin)})` : ''}, ${due} deadline${due === 1 ? '' : 's'}.`);
+      if (w.atRisk.length) parts.push(`Heads-up: ${w.atRisk.map((a) => a.title).join(', ')} may not fit as things stand.`);
+    }
     const sent = await notify(userId, { title: "Tomorrow's plan is ready", body: parts.join(' '), url: './#today', tag: 'night-' + planDate });
     plan.notified_night = true;
     console.log(`Night notification sent to ${sent} device(s).`);

@@ -47,6 +47,8 @@ export interface Occurrence {
   tag?: string | null;
   /** Title to show after the tag. */
   label?: string;
+  /** Part of the week outline: a guess, not a planned block. */
+  projected?: boolean;
 }
 
 const alive = <T extends { deleted?: boolean }>(xs: T[]) => xs.filter((x) => !x.deleted);
