@@ -13,7 +13,12 @@
 // It reads the same small copy of your week as the Mac menu bar, which the planner
 // uploads after each sync and every hour. Widgets refresh when iOS allows (about every
 // 15 minutes); the last copy is kept for when you're offline. Nothing here changes your
-// planner: tapping a widget opens the app.
+// planner: tapping a widget opens the app (see OPEN_WITH below).
+
+// Tapping a widget opens the planner. 'app' opens the Home Screen web app (iOS's
+// unofficial webapp:// link; it opens where you left off). If that ever stops working,
+// change this to 'safari'.
+const OPEN_WITH = 'app';
 
 const KEYCHAIN = 'planner.connection';
 const CACHE_FILE = 'planner-feed.json';
@@ -173,6 +178,14 @@ function timelineWindow(todays, min, hours) {
   start = Math.min(start, Math.max(first, last - hours));
   start = Math.max(0, Math.min(start, 24 - hours));
   return { start, end: start + hours };
+}
+
+/** The link a widget opens: the installed web app, or Safari. */
+function openLink(url, view) {
+  if (!url) return null;
+  if (OPEN_WITH === 'safari') return url + '#' + view;
+  // webapp:// opens the installed Home Screen app (it ignores the #view part).
+  return 'webapp://' + url.replace(/^https?:\/\//, '');
 }
 
 // ───────────────────────── Scriptable: data ─────────────────────────
@@ -401,7 +414,7 @@ function dayWidget(feed, family, problem, now) {
   const nextEdge = edges.length ? Math.min(...edges) : null;
   const wait = nextEdge != null ? Math.min(15, Math.max(1, nextEdge - model.min)) : 15;
   w.refreshAfterDate = new Date(now.getTime() + wait * 60000);
-  if (feed.url) w.url = feed.url + '#today';
+  if (feed.url) w.url = openLink(feed.url, 'today');
   return w;
 }
 
@@ -443,7 +456,7 @@ function tasksWidget(feed, family, problem, now) {
   }
   if (problem) text(w, problem, 9, 'regular', C.faint());
   w.refreshAfterDate = new Date(now.getTime() + 15 * 60000);
-  if (feed.url) w.url = feed.url + '#tasks';
+  if (feed.url) w.url = openLink(feed.url, 'tasks');
   return w;
 }
 
@@ -466,7 +479,7 @@ function accessoryWidget(feed, family, now) {
   }
   const edges = m.todays.flatMap((i) => [i.s, i.e]).filter((x) => x > m.min);
   w.refreshAfterDate = new Date(now.getTime() + Math.min(15, edges.length ? Math.max(1, Math.min(...edges) - m.min) : 15) * 60000);
-  if (feed.url) w.url = feed.url + '#today';
+  if (feed.url) w.url = openLink(feed.url, 'today');
   return w;
 }
 
@@ -547,7 +560,7 @@ async function main() {
 
 // (Scriptable has its own `module`, so tests on a computer set a flag instead.)
 if (globalThis.__PLANNER_TEST__) {
-  globalThis.__PLANNER_TEST__.exports = { parseCode, b64decode, dayModel, taskMeta, columns, timelineWindow, fmtTime, fmtRange, fmtDur, relDay, makeWidget, main };
+  globalThis.__PLANNER_TEST__.exports = { openLink, parseCode, b64decode, dayModel, taskMeta, columns, timelineWindow, fmtTime, fmtRange, fmtDur, relDay, makeWidget, main };
 } else {
   await main();
 }
