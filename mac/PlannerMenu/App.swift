@@ -66,7 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(conn.anonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(conn.anonKey)", forHTTPHeaderField: "Authorization")
+        // Older "anon" keys also go in Authorization; newer sb_publishable_ keys must not.
+        if !conn.anonKey.hasPrefix("sb_") {
+            req.setValue("Bearer \(conn.anonKey)", forHTTPHeaderField: "Authorization")
+        }
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["p_key": conn.key])
         URLSession.shared.dataTask(with: req) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
