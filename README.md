@@ -48,7 +48,7 @@ Everything is changed inside the app; nothing needs code or AI.
   history lasts until you close the app (up to 100 steps); undone changes sync like any edit.
 - **Outline length** (Planner rules › Display): the calendar's faded outline reaches 1, 2, 4 (default) or 6 weeks ahead.
 - **Take today off** (Today): no work that day; it spreads over the coming days.
-- **Cheat sheet**: [`docs/cheatsheet.html`](docs/cheatsheet.html) explains every rule and where to change it. Update it
+- **Cheat sheet**: [`docs/planner-cheat-sheet.pdf`](docs/planner-cheat-sheet.pdf) (source: [`docs/cheatsheet.html`](docs/cheatsheet.html)) explains every rule and where to change it. Update it
   with each change and print it to PDF.
 - **Week view** starts on Sunday (or Monday, in Display settings).
 - **Class days** (Planner rules › Class days): a commute in so you're seated a few minutes early, 10 minutes to walk
