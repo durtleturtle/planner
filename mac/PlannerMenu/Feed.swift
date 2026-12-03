@@ -81,7 +81,7 @@ struct Schedule {
         self.calendar = cal
     }
 
-    var kinds: Set<String> { Set(feed.show?.kinds ?? ["class", "key", "club", "work", "personal", "workout", "travel"]) }
+    var kinds: Set<String> { Set(feed.show?.kinds ?? ["class", "key", "club", "work", "personal", "workout", "travel", "meal"]) }
     var lookahead: TimeInterval { TimeInterval(max(0, feed.show?.lookahead ?? 120) * 60) }
     var maxChars: Int { max(6, feed.show?.maxChars ?? 24) }
     var showLeft: Bool { feed.show?.showLeft ?? true }
@@ -102,13 +102,24 @@ struct Schedule {
         return calendar.date(from: comps)
     }
 
-    /// Everything that counts (your chosen calendars, not done yet), in order.
-    var slots: [Slot] {
+    /// Everything that counts (your chosen calendars, not checked off), in order.
+    var slots: [Slot] { slots(onlyChosen: true) }
+
+    /// Every timed item, whatever its calendar (work blocks you've checked off excluded).
+    var allSlots: [Slot] { slots(onlyChosen: false) }
+
+    private func slots(onlyChosen: Bool) -> [Slot] {
         feed.items.compactMap { it -> Slot? in
-            if it.done == true || !kinds.contains(it.k) { return nil }
+            if it.done == true || (onlyChosen && !kinds.contains(it.k)) { return nil }
             guard let s = date(it.d, it.s), let e = date(it.d, it.e), e > s else { return nil }
             return Slot(title: it.t, kind: it.k, color: it.c, location: it.loc, start: s, end: e)
         }.sorted { $0.start < $1.start }
+    }
+
+    /// Today's work blocks whose time is over but aren't checked off. Events are
+    /// done once their time passes; work counts as done only when you check it off.
+    func unchecked(at now: Date) -> [Slot] {
+        allSlots.filter { $0.kind == "work" && $0.end <= now && calendar.isDate($0.start, inSameDayAs: now) }
     }
 
     func current(at now: Date) -> Slot? {
@@ -119,21 +130,28 @@ struct Schedule {
         slots.first { $0.start > now }
     }
 
-    /// The menu bar text, and which item it's about: what's on now, else the next
-    /// thing today however far off, else the "done for the day" text.
+    /// The menu bar text, and which item it's about:
+    /// 1. what's on now, else the next thing today (your chosen calendars first,
+    ///    then any calendar, so a meal still left means the day isn't over);
+    /// 2. work blocks whose time passed but aren't checked off;
+    /// 3. otherwise the "done for the day" text.
     func status(at now: Date) -> (text: String, slot: Slot?, done: Bool) {
-        if let cur = current(at: now) {
-            let name = short(cur.title)
-            return (showLeft ? "\(name) · \(duration(cur.end.timeIntervalSince(now))) left" : name, cur, false)
+        for pool in [slots, allSlots] {
+            if let cur = pool.filter({ $0.start <= now && now < $0.end }).max(by: { $0.start < $1.start }) {
+                let name = short(cur.title)
+                return (showLeft ? "\(name) · \(duration(cur.end.timeIntervalSince(now))) left" : name, cur, false)
+            }
+            if let nxt = pool.first(where: { $0.start > now }), calendar.isDate(nxt.start, inSameDayAs: now) {
+                return ("\(short(nxt.title)) in \(duration(nxt.start.timeIntervalSince(now)))", nxt, false)
+            }
         }
-        if let nxt = next(after: now), calendar.isDate(nxt.start, inSameDayAs: now) {
-            return ("\(short(nxt.title)) in \(duration(nxt.start.timeIntervalSince(now)))", nxt, false)
-        }
+        let left = unchecked(at: now).count
+        if left > 0 { return ("\(left) block\(left == 1 ? "" : "s") to check off", nil, false) }
         return (doneText, nil, true)
     }
 
     func remainingToday(at now: Date) -> [Slot] {
-        slots.filter { calendar.isDate($0.start, inSameDayAs: now) && $0.end > now }
+        allSlots.filter { calendar.isDate($0.start, inSameDayAs: now) && $0.end > now }
     }
 
     /// The next day that has anything on it, and its items.

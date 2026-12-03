@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   menubar: {
     enabled: false,
     key: null,
-    kinds: ['class', 'key', 'club', 'work', 'personal', 'workout', 'travel'],
+    kinds: ['class', 'key', 'club', 'work', 'personal', 'workout', 'travel', 'meal'],
     lookaheadMin: 120,
     doneText: 'Done for the day',
     maxChars: 24,

@@ -25,6 +25,7 @@ export async function seedIfEmpty(): Promise<boolean> {
  * edited yourself is left alone.
  */
 export async function migrateDefaults(): Promise<void> {
+  await migrateMenubarMeals();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -45,4 +46,18 @@ export async function migrateDefaults(): Promise<void> {
   const ready = DEFAULT_ROUTINES.find((r) => r.name === 'Get ready');
   if (ready && !(await db.routines.get(ready.id)) && (await db.settings.get(SETTINGS_ID))) await save('routines', ready);
   await setMeta('migrated:morning-v2', true);
+}
+
+/** Dec 2026: meals count in the Mac menu bar by default. Only changes the old default list, never one you picked. */
+async function migrateMenubarMeals(): Promise<void> {
+  if (await getMeta<boolean>('migrated:menubar-meals', false)) return;
+  const row = await db.settings.get(SETTINGS_ID);
+  const kinds = row?.data?.menubar?.kinds as string[] | undefined;
+  const oldDefault = ['class', 'key', 'club', 'work', 'personal', 'workout', 'travel'];
+  if (row && kinds && kinds.length === oldDefault.length && oldDefault.every((k) => kinds.includes(k))) {
+    const data = row.data!;
+    // Saved as the planner's own change, so it isn't an undo step.
+    await save('settings', { ...row, data: { ...data, menubar: { ...data.menubar!, kinds: [...data.menubar!.kinds, 'meal'] } } }, true);
+  }
+  await setMeta('migrated:menubar-meals', true);
 }

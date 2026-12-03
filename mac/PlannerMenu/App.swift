@@ -136,12 +136,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var text = ""
         var slot: Slot?
         var done = false
+        var toCheck = false
         if connection != nil, let feed = feed {
             let schedule = Schedule(feed: feed)
             let status = schedule.status(at: Date())
             text = status.text
             slot = status.slot
             done = status.done
+            toCheck = slot == nil && !done && !status.text.isEmpty
             if let s = slot {
                 button.toolTip = "\(s.title)\n\(schedule.range(s))" + (s.location.map { " · \($0)" } ?? "")
             } else {
@@ -152,14 +154,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = dotImage(s.color)
             button.title = " " + text
         } else {
-            let symbol = done && problem == nil
+            let symbol = toCheck && problem == nil
+                ? "checklist"
+                : done && problem == nil
                 ? "checkmark.circle"
                 : (problem == nil && connection != nil) ? "calendar" : "calendar.badge.exclamationmark"
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Planner")
                 ?? NSImage(systemSymbolName: "calendar", accessibilityDescription: "Planner")
             image?.isTemplate = true
             button.image = image
-            button.title = done ? " " + text : ""
+            button.title = (done || toCheck) ? " " + text : ""
         }
     }
 
@@ -175,9 +179,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if let feed = feed {
             let schedule = Schedule(feed: feed)
             let current = schedule.current(at: now)
+            let unchecked = schedule.unchecked(at: now)
+            if !unchecked.isEmpty {
+                menu.addItem(heading("To check off"))
+                for s in unchecked { menu.addItem(slotItem(s, schedule: schedule, isNow: false)) }
+                menu.addItem(.separator())
+            }
             menu.addItem(heading("Today"))
             let today = schedule.remainingToday(at: now)
-            if today.isEmpty { menu.addItem(label("Nothing else today")) }
+            if today.isEmpty { menu.addItem(label(unchecked.isEmpty ? schedule.doneText : "Nothing else scheduled")) }
             for s in today { menu.addItem(slotItem(s, schedule: schedule, isNow: s.start == current?.start && s.title == current?.title)) }
             if let next = schedule.nextDay(after: now) {
                 menu.addItem(.separator())
