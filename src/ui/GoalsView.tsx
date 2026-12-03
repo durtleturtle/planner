@@ -2,13 +2,36 @@ import { useState } from 'react';
 import { daysBetween, fmtDay } from '../core/dates';
 import { newId } from '../core/ids';
 import type { Snapshot } from '../core/recurrence';
-import type { Goal, GoalHorizon, GoalStep, ISODate } from '../core/types';
+import { AREA_IDS } from '../core/defaults';
+import type { Area, Goal, GoalHorizon, GoalStep, ISODate } from '../core/types';
 import { patch, remove, save } from '../lib/repo';
 import { Check, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
 
 const HORIZON: Record<GoalHorizon, { title: string; hint: string }> = {
   short: { title: 'Short-term', hint: 'This quarter or sooner' },
   long: { title: 'Long-term', hint: 'This year and beyond' },
+};
+
+export type GoalCategory = 'academic' | 'personal' | 'career';
+type GoalFilter = 'all' | GoalCategory;
+
+/** Academic = a school area (Academics); Career = Career & Law; everything else is Personal. */
+export function goalCategory(g: Goal, areas: Area[]): GoalCategory {
+  const a = areas.find((x) => x.id === g.area_id);
+  if (!a) return 'personal';
+  if (a.kind === 'school') return 'academic';
+  if (a.id === AREA_IDS.career || /career|law|job|internship/i.test(a.name)) return 'career';
+  return 'personal';
+}
+
+const FILTER_KEY = 'wp.goalFilter';
+const readFilter = (): GoalFilter => {
+  try {
+    const v = localStorage.getItem(FILTER_KEY);
+    return v === 'academic' || v === 'personal' || v === 'career' ? v : 'all';
+  } catch {
+    return 'all';
+  }
 };
 
 export const goalProgress = (g: Goal) => {
@@ -44,14 +67,27 @@ export function GoalsView({ snap, today }: { snap: Snapshot; today: ISODate }) {
   const goals = snap.goals ?? [];
   const [edit, setEdit] = useState<{ g: Goal; isNew: boolean } | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [filter, setFilterState] = useState<GoalFilter>(readFilter);
+  const setFilter = (f: GoalFilter) => {
+    setFilterState(f);
+    try { localStorage.setItem(FILTER_KEY, f); } catch { /* remembered for this visit only */ }
+  };
   const area = (id?: string | null) => snap.areas.find((a) => a.id === id);
+  const shown = (g: Goal) => filter === 'all' || goalCategory(g, snap.areas) === filter;
+  const CAT_LABEL: Record<GoalCategory, string> = { academic: 'academic', personal: 'personal', career: 'career' };
 
+  // A new goal starts in the area that matches the filter you're looking at.
+  const defaultArea = (): string | null => {
+    if (filter === 'academic') return snap.areas.find((a) => a.kind === 'school')?.id ?? null;
+    if (filter === 'career') return snap.areas.find((a) => goalCategory({ area_id: a.id } as Goal, snap.areas) === 'career')?.id ?? null;
+    return null;
+  };
   const newGoal = (horizon: GoalHorizon): Goal => ({
-    id: newId(), title: '', horizon, steps: [], sort: Date.now(), area_id: null, target_date: null, why: null,
+    id: newId(), title: '', horizon, steps: [], sort: Date.now(), area_id: defaultArea(), target_date: null, why: null,
   });
 
   const column = (h: GoalHorizon) => {
-    const list = goals.filter((g) => g.horizon === h && !g.done);
+    const list = goals.filter((g) => g.horizon === h && !g.done && shown(g));
     return (
       <div className="col" style={{ gap: 10, minWidth: 0 }}>
         <div className="row">
@@ -63,7 +99,7 @@ export function GoalsView({ snap, today }: { snap: Snapshot; today: ISODate }) {
         </div>
         {list.length === 0 && (
           <div className="card soft small muted">
-            No {HORIZON[h].title.toLowerCase()} goals yet. Break each one into small steps you can check off.
+            No {HORIZON[h].title.toLowerCase()}{filter !== 'all' ? ` ${CAT_LABEL[filter]}` : ''} goals yet. Break each one into small steps you can check off.
           </div>
         )}
         {list.map((g) => <GoalCard key={g.id} g={g} today={today} areaName={area(g.area_id)?.name}
@@ -72,12 +108,14 @@ export function GoalsView({ snap, today }: { snap: Snapshot; today: ISODate }) {
     );
   };
 
-  const done = goals.filter((g) => g.done).sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? ''));
+  const done = goals.filter((g) => g.done && shown(g)).sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? ''));
 
   return (
     <div className="page-inner">
       <div className="page-head">
         <h1 className="grow">Goals</h1>
+        <Seg<GoalFilter> value={filter} onChange={setFilter}
+          options={[{ value: 'all', label: 'Everything' }, { value: 'academic', label: 'Academic' }, { value: 'personal', label: 'Personal' }, { value: 'career', label: 'Career' }]} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: wide ? '1fr 1fr' : '1fr', gap: 24, alignItems: 'start' }}>
         {column('short')}
@@ -188,7 +226,7 @@ function GoalSheet({ snap, goal, isNew, onClose }: { snap: Snapshot; goal: Goal;
           <Seg<GoalHorizon> value={g.horizon} onChange={(v) => set({ horizon: v })}
             options={[{ value: 'short', label: 'Short-term' }, { value: 'long', label: 'Long-term' }]} />
         </Field>
-        <Field label="Area">
+        <Field label="Area" hint="Academics → Academic · Career & Law → Career · the rest → Personal">
           <select value={g.area_id ?? ''} onChange={(e) => set({ area_id: e.target.value || null })}>
             <option value="">None</option>
             {snap.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}

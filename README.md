@@ -51,6 +51,8 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Task order** (Tasks › Order): **Priority** lists tasks in the order the planner will get to them (today's plan,
   then the outline's next few weeks, then later work with its start day); **Due date** lists them by deadline. A red
   "after it's due" means the task was added after today's plan was made: **Re-plan rest of today** fits it in.
+- **Goals filter** (Goals): Everything, Academic, Personal or Career, set by each goal's Area (Academics → Academic,
+  Career & Law → Career, the rest → Personal). A new goal starts in the area of the filter you're on.
 - **New task** (Tasks): a form with every option. The quick-add line's **Show the full key** lists what it understands.
 - **Outline length** (Planner rules › Display): the calendar's faded outline reaches 1, 2, 4 (default) or 6 weeks ahead.
 - **Take today off** (Today): no work that day; it spreads over the coming days.
