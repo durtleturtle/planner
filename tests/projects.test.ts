@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addDays, isWeekend, planDay, type CalEvent, type Commitment, type Course, type CourseMeeting, type Snapshot,
+} from '../src/core/index';
+import { isSchoolTask } from '../src/core/planner';
+import { AREA_IDS, DEFAULT_AREAS, DEFAULT_SETTINGS } from '../src/core/defaults';
+import { snapshot, task } from './fixtures';
+
+const t = (h: number, m = 0) => h * 60 + m;
+const courses: Course[] = [
+  { id: 'e100', code: 'ECON 120', term: 'Winter 2027', workload: 'Heavy' },
+  { id: 'e110', code: 'ECON 130', term: 'Winter 2027', workload: 'Heavy' },
+  { id: 'hito', code: 'HIST 150', term: 'Winter 2027', workload: 'Average' },
+  { id: 'mgt', code: 'MGMT 140', term: 'Winter 2027', workload: 'Light' },
+];
+const m = (id: string, course_id: string, days: CourseMeeting['days'], st: number, en: number): CourseMeeting =>
+  ({ id, course_id, kind: 'Lecture', days, start_min: st, end_min: en });
+const meetings = [
+  m('1', 'e100', ['Tue', 'Thu'], t(8), t(9, 20)), m('2', 'e100', ['Tue'], t(17), t(17, 50)),
+  m('3', 'mgt', ['Tue', 'Thu'], t(9, 30), t(10, 50)), m('4', 'e110', ['Tue', 'Thu'], t(12, 30), t(13, 50)),
+  m('5', 'e110', ['Tue'], t(18), t(18, 50)), m('7', 'hito', ['Mon'], t(13), t(15, 50)),
+];
+const projects: Commitment[] = [
+  { id: 'thesis', name: 'Thesis', category: 'class', focus: 'drafting', hours_per_week: 4, days: [], preferred: 'afternoon', active: true, end_date: '2027-03-12' },
+  { id: 'sub', name: 'Substack', category: 'personal', focus: 'drafting', hours_per_week: 2, days: [], preferred: 'any', active: true },
+  { id: 'club', name: 'Club work', category: 'club', focus: 'mixed', hours_per_week: 2, days: [], preferred: 'any', active: true },
+  { id: 'guardian', name: 'Guardian', category: 'class', focus: 'drafting', hours_per_week: 0, days: [], preferred: 'any', active: true },
+];
+const snap = (tasks = [] as ReturnType<typeof task>[], extra: Partial<Snapshot> = {}) =>
+  snapshot(tasks, { courses, meetings, commitments: projects, ...extra });
+const run = (s: Snapshot, d: string) =>
+  planDay({ snap: s, planDate: d, now: { date: addDays(d, -1), minute: 22 * 60 }, generatedBy: 'cloud', generatedAt: 'x' });
+const bigLoad = (total: number) => [1, 2, 3, 4].map((i) => task({
+  id: 'x' + i, title: 'Big set ' + i, course_id: 'e100', due_date: '2027-01-18', est_min: total / 4 / 1.4 / 1.25, difficulty: 3, size: 'S',
+}));
+
+/** Plan each night through the week, doing every block. */
+function week(s0: Snapshot, from: string, to: string) {
+  let s = s0;
+  const blocks: CalEvent[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const r = run(s, d);
+    const work = r.upserts.filter((u) => u.calendar === 'work').map((u) => ({ ...u, done: true }));
+    blocks.push(...work);
+    s = { ...s, events: [...s.events, ...r.upserts.map((u) => ({ ...u, done: true }))] };
+  }
+  const minutes = (prefix: string) => blocks.filter((b) => b.title.startsWith(prefix)).reduce((a, b) => a + b.end_min! - b.start_min!, 0);
+  return { blocks, minutes };
+}
+
+describe('projects', () => {
+  it('gives each project its weekly minimum on weekdays, never in the evening', () => {
+    const { blocks, minutes } = week(snap(), '2027-01-10', '2027-01-16');
+    expect(minutes('Thesis')).toBeGreaterThanOrEqual(240);
+    expect(minutes('Substack')).toBeGreaterThanOrEqual(120);
+    expect(minutes('Club work')).toBeGreaterThanOrEqual(120);
+    for (const b of blocks) {
+      expect(isWeekend(b.date)).toBe(false);
+      expect(b.end_min!).toBeLessThanOrEqual(t(20)); // minimums stay out of 8–10 pm
+    }
+    // Drafting is hard work: none before noon.
+    for (const b of blocks.filter((x) => x.title.startsWith('Thesis'))) expect(b.start_min!).toBeGreaterThanOrEqual(t(12));
+  });
+
+  it("counts a milestone's time toward the weekly minimum", () => {
+    const ms = task({ id: 'ch2', title: 'Chapter 2 outline', project_id: 'thesis', due_date: '2027-01-15', est_min: 120, difficulty: 3 });
+    const { minutes } = week(snap([ms]), '2027-01-10', '2027-01-16');
+    const thesisTotal = minutes('Thesis');
+    const milestone = minutes('Chapter 2 outline');
+    expect(milestone).toBeGreaterThanOrEqual(150); // 120 x 1.25
+    expect(thesisTotal + milestone).toBeGreaterThanOrEqual(240);
+    expect(thesisTotal + milestone).toBeLessThan(240 + 150); // not the minimum on top of the milestone
+  });
+
+  it('raises the weekly pace when a total and deadline say you need more', () => {
+    const behind = projects.map((p) => (p.id === 'thesis' ? { ...p, total_hours: 60 } : p));
+    const r = run(snap([], { commitments: behind }), '2027-01-12');
+    // 60 h over the 9 weeks to Mar 12 = 6 h 40 m/week, above the 4 h minimum.
+    expect(r.plan.summary.projects!.find((p) => p.id === 'thesis')!.targetMin).toBe(405);
+  });
+});
+
+describe('the crunch ladder', () => {
+  const status = (load: number) =>
+    Object.fromEntries(run(snap(bigLoad(load)), '2027-01-12').plan.summary.projects!.map((p) => [p.name, p.status]));
+
+  it('normal weeks keep every minimum on weekdays', () => {
+    expect(status(600)).toMatchObject({ Thesis: 'normal', Substack: 'normal', 'Club work': 'normal' });
+  });
+  it('a tight week moves personal and club minimums to the weekend; class-level work stays', () => {
+    expect(status(1500)).toMatchObject({ Thesis: 'normal', Substack: 'weekend', 'Club work': 'weekend' });
+  });
+  it('an overloaded week drops the minimums', () => {
+    expect(status(2600)).toMatchObject({ Thesis: 'dropped', Substack: 'dropped', 'Club work': 'dropped' });
+  });
+  it('never plans past 10 pm, however behind you are', () => {
+    for (const load of [1500, 2600, 5000]) {
+      const r = run(snap(bigLoad(load)), '2027-01-12');
+      for (const u of r.upserts) expect(u.end_min ?? 0).toBeLessThanOrEqual(t(22));
+    }
+    expect(run(snap(bigLoad(9000)), '2027-01-15').plan.summary.atRisk.length).toBeGreaterThan(0);
+  });
+  it('never puts hard work before noon in a crunch unless allowed', () => {
+    // Far more hard work than Wednesday afternoon can hold, due Thursday.
+    const crunch = [1, 2, 3, 4, 5].map((i) =>
+      task({ id: 'c' + i, title: 'Problem set ' + i, course_id: 'e100', due_date: '2027-01-14', est_min: 300, difficulty: 4 }));
+    const r = run(snap(crunch), '2027-01-13');
+    expect(r.upserts.filter((u) => u.calendar === 'work' && u.start_min! < t(12)).length).toBe(0);
+    const allow = { id: 'settings', data: { ...DEFAULT_SETTINGS, crunchHardMorning: true } };
+    const r2 = run(snap(crunch, { settings: allow }), '2027-01-13');
+    expect(r2.upserts.filter((u) => u.calendar === 'work' && u.start_min! < t(12)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('other hiccups', () => {
+  it("only warns when work can't be done by the real due date, not the finish-early date", () => {
+    // Due Saturday; finish-by is earlier, but Thursday and Friday still have room.
+    const tasks = [
+      task({ id: 'g', title: 'Housing piece', project_id: 'guardian', due_date: '2027-01-16', est_min: 300, difficulty: 3, size: 'L' }),
+      task({ id: 'p2', title: 'Problem set 2', course_id: 'e100', due_date: '2027-01-14', est_min: 360, difficulty: 4 }),
+    ];
+    const r = run(snap(tasks), '2027-01-13');
+    expect(r.plan.summary.atRisk.find((a) => a.id === 'g')).toBeUndefined();
+  });
+
+  it('treats Guardian and Prospect tasks like class work', () => {
+    const areas = new Map(DEFAULT_AREAS.map((a) => [a.id, a]));
+    const pmap = new Map(projects.map((p) => [p.id, p]));
+    expect(isSchoolTask({ project_id: 'guardian', area_id: AREA_IDS.writing }, areas, pmap)).toBe(true);
+    expect(isSchoolTask({ project_id: 'sub', area_id: AREA_IDS.writing }, areas, pmap)).toBe(false);
+  });
+
+  it('plans no work on a day off', () => {
+    const off = { id: 'settings', data: { ...DEFAULT_SETTINGS, daysOff: ['2027-01-12'] } };
+    const r = run(snap(bigLoad(600), { settings: off }), '2027-01-12');
+    expect(r.upserts.filter((u) => u.calendar === 'work')).toHaveLength(0);
+    expect(r.upserts.some((u) => u.title === 'Lunch')).toBe(true); // meals stay
+  });
+
+  it('flags a task whose blocks keep getting skipped', () => {
+    const ps = task({ id: 'ps', title: 'Problem set 3', course_id: 'e100', due_date: '2027-01-20', est_min: 120, difficulty: 3 });
+    const missed = ['2027-01-11', '2027-01-12'].map((d, i): CalEvent => ({
+      id: 'm' + i, title: 'ECON 120: Problem set 3', calendar: 'work', date: d, start_min: t(14), end_min: t(15),
+      source: 'planner', task_id: 'ps', done: false,
+    }));
+    const r = run(snap([ps], { events: missed }), '2027-01-13');
+    expect(r.plan.summary.skipped).toEqual([{ id: 'ps', title: 'Problem set 3', times: 2 }]);
+  });
+});
