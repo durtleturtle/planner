@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weekStart: 'Sun',
   classTag: 'location',
   rememberDifficulty: true,
+  outlineWeeks: 4,
   dayStart: 8 * 60,
   softEnd: 20 * 60,
   hardEnd: 22 * 60,

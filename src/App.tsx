@@ -3,6 +3,7 @@ import type { Occurrence } from './core/recurrence';
 import type { ISODate, Task } from './core/types';
 import { autoPlan } from './lib/autoplan';
 import { publishFeed } from './lib/feed';
+import { UndoBar, UndoButtons, useUndoKeys } from './ui/UndoBar';
 import { hasCloud } from './lib/config';
 import { settingsOf, useNow, useSnapshot } from './lib/data';
 import { onLocalChange } from './lib/repo';
@@ -52,6 +53,7 @@ export default function App() {
   const [evt, setEvt] = useState<EventTarget | null>(null);
   const [task, setTask] = useState<{ t: Task; isNew?: boolean } | null>(null);
   const [sync, setSync] = useState<SyncState>(getSyncState());
+  useUndoKeys();
 
   useEffect(() => {
     void boot();
@@ -103,7 +105,7 @@ export default function App() {
     ? 'Syncing…' : sync.kind === 'offline' ? 'Offline' : sync.kind === 'signed-out' ? 'Signed out' : 'Sync problem';
 
   return (
-    <ToastHost>
+    <ToastHost extra={(takeRecent) => <UndoBar takeRecent={takeRecent} />}>
      <IdColorProvider courses={snap.courses} tasks={snap.tasks}>
       <div className="app">
         <nav className="nav">
@@ -113,6 +115,7 @@ export default function App() {
               <Icon name={t.icon} />{t.label}
             </button>
           ))}
+          <div style={{ marginTop: 'auto' }}><UndoButtons /></div>
           <div className="foot row small muted" role="button" onClick={() => go('setup', 'account')} style={{ cursor: 'pointer' }}>
             <span className={`sync-dot ${syncDot}`} />{syncText}
           </div>

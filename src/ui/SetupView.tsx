@@ -652,6 +652,10 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
             <Seg<'location' | 'code'> value={st.classTag} onChange={(v) => set({ classTag: v })}
               options={[{ value: 'location', label: 'Room' }, { value: 'code', label: 'Course code' }]} />
           </Field>
+          <Field label="Outline on the calendar reaches" hint="Faded blocks showing how the coming days would go if every plan is met. The real plan is still made one day at a time.">
+            <Seg<string> value={String(st.outlineWeeks)} onChange={(v) => set({ outlineWeeks: Number(v) })}
+              options={[{ value: '1', label: '1 week' }, { value: '2', label: '2 weeks' }, { value: '4', label: '4 weeks' }, { value: '6', label: '6 weeks' }]} />
+          </Field>
           <Field label="Suggest difficulty" hint="From your past tasks in the same course and type">
             <Seg<string> value={st.rememberDifficulty ? 'on' : 'off'} onChange={(v) => set({ rememberDifficulty: v === 'on' })}
               options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />

@@ -234,6 +234,7 @@ export interface Settings {
   weekStart: 'Sun' | 'Mon';
   classTag: 'location' | 'code'; // what shows as the highlighted tag on class blocks
   rememberDifficulty: boolean; // suggest difficulty from your past tasks
+  outlineWeeks: number; // how far ahead the calendar's faded outline reaches (0 = off)
   // Schedule
   dayStart: number; // earliest work block, minutes
   softEnd: number; // aim to be done by

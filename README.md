@@ -43,6 +43,10 @@ Everything is changed inside the app; nothing needs code or AI.
   days without a real plan. It assumes everything goes to plan, is recalculated live, and never replaces the nightly plan.
 - **Mac menu bar** (Setup › Mac menu bar): what's on now with its time left, or what's next ("ECON 100A in 25m"). Pick
   which calendars count, how far ahead it looks and how long titles can be; changes reach the Mac within 5 minutes.
+- **Undo anything:** every add, edit, delete, check-off, re-plan and day off can be undone. ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y
+  elsewhere), the Undo/Redo buttons at the bottom of the sidebar, or the pop-up that appears after each change. The
+  history lasts until you close the app (up to 100 steps); undone changes sync like any edit.
+- **Outline length** (Planner rules › Display): the calendar's faded outline reaches 1, 2, 4 (default) or 6 weeks ahead.
 - **Take today off** (Today): no work that day; it spreads over the coming days.
 - **Cheat sheet**: [`docs/cheatsheet.html`](docs/cheatsheet.html) explains every rule and where to change it. Update it
   with each change and print it to PDF.

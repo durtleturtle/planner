@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, orderedDays, startOfMonth, startOfWeek,
 } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
-import { outlineWeek } from '../core/outline';
+import { outlineWeek, type WeekOutline } from '../core/outline';
+import { withDefaults } from '../core/defaults';
 import type { ISODate, Task } from '../core/types';
 import { settingsOf } from '../lib/data';
 import { patch } from '../lib/repo';
@@ -72,14 +73,22 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
     () => expand(snap, range[0], range[range.length - 1]).filter((o) => pass(filter, o)),
     [snap, range, filter, pass],
   );
-  // The week outline for days that don't have a real plan yet (up to two weeks out).
+  // The outline for days that don't have a real plan yet, as far ahead as set in
+  // Planner rules › Display. Worked out a moment after changes so typing and
+  // tapping never wait on it (a month takes a fraction of a second).
   const rangeEnd = range[range.length - 1];
-  const outline = useMemo(() => {
-    if (!showOutline || rangeEnd <= now.date) return null;
-    const limit = addDays(now.date, 13);
-    return outlineWeek(snap, now, rangeEnd < limit ? rangeEnd : limit);
+  const weeks = withDefaults(snap.settings?.data).outlineWeeks;
+  const [outline, setOutline] = useState<WeekOutline | null>(null);
+  useEffect(() => {
+    if (!showOutline || !weeks || rangeEnd <= now.date) {
+      setOutline(null);
+      return;
+    }
+    const limit = addDays(now.date, weeks * 7);
+    const id = setTimeout(() => setOutline(outlineWeek(snap, now, rangeEnd < limit ? rangeEnd : limit)), 60);
+    return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snap, now.date, rangeEnd, showOutline]);
+  }, [snap, now.date, rangeEnd, showOutline, weeks]);
   const projected: Occurrence[] = useMemo(() => {
     if (!outline) return [];
     return outline.days
@@ -155,7 +164,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
       </div>
       {showOutline && projected.length > 0 && (
         <div className="tiny muted" style={{ margin: '-6px 0 8px' }}>
-          Faded blocks are the week outline: a rough guess, assuming everything goes to plan. The real plan is still made each night for the next day.
+          Faded blocks are the outline: a rough guess, assuming everything goes to plan and counting only tasks you've entered so far. The real plan is still made each night for the next day.
           {outline && outline.atRisk.length > 0 && (
             <b style={{ color: 'var(--red-ink, #a1221f)' }}> Heads-up: {outline.atRisk.map((a) => a.title).join(', ')} may not fit.</b>
           )}

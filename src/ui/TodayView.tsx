@@ -3,6 +3,7 @@ import { addDays, fmtDay, fmtDuration, fmtTime, relDay, weekday } from '../core/
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
 import type { ISODate, Settings, Task } from '../core/types';
 import { runPlanner } from '../lib/autoplan';
+import { undoable } from '../lib/undo';
 import { patch, save } from '../lib/repo';
 import { SETTINGS_ID } from '../lib/seed';
 import { syncNow } from '../lib/sync';
@@ -65,9 +66,8 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     setConfirming(false);
     setBusy(true);
     try {
-      await runPlanner(date);
+      await undoable(`Re-planned ${relDay(date, now.date).toLowerCase()}`, () => runPlanner(date));
       void syncNow();
-      toast(`Plan for ${relDay(date, now.date).toLowerCase()} rebuilt`);
     } finally {
       setBusy(false);
     }
@@ -81,10 +81,12 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
       const list = new Set(s.daysOff ?? []);
       if (on) list.add(date);
       else list.delete(date);
-      await save('settings', { id: SETTINGS_ID, data: { ...s, daysOff: [...list].sort() } });
-      await runPlanner(date);
+      const day = relDay(date, now.date).toLowerCase();
+      await undoable(on ? `Took ${day} off (work moved to the coming days)` : `Removed the day off ${day}`, async () => {
+        await save('settings', { id: SETTINGS_ID, data: { ...s, daysOff: [...list].sort() } });
+        await runPlanner(date);
+      });
       void syncNow();
-      toast(on ? 'Day off: work moved to the coming days' : 'Day off removed and the day re-planned');
     } finally {
       setBusy(false);
     }

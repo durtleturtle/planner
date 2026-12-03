@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { courseColors, splitTag } from '../core/tags';
 import type { CalendarKind, ColorName, Course, Task, TaskType } from '../core/types';
 
@@ -17,6 +17,8 @@ const paths: Record<string, ReactNode> = {
   sync: <><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" /><path d="M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16" /><path d="M20 20v-4h-4" /></>,
   warn: <><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17.5v.5" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  undo: <><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>,
+  redo: <><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></>,
   sparkle: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />,
   bell: <><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></>,
   upload: <><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></>,
@@ -131,17 +133,33 @@ export function Field({ label, children, wide, hint }: { label: string; children
 /* ---------- Toasts ---------- */
 const ToastCtx = createContext<(msg: string) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
-export function ToastHost({ children }: { children: ReactNode }) {
+export function ToastHost({ children, extra }: { children: ReactNode; extra?: (takeRecent: () => string | null) => ReactNode }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const recent = useRef<{ text: string; at: number } | null>(null);
   useEffect(() => {
     if (!msg) return;
     const id = setTimeout(() => setMsg(null), 2600);
     return () => clearTimeout(id);
   }, [msg]);
+  const show = useCallback((m: string | null) => {
+    recent.current = m ? { text: m, at: Date.now() } : null;
+    setMsg(m);
+  }, []);
+  // When a change can be undone, its message moves into the undo pop-up instead of showing twice.
+  const takeRecent = useCallback(() => {
+    const r = recent.current;
+    recent.current = null;
+    if (!r || Date.now() - r.at > 2500) return null;
+    setMsg(null);
+    return r.text;
+  }, []);
   return (
-    <ToastCtx.Provider value={setMsg}>
+    <ToastCtx.Provider value={show}>
       {children}
-      {msg && <div className="toast" role="status">{msg}</div>}
+      <div className="snacks">
+        {msg && <div className="toast" role="status">{msg}</div>}
+        {extra?.(takeRecent)}
+      </div>
     </ToastCtx.Provider>
   );
 }
