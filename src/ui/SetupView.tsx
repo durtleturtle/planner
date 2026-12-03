@@ -996,7 +996,7 @@ function MenubarPanel({ snap }: { snap: Snapshot }) {
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      <PanelHead title="Mac menu bar">Shows what's on now with the time left, or what's next ("ECON 100A in 25m"), in your Mac's top bar. Click it for the rest of today.</PanelHead>
+      <PanelHead title="Mac menu bar">Shows what's on now with the time left, or the next thing today however far off ("ECON 100A in 2h 10m"), in your Mac's top bar. Once nothing's left today it says so. Click it for the rest of today.</PanelHead>
       {!cloud && (
         <div className="card small">The Mac helper reads a copy of your week from your cloud database, so <b>sync needs to be on first</b> (Setup › Sync & account).</div>
       )}
@@ -1033,15 +1033,16 @@ function MenubarPanel({ snap }: { snap: Snapshot }) {
             );
           })}
         </div>
-        <Field label="Show what's next once it's this close (minutes)">
-          <input type="number" min={0} step={15} value={m.lookaheadMin} onChange={async (e) => { await setM({ lookaheadMin: Math.max(0, Number(e.target.value)) }); pushSoon(); }} />
+        <Field label="Once nothing else is left today, show">
+          <input type="text" value={m.doneText} maxLength={30} placeholder="Done for the day"
+            onChange={(e) => void setM({ doneText: e.target.value })} onBlur={() => pushSoon()} />
         </Field>
         <Field label="Longest title before it's cut short (characters)">
           <input type="number" min={6} max={60} step={1} value={m.maxChars} onChange={async (e) => { await setM({ maxChars: Math.min(60, Math.max(6, Number(e.target.value))) }); pushSoon(); }} />
         </Field>
         <label className="row"><Check on={m.showLeft} onClick={async () => { await setM({ showLeft: !m.showLeft }); pushSoon(); }} />
           <span className="grow">While something is on, show the time left<div className="tiny muted">Off: it shows only the title until the next thing is close.</div></span></label>
-        <div className="tiny muted">Done work blocks drop off. With nothing on and nothing close, it shows just the calendar icon.</div>
+        <div className="tiny muted">Done work blocks drop off. After midnight it moves on to the new day's first item.</div>
       </div>
       <div className="card"><h3>Install the helper on your Mac (once)</h3><ol className="small" style={{ paddingLeft: 18, margin: '6px 0 0' }}>
         <li>Open <b>Terminal</b>. If you've never used developer tools, run <code>xcode-select --install</code> first (free, from Apple).</li>

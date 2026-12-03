@@ -10,6 +10,7 @@ struct FeedShow: Decodable {
     var lookahead: Int?
     var maxChars: Int?
     var showLeft: Bool?
+    var doneText: String?
 }
 
 struct FeedItem: Decodable {
@@ -84,6 +85,10 @@ struct Schedule {
     var lookahead: TimeInterval { TimeInterval(max(0, feed.show?.lookahead ?? 120) * 60) }
     var maxChars: Int { max(6, feed.show?.maxChars ?? 24) }
     var showLeft: Bool { feed.show?.showLeft ?? true }
+    var doneText: String {
+        let t = (feed.show?.doneText ?? "").trimmingCharacters(in: .whitespaces)
+        return t.isEmpty ? "Done for the day" : t
+    }
 
     func date(_ day: String, _ minute: Int) -> Date? {
         let parts = day.split(separator: "-").compactMap { Int($0) }
@@ -114,16 +119,17 @@ struct Schedule {
         slots.first { $0.start > now }
     }
 
-    /// The menu bar text, and which item it's about. Empty text = just the icon.
-    func status(at now: Date) -> (text: String, slot: Slot?) {
+    /// The menu bar text, and which item it's about: what's on now, else the next
+    /// thing today however far off, else the "done for the day" text.
+    func status(at now: Date) -> (text: String, slot: Slot?, done: Bool) {
         if let cur = current(at: now) {
             let name = short(cur.title)
-            return (showLeft ? "\(name) · \(duration(cur.end.timeIntervalSince(now))) left" : name, cur)
+            return (showLeft ? "\(name) · \(duration(cur.end.timeIntervalSince(now))) left" : name, cur, false)
         }
-        if let nxt = next(after: now), nxt.start.timeIntervalSince(now) <= lookahead {
-            return ("\(short(nxt.title)) in \(duration(nxt.start.timeIntervalSince(now)))", nxt)
+        if let nxt = next(after: now), calendar.isDate(nxt.start, inSameDayAs: now) {
+            return ("\(short(nxt.title)) in \(duration(nxt.start.timeIntervalSince(now)))", nxt, false)
         }
-        return ("", nil)
+        return (doneText, nil, true)
     }
 
     func remainingToday(at now: Date) -> [Slot] {

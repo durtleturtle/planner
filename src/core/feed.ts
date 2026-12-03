@@ -36,7 +36,7 @@ export interface MenubarFeed {
   tz: string;
   generated: string;
   url: string | null;
-  show: { kinds: CalendarKind[]; lookahead: number; maxChars: number; showLeft: boolean };
+  show: { kinds: CalendarKind[]; lookahead: number; maxChars: number; showLeft: boolean; doneText: string };
   items: FeedItem[];
 }
 
@@ -73,7 +73,7 @@ export function buildFeed(
     tz: s.timezone,
     generated: opts.generated ?? new Date().toISOString(),
     url: opts.url ?? m.appUrl ?? null,
-    show: { kinds: m.kinds, lookahead: m.lookaheadMin, maxChars: m.maxChars, showLeft: m.showLeft },
+    show: { kinds: m.kinds, lookahead: m.lookaheadMin, maxChars: m.maxChars, showLeft: m.showLeft, doneText: m.doneText },
     items,
   };
 }

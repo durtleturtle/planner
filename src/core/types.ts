@@ -322,7 +322,8 @@ export interface MenubarSettings {
   enabled: boolean;
   key: string | null; // secret the Mac helper uses to read your day; a new one disconnects the old
   kinds: CalendarKind[]; // which calendars count as "next up"
-  lookaheadMin: number; // show the next item once it's this close
+  lookaheadMin: number; // (no longer used: the next item today always shows)
+  doneText: string; // shown once nothing else is left today
   maxChars: number; // longest title in the menu bar before it's cut with …
   showLeft: boolean; // while something is on, show the time left
   appUrl: string | null; // where "Open Planner" goes

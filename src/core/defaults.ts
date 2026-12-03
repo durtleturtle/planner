@@ -66,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
     key: null,
     kinds: ['class', 'key', 'club', 'work', 'personal', 'workout', 'travel'],
     lookaheadMin: 120,
+    doneText: 'Done for the day',
     maxChars: 24,
     showLeft: true,
     appUrl: null,

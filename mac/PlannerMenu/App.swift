@@ -135,27 +135,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem?.button else { return }
         var text = ""
         var slot: Slot?
+        var done = false
         if connection != nil, let feed = feed {
             let schedule = Schedule(feed: feed)
             let status = schedule.status(at: Date())
             text = status.text
             slot = status.slot
+            done = status.done
             if let s = slot {
                 button.toolTip = "\(s.title)\n\(schedule.range(s))" + (s.location.map { " · \($0)" } ?? "")
             } else {
                 button.toolTip = "Planner"
             }
         }
-        if let s = slot, !text.isEmpty {
+        if let s = slot {
             button.image = dotImage(s.color)
             button.title = " " + text
         } else {
-            let symbol = (problem == nil && connection != nil) ? "calendar" : "calendar.badge.exclamationmark"
+            let symbol = done && problem == nil
+                ? "checkmark.circle"
+                : (problem == nil && connection != nil) ? "calendar" : "calendar.badge.exclamationmark"
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Planner")
                 ?? NSImage(systemSymbolName: "calendar", accessibilityDescription: "Planner")
             image?.isTemplate = true
             button.image = image
-            button.title = ""
+            button.title = done ? " " + text : ""
         }
     }
 

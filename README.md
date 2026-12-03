@@ -41,8 +41,9 @@ Everything is changed inside the app; nothing needs code or AI.
   minimums are skipped; anything still short appears on Today with fixes. Nothing is ever planned past the hard stop.
 - **Week outline**: on Sundays, Today shows the week ahead (Mon–Sat), and the calendar shows faded outline blocks for
   days without a real plan. It assumes everything goes to plan, is recalculated live, and never replaces the nightly plan.
-- **Mac menu bar** (Setup › Mac menu bar): what's on now with its time left, or what's next ("ECON 100A in 25m"). Pick
-  which calendars count, how far ahead it looks and how long titles can be; changes reach the Mac within 5 minutes.
+- **Mac menu bar** (Setup › Mac menu bar): what's on now with its time left, or the next thing today however far off
+  ("ECON 100A in 2h 10m"), then "Done for the day" (your wording). Pick which calendars count and how long titles can
+  be; changes reach the Mac within 5 minutes.
 - **Undo anything:** every add, edit, delete, check-off, re-plan and day off can be undone. ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y
   elsewhere), the Undo/Redo buttons at the bottom of the sidebar, or the pop-up that appears after each change. The
   history lasts until you close the app (up to 100 steps); undone changes sync like any edit.
@@ -100,7 +101,7 @@ In this repository, open **Settings › Secrets and variables › Actions › Ne
 4. **Tasks › From syllabus:** pick a course and a difficulty, then paste one deadline per line (add `d1`–`d5` to a line to rate it differently).
 
 ### 6. Mac menu bar helper (optional, about 3 minutes)
-A tiny Mac app, **Planner Menu**, that shows what's on now and the time left, or what's next, in the top bar (like Notion
+A tiny Mac app, **Planner Menu**, that shows what's on now and the time left, or the next thing today, in the top bar (like Notion
 Calendar). Click it for the rest of today and tomorrow. It's free: you build it on your own Mac, so no Apple developer
 account is needed.
 
@@ -111,7 +112,8 @@ account is needed.
    cd path/to/winter-planner/mac
    ./build.sh
    ```
-   It builds Planner Menu, puts it in your Applications folder and opens it.
+   It builds Planner Menu, puts it in your Applications folder and opens it. To update it later:
+   `cd ~/Downloads/planner-latest && git pull && cd mac && ./build.sh`.
 4. Click the calendar icon in the menu bar › **Paste Connection Code…** › **Connect**.
 5. Same menu: tick **Open at Login**.
 
