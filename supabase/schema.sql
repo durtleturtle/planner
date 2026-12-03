@@ -257,3 +257,12 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.menubar_read(text) from public;
 grant execute on function public.menubar_read(text) to anon, authenticated;
+
+-- Let signed-in users (and the cloud job) use these tables. Newer Supabase
+-- projects no longer do this automatically; row-level security above still
+-- limits everyone to their own rows.
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant all on tables to service_role;
