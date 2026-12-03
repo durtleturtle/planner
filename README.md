@@ -138,9 +138,11 @@ The script is [`widgets/Planner.js`](widgets/Planner.js); it reads the same copy
 1. Install **Scriptable**. 2. In the planner: **Setup › Menu bar & widgets › Copy widget script**, then in Scriptable tap
 **+**, paste, name it **Planner**. 3. Run it once and paste your connection code. 4. Add a Scriptable widget to the
 Home Screen, then Edit Widget: Script **Planner**, When Interacting **Open URL**, Parameter **day** or **tasks**.
-What a tap does is set in each widget's settings: **When Interacting: Open URL**, URL
-`webapp://durtleturtle.github.io/planner/` opens the installed Home Screen app (iOS's unofficial `webapp://` link; an
-`https://` link would open Safari, which has its own empty copy). `OPEN_WITH` at the top of the script can override it. To update the script later, copy it again and paste over the old one. On a Mac with macOS Sonoma or later, iPhone
+Tapping a widget: an `https://` link opens Safari (a separate, empty copy), and Scriptable can't open iOS's
+`webapp://` links itself, so the route that works is a Shortcut. Make a shortcut named **Open Planner** with one
+action, **Open URLs** → `webapp://durtleturtle.github.io/planner/`; then each widget's settings: When Interacting
+**Open URL**, URL `shortcuts://run-shortcut?name=Open%20Planner`. It passes through Scriptable and Shortcuts for a
+second on the way. To update the script later, copy it again and paste over the old one. On a Mac with macOS Sonoma or later, iPhone
 widgets can also be added to the Mac desktop (iPhone signed in to the same Apple Account).
 
 ## Adding tasks fast

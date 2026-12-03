@@ -16,8 +16,10 @@
 // planner: tapping a widget opens the app (see OPEN_WITH below).
 
 // What tapping a widget does:
-//   'settings' (default) — whatever the widget's own settings say (long-press › Edit Widget ›
-//                          When Interacting: Open URL, URL: webapp://durtleturtle.github.io/planner/)
+//   'settings' (default) — whatever the widget's own settings say. To open the planner app: a
+//                          Shortcut "Open Planner" (Open URLs → webapp://durtleturtle.github.io/planner/),
+//                          then Edit Widget › When Interacting: Open URL,
+//                          URL: shortcuts://run-shortcut?name=Open%20Planner
 //   'app'                — the script sets the webapp:// link itself
 //   'safari'             — the website in Safari
 const OPEN_WITH = 'settings';
