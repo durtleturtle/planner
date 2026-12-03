@@ -98,12 +98,10 @@ describe('Scriptable widget script', () => {
 });
 
 describe('opening the planner from a widget', () => {
-  it('opens the installed Home Screen app, not Safari', async () => {
-    const lib = await loadScript(makeMock());
-    expect(lib.openLink('https://example.github.io/planner/', 'tasks')).toBe('webapp://example.github.io/planner/');
-    const feed = sampleFeed();
+  it("leaves taps to the widget's own settings by default", async () => {
     const mock = makeMock({ now: at('2027-01-12', t(13, 30)) });
-    const l2 = await loadScript(mock);
-    expect(l2.makeWidget(feed, 'tasks', 'medium', null, at('2027-01-12', t(13, 30))).url).toBe('webapp://example.github.io/planner/');
+    const lib = await loadScript(mock);
+    expect(lib.openLink('https://example.github.io/planner/', 'tasks')).toBeNull();
+    expect(lib.makeWidget(sampleFeed(), 'tasks', 'medium', null, at('2027-01-12', t(13, 30))).url).toBeUndefined();
   });
 });

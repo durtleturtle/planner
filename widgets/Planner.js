@@ -15,10 +15,12 @@
 // 15 minutes); the last copy is kept for when you're offline. Nothing here changes your
 // planner: tapping a widget opens the app (see OPEN_WITH below).
 
-// Tapping a widget opens the planner. 'app' opens the Home Screen web app (iOS's
-// unofficial webapp:// link; it opens where you left off). If that ever stops working,
-// change this to 'safari'.
-const OPEN_WITH = 'app';
+// What tapping a widget does:
+//   'settings' (default) — whatever the widget's own settings say (long-press › Edit Widget ›
+//                          When Interacting: Open URL, URL: webapp://durtleturtle.github.io/planner/)
+//   'app'                — the script sets the webapp:// link itself
+//   'safari'             — the website in Safari
+const OPEN_WITH = 'settings';
 
 const KEYCHAIN = 'planner.connection';
 const CACHE_FILE = 'planner-feed.json';
@@ -182,7 +184,7 @@ function timelineWindow(todays, min, hours) {
 
 /** The link a widget opens: the installed web app, or Safari. */
 function openLink(url, view) {
-  if (!url) return null;
+  if (!url || OPEN_WITH === 'settings') return null;
   if (OPEN_WITH === 'safari') return url + '#' + view;
   // webapp:// opens the installed Home Screen app (it ignores the #view part).
   return 'webapp://' + url.replace(/^https?:\/\//, '');
@@ -414,7 +416,8 @@ function dayWidget(feed, family, problem, now) {
   const nextEdge = edges.length ? Math.min(...edges) : null;
   const wait = nextEdge != null ? Math.min(15, Math.max(1, nextEdge - model.min)) : 15;
   w.refreshAfterDate = new Date(now.getTime() + wait * 60000);
-  if (feed.url) w.url = openLink(feed.url, 'today');
+  const link = openLink(feed.url, 'today');
+  if (link) w.url = link;
   return w;
 }
 
@@ -456,7 +459,8 @@ function tasksWidget(feed, family, problem, now) {
   }
   if (problem) text(w, problem, 9, 'regular', C.faint());
   w.refreshAfterDate = new Date(now.getTime() + 15 * 60000);
-  if (feed.url) w.url = openLink(feed.url, 'tasks');
+  const link = openLink(feed.url, 'tasks');
+  if (link) w.url = link;
   return w;
 }
 
@@ -479,7 +483,8 @@ function accessoryWidget(feed, family, now) {
   }
   const edges = m.todays.flatMap((i) => [i.s, i.e]).filter((x) => x > m.min);
   w.refreshAfterDate = new Date(now.getTime() + Math.min(15, edges.length ? Math.max(1, Math.min(...edges) - m.min) : 15) * 60000);
-  if (feed.url) w.url = openLink(feed.url, 'today');
+  const link = openLink(feed.url, 'today');
+  if (link) w.url = link;
   return w;
 }
 

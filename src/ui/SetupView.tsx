@@ -1069,7 +1069,7 @@ function WidgetCard() {
         <li>Install <b>Scriptable</b> from the App Store (free).</li>
         <li>Tap <button className="btn sm" onClick={async () => { await navigator.clipboard.writeText(plannerWidgetScript); toast('Widget script copied'); }}>Copy widget script</button>, open Scriptable, tap <b>+</b>, paste, and name it <b>Planner</b> (tap the title at the top).</li>
         <li>Tap ▶︎ to run it once and paste your connection code (copy it above first). It then offers previews.</li>
-        <li>On the Home Screen: long-press › <b>Edit › Add Widget</b> › Scriptable › pick a size › add it. Long-press the new widget › <b>Edit Widget</b>: Script <b>Planner</b>, When Interacting <b>Open URL</b>, Parameter <b>day</b> or <b>tasks</b>.</li>
+        <li>On the Home Screen: long-press › <b>Edit › Add Widget</b> › Scriptable › pick a size › add it. Long-press the new widget › <b>Edit Widget</b>: Script <b>Planner</b>, When Interacting <b>Open URL</b>, URL <code>webapp://durtleturtle.github.io/planner/</code> (opens the installed app, not Safari), Parameter <b>day</b> or <b>tasks</b>.</li>
       </ol>
       <div className="tiny muted" style={{ marginTop: 6 }}>
         Widgets refresh when iOS allows (about every 15 minutes, and at the start and end of each block). Tapping one opens the planner. To update the script later, copy it again and paste over the old one.
