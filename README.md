@@ -42,8 +42,8 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Week outline**: on Sundays, Today shows the week ahead (Mon–Sat), and the calendar shows faded outline blocks for
   days without a real plan. It assumes everything goes to plan, is recalculated live, and never replaces the nightly plan.
 - **Mac menu bar** (Setup › Mac menu bar): what's on now with its time left, or the next thing today however far off
-  ("ECON 100A in 2h 10m"). Events count as done once their time passes; work blocks only once checked off ("2 blocks to
-  check off"). With nothing left of any kind, even a meal, it says "Done for the day" (your wording). Pick which calendars count and how long titles can
+  ("ECON 100A in 2h 10m"). Anything whose time has passed drops off; a work block you didn't check off stays undone in
+  the planner and is rescheduled. With nothing left of any kind, even a meal, it says "Done for the day" (your wording). Pick which calendars count and how long titles can
   be; changes reach the Mac within 5 minutes.
 - **Undo anything:** every add, edit, delete, check-off, re-plan and day off can be undone. ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y
   elsewhere), the Undo/Redo buttons at the bottom of the sidebar, or the pop-up that appears after each change. The

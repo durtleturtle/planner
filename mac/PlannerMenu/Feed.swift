@@ -116,12 +116,6 @@ struct Schedule {
         }.sorted { $0.start < $1.start }
     }
 
-    /// Today's work blocks whose time is over but aren't checked off. Events are
-    /// done once their time passes; work counts as done only when you check it off.
-    func unchecked(at now: Date) -> [Slot] {
-        allSlots.filter { $0.kind == "work" && $0.end <= now && calendar.isDate($0.start, inSameDayAs: now) }
-    }
-
     func current(at now: Date) -> Slot? {
         slots.filter { $0.start <= now && now < $0.end }.max { $0.start < $1.start }
     }
@@ -130,11 +124,11 @@ struct Schedule {
         slots.first { $0.start > now }
     }
 
-    /// The menu bar text, and which item it's about:
-    /// 1. what's on now, else the next thing today (your chosen calendars first,
-    ///    then any calendar, so a meal still left means the day isn't over);
-    /// 2. work blocks whose time passed but aren't checked off;
-    /// 3. otherwise the "done for the day" text.
+    /// The menu bar text, and which item it's about: what's on now, else the next
+    /// thing today (your chosen calendars first, then any calendar, so a meal still
+    /// left means the day isn't over), else the "done for the day" text.
+    /// Anything whose time has passed drops off, checked or not: unchecked work
+    /// stays undone in the planner and gets rescheduled, it just isn't shown here.
     func status(at now: Date) -> (text: String, slot: Slot?, done: Bool) {
         for pool in [slots, allSlots] {
             if let cur = pool.filter({ $0.start <= now && now < $0.end }).max(by: { $0.start < $1.start }) {
@@ -145,8 +139,6 @@ struct Schedule {
                 return ("\(short(nxt.title)) in \(duration(nxt.start.timeIntervalSince(now)))", nxt, false)
             }
         }
-        let left = unchecked(at: now).count
-        if left > 0 { return ("\(left) block\(left == 1 ? "" : "s") to check off", nil, false) }
         return (doneText, nil, true)
     }
 
