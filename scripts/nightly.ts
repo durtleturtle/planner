@@ -114,7 +114,10 @@ async function runNight(
     parts.push(sum.totalWorkMin ? `${fmtDuration(sum.totalWorkMin)} of work across ${sum.tasks.length} task${sum.tasks.length === 1 ? '' : 's'}.` : 'No work blocks needed.');
     if (sum.firstItem) parts.push(`First: ${sum.firstItem.title} at ${fmtTime(sum.firstItem.start_min, true)}.`);
     if (sum.dueTomorrow.length) parts.push(`Due: ${sum.dueTomorrow.map((d) => d.title).join(', ')}.`);
-    if (sum.atRisk.length) parts.push(`⚠️ At risk: ${sum.atRisk.map((a) => a.title).join(', ')}.`);
+    if (sum.atRisk.length) parts.push(`⚠️ Doesn't fit: ${sum.atRisk.map((a) => a.title).join(', ')}. Open the app to choose a fix.`);
+    const moved = (sum.projects ?? []).filter((p) => p.status !== 'normal');
+    if (moved.length) parts.push(`Tight week: ${moved.map((p) => `${p.name} ${p.status === 'weekend' ? 'moved to the weekend' : 'skipped'}`).join(', ')}.`);
+    if (sum.skipped?.length) parts.push(`Keeps getting skipped: ${sum.skipped.map((x) => x.title).join(', ')}.`);
     const sent = await notify(userId, { title: "Tomorrow's plan is ready", body: parts.join(' '), url: './#today', tag: 'night-' + planDate });
     plan.notified_night = true;
     console.log(`Night notification sent to ${sent} device(s).`);

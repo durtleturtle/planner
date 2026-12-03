@@ -147,6 +147,14 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
             <span className="tiny faint">1 don't mind · 5 will avoid it</span>
           </div>
         </div>
+        <Field label="Project" hint="Its time counts toward the project's weekly minimum">
+          <select value={t.project_id ?? ''} onChange={(e) => set({ project_id: e.target.value || null })}>
+            <option value="">None</option>
+            {snap.commitments.filter((p) => !p.deleted && (p.active || p.id === t.project_id)).map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </Field>
         <Field label="Do after" hint="Won't be scheduled until this one is finished">
           <select value={t.after_id ?? ''} onChange={(e) => set({ after_id: e.target.value || null })}>
             <option value="">Nothing</option>

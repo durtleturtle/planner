@@ -3,7 +3,8 @@ import { addDays, fmtDay, fmtDuration, fmtTime, relDay } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
 import type { ISODate, Settings, Task } from '../core/types';
 import { runPlanner } from '../lib/autoplan';
-import { patch } from '../lib/repo';
+import { patch, save } from '../lib/repo';
+import { SETTINGS_ID } from '../lib/seed';
 import { syncNow } from '../lib/sync';
 import { calClass, Check, courseLabel, Icon, idClass, Seg, Sheet, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
 import { setDone } from './TaskSheet';
@@ -26,6 +27,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const [mode, setMode] = useState<'list' | 'grid'>('list');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [offConfirm, setOffConfirm] = useState(false);
   const wide = useMedia('(min-width: 1021px)');
   const date = addDays(now.date, offset);
   const occ = useMemo(() => expand(snap, date, date), [snap, date]);
@@ -65,6 +67,30 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
       setBusy(false);
     }
   }
+
+  const dayOff = (s.daysOff ?? []).includes(date);
+  async function setDayOff(on: boolean) {
+    setOffConfirm(false);
+    setBusy(true);
+    try {
+      const list = new Set(s.daysOff ?? []);
+      if (on) list.add(date);
+      else list.delete(date);
+      await save('settings', { id: SETTINGS_ID, data: { ...s, daysOff: [...list].sort() } });
+      await runPlanner(date);
+      void syncNow();
+      toast(on ? 'Day off: work moved to the coming days' : 'Day off removed and the day re-planned');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const pushDue = async (taskId: string, days: number) => {
+    const t = snap.tasks.find((x) => x.id === taskId);
+    if (!t?.due_date) return;
+    await patch('tasks', taskId, { due_date: addDays(t.due_date, days) });
+    toast(`${t.title} now due ${fmtDay(addDays(t.due_date, days))}`);
+  };
+  const taskOf = (id: string) => snap.tasks.find((x) => x.id === id.split('#')[0]);
 
   // Tasks you worked on (or that were due) today: what the 10 pm review uses.
   const reviewTasks = useMemo(() => {
@@ -121,27 +147,96 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         <div className="stat"><div className="v">{fmtDuration(workMin)}</div><div className="k">planned work</div></div>
         <div className="stat"><div className="v">{fmtDuration(doneMin)}</div><div className="k">done</div></div>
       </div>
+      {dayOff && (
+        <div className="callout info">
+          <Icon name="skip" size={18} />
+          <div className="grow">
+            <b>Day off</b>
+            <div className="small">No work is planned today. Classes and routines stay.</div>
+          </div>
+          <button className="btn sm" disabled={busy} onClick={() => setDayOff(false)}>Undo</button>
+        </div>
+      )}
       {plan && plan.summary.atRisk.length > 0 && (
         <div className="callout danger">
           <Icon name="warn" size={18} />
+          <div className="grow" style={{ minWidth: 0 }}>
+            <b>Doesn't fit before its deadline</b>
+            <div className="tiny" style={{ marginBottom: 6 }}>
+              Even with evenings and weekends, these are short. Pick a fix for each; the plan updates tonight.
+            </div>
+            {plan.summary.atRisk.map((a) => {
+              const t = taskOf(a.id);
+              return (
+                <div key={a.id} className="col" style={{ gap: 4, padding: '6px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
+                  <div className="small">
+                    <b>{t?.title ?? a.title}</b>: about {fmtDuration(a.shortMin)} short{a.dueDate ? ` before ${fmtDay(a.dueDate)}` : ''}
+                  </div>
+                  {t && (
+                    <div className="row wrap" style={{ gap: 4 }}>
+                      {t.due_date && <button className="btn sm" onClick={() => pushDue(t.id, 1)}>Due a day later</button>}
+                      <button className="btn sm" onClick={() => onOpenTask(t)}>Lower the estimate</button>
+                      <button className="btn sm" onClick={() => patch('tasks', t.id, { urgent: true })}>Make it urgent</button>
+                      <button className="btn sm ghost" onClick={() => onOpenTask(t)}>Drop or edit…</button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {plan && (plan.summary.projects ?? []).some((p) => p.status !== 'normal') && (
+        <div className="callout warn">
+          <Icon name="calendar" size={18} />
           <div>
-            <b>Deadline at risk</b>
-            {plan.summary.atRisk.map((a) => (
-              <div key={a.id} className="small">
-                {a.title}: about {fmtDuration(a.shortMin)} short{a.dueDate ? ` before ${fmtDay(a.dueDate)}` : ''}.
+            <b>Tight week</b>
+            {(plan.summary.projects ?? []).filter((p) => p.status !== 'normal').map((p) => (
+              <div key={p.id} className="small">
+                {p.name}: {p.status === 'weekend' ? 'moved to the weekend so class work keeps your weekdays' : 'weekly minimum skipped this week'}
               </div>
             ))}
-            <div className="tiny" style={{ marginTop: 4 }}>Mark it urgent, lower the estimate, or free up time.</div>
           </div>
         </div>
       )}
       {overdue.length > 0 && isToday && (
         <div className="callout warn">
           <Icon name="clock" size={18} />
-          <div>
+          <div className="grow">
             <b>Overdue</b>
-            {overdue.map((t) => <div key={t.id} className="small">{t.title}</div>)}
+            {overdue.map((t) => (
+              <div key={t.id} className="row small" style={{ gap: 6 }}>
+                <span className="grow ellipsis">{t.title}</span>
+                <button className="btn sm ghost" onClick={() => patch('tasks', t.id, { status: 'done', done_at: new Date().toISOString() })}>Done</button>
+                <button className="btn sm ghost" onClick={() => onOpenTask(t)}>New date…</button>
+              </div>
+            ))}
           </div>
+        </div>
+      )}
+      {plan && (plan.summary.skipped ?? []).length > 0 && (
+        <div className="callout info">
+          <Icon name="repeat" size={18} />
+          <div>
+            <b>Keeps getting skipped</b>
+            {(plan.summary.skipped ?? []).map((x) => (
+              <div key={x.id} className="small">{x.title}: {x.times} planned blocks missed lately</div>
+            ))}
+          </div>
+        </div>
+      )}
+      {plan && (plan.summary.projects ?? []).length > 0 && (
+        <div className="card">
+          <h3 style={{ marginBottom: 6 }}>Projects this week</h3>
+          {(plan.summary.projects ?? []).map((p) => (
+            <div key={p.id} className="col" style={{ gap: 3, padding: '4px 0' }}>
+              <div className="row small">
+                <span className="grow">{p.name}</span>
+                <span className="muted">{fmtDuration(p.doneMin)} of {fmtDuration(p.targetMin)}</span>
+              </div>
+              <div className="progress wide"><div style={{ width: `${Math.min(100, (p.doneMin / Math.max(1, p.targetMin)) * 100)}%` }} /></div>
+            </div>
+          ))}
         </div>
       )}
       {plan?.summary.notes.map((n) => <div key={n} className="callout info small">{n}</div>)}
@@ -231,6 +326,11 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
             {!plan ? 'Plan this day now' : isToday ? 'Re-plan rest of today' : 'Rebuild this plan'}
           </button>
         )}
+        {!dayOff && date >= now.date && (
+          <button className="btn ghost" disabled={busy} onClick={() => setOffConfirm(true)}>
+            <Icon name="skip" size={16} />{isToday ? 'Take today off' : 'Take this day off'}
+          </button>
+        )}
         <button className="btn ghost" onClick={() => onNewEvent(date)}><Icon name="plus" size={16} />Event</button>
       </div>
       {plan && (
@@ -273,6 +373,21 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         </div>
         {side}
       </div>
+      {offConfirm && (
+        <Sheet title={isToday ? 'Take today off?' : `Take ${relDay(date, now.date).toLowerCase()} off?`} onClose={() => setOffConfirm(false)} footer={
+          <>
+            <span className="spacer" />
+            <button className="btn" onClick={() => setOffConfirm(false)}>Cancel</button>
+            <button className="btn primary" onClick={() => setDayOff(true)}>Take the day off</button>
+          </>
+        }>
+          <div className="small">
+            No work is planned{isToday ? ' for the rest of today' : ' that day'}. Classes, meals and routines stay. The work moves to the
+            coming days, and anything that no longer fits before its deadline shows up as a warning.
+          </div>
+          <div className="small muted">You can undo it from the same screen.</div>
+        </Sheet>
+      )}
       {confirming && (
         <Sheet title={isToday ? 'Re-plan the rest of today?' : `Rebuild the plan for ${relDay(date, now.date).toLowerCase()}?`}
           onClose={() => setConfirming(false)} footer={

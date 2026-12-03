@@ -173,6 +173,12 @@ create table if not exists public.commitments (
 alter table public.routines add column if not exists weeks int[];
 alter table public.commitments add column if not exists weeks int[];
 
+-- Added for projects. Safe to re-run.
+alter table public.commitments add column if not exists category text;
+alter table public.commitments add column if not exists focus text;
+alter table public.commitments add column if not exists total_hours real;
+alter table public.tasks add column if not exists project_id text;
+
 create table if not exists public.plans (
   id text primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,

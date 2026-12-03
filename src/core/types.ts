@@ -119,6 +119,8 @@ export interface Task extends Row {
   dread?: 1 | 2 | 3 | 4 | 5 | null;
   /** Another task that must be finished before this one starts. */
   after_id?: string | null;
+  /** Project (thesis, Guardian, club…) this task belongs to. */
+  project_id?: string | null;
   urgent?: boolean;
   start_date?: ISODate | null; // don't schedule before this date
   do_date?: ISODate | null; // next day the planner scheduled it
@@ -147,9 +149,18 @@ export interface Routine extends Row {
 }
 
 export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'any';
+/** What kind of project: class-level work stays on weekdays in a crunch; personal and club work moves to the weekend. */
+export type ProjectCategory = 'class' | 'personal' | 'club';
+/** What a project's sessions mostly are right now; sets how hard they count as. */
+export type ProjectFocus = 'research' | 'drafting' | 'editing' | 'mixed';
+
+/** A project (thesis, writing, club) or standing commitment with a weekly minimum. */
 export interface Commitment extends Row {
   name: string;
-  hours_per_week: number;
+  category?: ProjectCategory | null; // default 'personal'
+  focus?: ProjectFocus | null; // default 'mixed'
+  total_hours?: number | null; // hours of work left in all; sets the catch-up pace
+  hours_per_week: number; // weekly minimum (0 = only its tasks get scheduled)
   max_per_day_min?: number | null;
   days: Day[];
   preferred: TimeOfDay;
@@ -170,6 +181,10 @@ export interface PlanSummary {
   overdue: { id: string; title: string; dueDate: ISODate | null }[];
   doneToday: { id: string; title: string }[];
   missedBlocks: { taskId: string | null; title: string; minutes: number }[];
+  /** Tasks whose planned blocks you've skipped two or more times lately. */
+  skipped?: { id: string; title: string; times: number }[];
+  /** Projects this week: minimum, done, and whether a crunch moved or dropped it. */
+  projects?: { id: string; name: string; targetMin: number; doneMin: number; status: 'normal' | 'weekend' | 'dropped' }[];
   dueTomorrow: { id: string; title: string }[];
   firstItem?: { title: string; start_min: number } | null;
   notes: string[];
@@ -285,6 +300,10 @@ export interface Settings {
     decompressMin: number; // free time after getting home, before any work
     hardGapMin: number; // gaps between classes shorter than this get light work only
   };
+  // Days you've taken off: no work is planned on them.
+  daysOff: ISODate[];
+  // In a crunch, may hard work go before noon? (Off: you're warned instead.)
+  crunchHardMorning: boolean;
   // Long breaks
   focus: {
     longBreakAfterMin: number; // hard work in a row before a longer break

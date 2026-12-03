@@ -57,6 +57,8 @@ export const DEFAULT_SETTINGS: Settings = {
     splitPapersOverMin: 240,
   },
   nightNotify: true,
+  daysOff: [],
+  crunchHardMorning: false,
   campus: {
     enabled: true,
     commuteMin: 20,

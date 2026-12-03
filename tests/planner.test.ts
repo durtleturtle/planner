@@ -244,7 +244,7 @@ describe('commitments', () => {
     });
     const r = run(snap, '2027-01-11');
     checkInvariants(snap, r, '2027-01-11');
-    const b = r.upserts.filter((u) => u.title === 'LSAT prep');
+    const b = r.upserts.filter((u) => u.title.startsWith('LSAT prep'));
     expect(b.reduce((a, w) => a + w.end_min! - w.start_min!, 0)).toBe(60);
     expect(b[0].start_min!).toBeGreaterThanOrEqual(12 * 60);
   });

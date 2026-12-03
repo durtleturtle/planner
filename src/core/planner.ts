@@ -1,5 +1,7 @@
-import type { Area, CalEvent, Commitment, Course, ISODate, Plan, PlanSummary, Routine, Settings, Task, Term } from './types';
-import { addDays, dateRange, isWeekend, weekday } from './dates';
+import type {
+  Area, CalEvent, Commitment, Course, ISODate, Plan, PlanSummary, ProjectFocus, Routine, Settings, Task, Term,
+} from './types';
+import { addDays, dateRange, daysBetween, isWeekend, startOfWeek, weekday } from './dates';
 import { withDefaults } from './defaults';
 import {
   difficultyOf, dreadOf, estimateTotal, isLight, learnedMultipliers, perTaskDayCap, workWindow, type Kind,
@@ -63,7 +65,15 @@ interface WorkItem {
   sessions: ISODate[] | null; // spaced study days (exams, quizzes)
   after: { id: string; nextDay: boolean }[]; // must follow these items
   stage?: number; // paper stages: 0 research, 1 outline, 2 draft, 3 revise
+  project?: string; // project this work belongs to
+  floor?: { week: ISODate; days: ISODate[]; weekend: boolean }; // a project's weekly minimum
 }
+
+export const FOCUS_LABEL: Record<ProjectFocus, string> = {
+  research: 'Research', drafting: 'Drafting', editing: 'Editing', mixed: 'Work session',
+};
+/** Session type sets difficulty: drafting is hard, research medium, editing light. */
+export const FOCUS_DIFFICULTY: Record<ProjectFocus, number> = { research: 3, drafting: 4, editing: 2, mixed: 3 };
 
 const PAPER_STAGES: { name: string; share: number; nextDay: boolean }[] = [
   { name: 'Research', share: 0.25, nextDay: false },
@@ -72,9 +82,17 @@ const PAPER_STAGES: { name: string; share: number; nextDay: boolean }[] = [
   { name: 'Revise', share: 0.2, nextDay: true },
 ];
 
-/** School work: has a course, or sits in a school area. */
-export function isSchoolTask(t: Pick<Task, 'course_id' | 'area_id'>, areas: Map<string, Area>): boolean {
+/**
+ * School-level work: has a course, sits in a school area, or belongs to a
+ * project treated like class work (thesis, Guardian, Prospect).
+ */
+export function isSchoolTask(
+  t: Pick<Task, 'course_id' | 'area_id' | 'project_id'>,
+  areas: Map<string, Area>,
+  projects: Map<string, Commitment> = new Map(),
+): boolean {
   if (t.course_id) return true;
+  if (t.project_id && projects.get(t.project_id)?.category === 'class') return true;
   return !!t.area_id && areas.get(t.area_id)?.kind === 'school';
 }
 
@@ -143,13 +161,6 @@ function routineActiveOn(r: Routine, d: ISODate, terms: Term[]): boolean {
   return inChosenWeeks(r.weeks, terms, d);
 }
 
-function commitmentActiveOn(c: Commitment, d: ISODate, terms: Term[]): boolean {
-  if (!c.active || c.deleted) return false;
-  if (c.days.length && !c.days.includes(weekday(d))) return false;
-  if (c.start_date && d < c.start_date) return false;
-  if (c.end_date && d > c.end_date) return false;
-  return inChosenWeeks(c.weeks, terms, d);
-}
 
 export function planDay(input: PlanInput): PlanResult {
   const { snap, planDate, now } = input;
@@ -177,6 +188,7 @@ export function planDay(input: PlanInput): PlanResult {
   // marked done; past-but-unmarked rows are treated as not done.
 
   const areas = new Map<string, Area>(alive(snap.areas).map((a) => [a.id, a]));
+  const allProjects = new Map(alive(snap.commitments).map((p) => [p.id, p]));
   const items: WorkItem[] = [];
   const taskUpdates: PlanResult['taskUpdates'] = [];
   const predictedById = new Map<string, number>();
@@ -215,7 +227,8 @@ export function planDay(input: PlanInput): PlanResult {
       difficulty,
       courseId: t.course_id,
       areaId: t.area_id,
-      school: isSchoolTask(t, areas),
+      school: isSchoolTask(t, areas, allProjects),
+      project: t.project_id ?? undefined,
       cap: perTaskDayCap(difficulty, s),
       starter:
         !started && !win.sessions && dreadOf(t) >= s.formula.starterDreadAt && remaining > s.formula.starterMin
@@ -301,225 +314,344 @@ export function planDay(input: PlanInput): PlanResult {
   const mealMin = (d: ISODate) =>
     routines.filter((r) => r.flexible && routineActiveOn(r, d, snap.terms)).reduce((a, r) => a + (r.duration_min ?? 30), 0);
 
+  const daysOff = new Set(s.daysOff ?? []);
   const dayCap = (d: ISODate) => {
+    if (daysOff.has(d)) return 0;
     if (!isWeekend(d)) return s.weekdayCapMin;
     if (s.weekendMode === 'normal') return s.weekdayCapMin;
     if (s.weekendMode === 'half') return Math.round(s.weekdayCapMin / 2);
     return 0;
   };
   const isWorkday = (d: ISODate) => dayCap(d) > 0;
-  const capacity: Record<ISODate, number> = {};
-  const hardCap: Record<ISODate, number> = {}; // hard work can't use the light-only morning
-  const eveningCap: Record<ISODate, number> = {};
-  const weekendReserve: Record<ISODate, number> = {};
-  for (const d of days) {
-    const busy = fixedBusy.get(d)!;
-    const free = Math.max(0, freeMinutes(busy, s.dayStart, s.softEnd) - mealMin(d));
-    capacity[d] = Math.min(dayCap(d), free);
-    // Afternoon room, less meals and a break between blocks.
-    const afternoon = freeMinutes(hardBusy(d, busy), Math.max(s.dayStart, s.lightMorningUntil), s.softEnd) - mealMin(d);
-    hardCap[d] = Math.max(0, Math.min(capacity[d], afternoon - 2 * s.breakMin));
-    eveningCap[d] = freeMinutes(busy, s.softEnd, s.hardEnd);
-    weekendReserve[d] = isWeekend(d) && s.weekendMode !== 'normal' ? Math.min(s.weekdayCapMin, free) - capacity[d] : 0;
-  }
+  const weekOf = (d: ISODate) => startOfWeek(d, s.weekStart);
 
   // Protected personal time: a share of each workday that school can't take,
   // unless a school task is due within a couple of days.
-  const personalReserve: Record<ISODate, number> = {};
   const workdaysPerWeek = s.weekendMode === 'normal' ? 7 : 5;
   const perDayPersonal = r5(s.formula.personalMinPerWeek / workdaysPerWeek);
-  for (const d of days) {
-    const wanted = items.some((i) => !i.school && i.remaining > 0 && i.start <= d && d <= i.target);
-    const schoolCrunch = items.some(
-      (i) => i.school && i.remaining > 0 && (i.overdue || (i.due != null && i.due >= d && i.due <= addDays(d, s.formula.personalYieldDays))),
-    );
-    personalReserve[d] = wanted && !schoolCrunch && isWorkday(d) ? Math.min(perDayPersonal, capacity[d], hardCap[d]) : 0;
+
+  // ---- Projects: what each one has done, and what it needs per week ----
+  const projects = alive(snap.commitments).filter((p) => p.active && p.hours_per_week > 0);
+  const taskProject = new Map(tasks.filter((t) => t.project_id).map((t) => [t.id, t.project_id!]));
+  const projectDoneMin = (pid: string, from?: ISODate, to?: ISODate) =>
+    plannerRows
+      .filter((e) => e.done && e.calendar === 'work' && (!from || e.date >= from) && (!to || e.date <= to))
+      .filter((e) => (e.source_key ?? '').includes(`:p:${pid}:`) || (e.task_id != null && taskProject.get(e.task_id) === pid))
+      .reduce((a, e) => a + len(e), 0);
+  const projectWeekly = (p: Commitment) => {
+    const floorMin = p.hours_per_week * 60;
+    if (!p.total_hours || !p.end_date) return floorMin;
+    // Catch-up: hours left ÷ weeks left, if that's more than the minimum.
+    const left = p.total_hours * 60 - projectDoneMin(p.id);
+    const weeksLeft = Math.max(1, Math.floor(daysBetween(weekOf(planDate), weekOf(p.end_date)) / 7) + 1);
+    return Math.max(floorMin, Math.ceil(left / weeksLeft / 15) * 15);
+  };
+  const projectOn = (p: Commitment, d: ISODate) =>
+    (!p.start_date || d >= p.start_date) && (!p.end_date || d <= p.end_date) && inChosenWeeks(p.weeks, snap.terms, d);
+  const isMilestone = (i: WorkItem) => !!i.project && projects.some((p) => p.id === i.project) && !i.floor;
+
+  /**
+   * One run of the look-ahead. `levels` says, per week, how hard a crunch it
+   * is: 0 normal, 1 personal and club minimums moved to the weekend, 2 this
+   * week's project minimums dropped.
+   */
+  function simulate(levels: Map<ISODate, number>) {
+    const capacity: Record<ISODate, number> = {};
+    const hardCap: Record<ISODate, number> = {}; // hard work can't use the light-only morning
+    const eveningCap: Record<ISODate, number> = {};
+    const weekendReserve: Record<ISODate, number> = {};
+    for (const d of days) {
+      const busy = fixedBusy.get(d)!;
+      const free = Math.max(0, freeMinutes(busy, s.dayStart, s.softEnd) - mealMin(d));
+      capacity[d] = Math.min(dayCap(d), free);
+      // Afternoon room, less meals and a break between blocks.
+      const afternoon = freeMinutes(hardBusy(d, busy), Math.max(s.dayStart, s.lightMorningUntil), s.softEnd) - mealMin(d);
+      hardCap[d] = Math.max(0, Math.min(capacity[d], afternoon - 2 * s.breakMin));
+      eveningCap[d] = daysOff.has(d) ? 0 : freeMinutes(busy, s.softEnd, s.hardEnd);
+      weekendReserve[d] = isWeekend(d) && s.weekendMode !== 'normal' && !daysOff.has(d) ? Math.min(s.weekdayCapMin, free) - capacity[d] : 0;
+    }
+
+    const personalReserve: Record<ISODate, number> = {};
+    for (const d of days) {
+      const wanted = items.some((i) => !i.school && i.remaining > 0 && i.start <= d && d <= i.target);
+      const schoolCrunch = items.some(
+        (i) => i.school && i.remaining > 0 && (i.overdue || (i.due != null && i.due >= d && i.due <= addDays(d, s.formula.personalYieldDays))),
+      );
+      personalReserve[d] = wanted && !schoolCrunch && isWorkday(d) ? Math.min(perDayPersonal, capacity[d], hardCap[d]) : 0;
+    }
+    const personalUsed: Record<ISODate, number> = Object.fromEntries(days.map((d) => [d, 0]));
+
+    const used: Record<ISODate, number> = Object.fromEntries(days.map((d) => [d, 0]));
+    const hardUsed: Record<ISODate, number> = Object.fromEntries(days.map((d) => [d, 0]));
+    const bigOnDay: Record<ISODate, Set<string>> = Object.fromEntries(days.map((d) => [d, new Set<string>()]));
+    const assign: Record<string, Record<ISODate, number>> = {};
+    const taskDay: Record<string, Record<ISODate, number>> = {}; // per task (stages share the daily cap)
+    const bigKey = (it: WorkItem) => it.taskId ?? it.id;
+    const add = (it: WorkItem, d: ISODate, m: number) => {
+      assign[it.id] ??= {};
+      assign[it.id][d] = (assign[it.id][d] ?? 0) + m;
+      const k = bigKey(it);
+      taskDay[k] ??= {};
+      taskDay[k][d] = (taskDay[k][d] ?? 0) + m;
+      used[d] += m;
+      if (!it.light) hardUsed[d] += m;
+      if (!it.school) personalUsed[d] += m;
+      if (isBig(it)) bigOnDay[d].add(k);
+    };
+    // The "2-3 tasks a day" limit is about focused work; quick items, errands
+    // and admin don't count toward it.
+    const isBig = (it: WorkItem) =>
+      it.total > s.smallTaskMin && it.kind !== 'errand' && it.kind !== 'admin';
+    const canTakeBig = (it: WorkItem, d: ISODate) =>
+      !isBig(it) || bigOnDay[d].has(bigKey(it)) || bigOnDay[d].size < s.maxBigTasksPerDay;
+    const room = (it: WorkItem, d: ISODate) => {
+      // A personal or club minimum moved to the weekend uses weekend time.
+      if (it.floor?.weekend && dayCap(d) === 0) return Math.max(0, weekendReserve[d]);
+      const held = it.school ? Math.max(0, personalReserve[d] - personalUsed[d]) : 0;
+      const total = capacity[d] - used[d];
+      // Hard work keeps to the afternoon, unless you've allowed mornings in a crunch and it's due now.
+      const morningOk = it.light || (s.crunchHardMorning && (it.overdue || it.target <= d));
+      const free = morningOk ? total : Math.min(total, hardCap[d] - hardUsed[d]);
+      return Math.max(0, free - held);
+    };
+    const capLeft = (it: WorkItem, d: ISODate) => Math.max(0, it.cap - (taskDay[bigKey(it)]?.[d] ?? 0));
+
+    const firstDay = new Map<string, ISODate>();
+    const lastDay = new Map<string, ISODate>();
+    const itemById = new Map(items.map((i) => [i.id, i]));
+    const shortfall = new Map<string, number>();
+    const overtime = new Set<string>(); // needs tomorrow's evening or weekend time
+    const weekendInvaded = new Set<ISODate>(); // weeks where class work needed the weekend
+
+    const allocate = (it: WorkItem) => {
+      if (it.remaining <= 0) return;
+      // Can't start before what it depends on is done.
+      let earliest = it.start;
+      let floor = planDate;
+      for (const a of it.after) {
+        const pred = itemById.get(a.id);
+        if (!pred) continue;
+        const end = lastDay.get(a.id) ?? (pred.remaining > 0 ? pred.target : null);
+        if (!end) continue;
+        const bound = a.nextDay ? addDays(end, 1) : end;
+        if (bound > earliest) earliest = bound;
+        if (bound > floor) floor = bound;
+      }
+      const target = it.target >= earliest ? it.target : earliest;
+      const window = it.floor ? it.floor.days : days.filter((d) => d >= earliest && d <= target);
+      if (!window.length) {
+        shortfall.set(it.id, it.remaining);
+        return;
+      }
+      let left = it.remaining;
+      const give = (d: ISODate, m: number) => {
+        if (it.floor?.weekend && dayCap(d) === 0) {
+          weekendReserve[d] -= m;
+          capacity[d] += m;
+          hardCap[d] += m;
+        }
+        add(it, d, m);
+        left -= m;
+        if (!firstDay.has(it.id) || d < firstDay.get(it.id)!) firstDay.set(it.id, d);
+        if (!lastDay.has(it.id) || d > lastDay.get(it.id)!) lastDay.set(it.id, d);
+      };
+      const tryDay = (d: ISODate, most: number, ignoreBigLimit = false) => {
+        if (left <= 0) return;
+        // Protected personal time isn't blocked by the big-tasks-per-day limit.
+        const reserveLeft = it.school ? 0 : Math.max(0, personalReserve[d] - personalUsed[d]);
+        if (!canTakeBig(it, d) && !it.floor && !ignoreBigLimit) most = Math.min(most, reserveLeft);
+        const limit = Math.min(most, capLeft(it, d), room(it, d));
+        let m = Math.min(left, limit);
+        // Don't leave a scrap smaller than a block: take it all now, or leave a proper block for later.
+        const tail = left - m;
+        if (tail > 0 && tail < s.minBlockMin) {
+          if (tail <= 15 && most === Infinity && room(it, d) >= left) m = left; // up to 15 min over the cap
+          else if (m - (s.minBlockMin - tail) >= s.minBlockMin) m -= s.minBlockMin - tail;
+        }
+        if (m > 0 && m >= Math.min(left, s.minBlockMin)) give(d, m);
+      };
+
+      // a. Spaced days (exams, quizzes, project sessions): an even share on each.
+      if (it.sessions) {
+        const sessionDays = it.sessions.filter((d) => window.includes(d));
+        const per = Math.ceil(left / Math.max(1, sessionDays.length) / 15) * 15;
+        for (const d of sessionDays) tryDay(d, per);
+      }
+      // b. Front-loaded: as much as the daily cap allows, earliest days first.
+      //    Dreaded tasks open with a short "get started" session.
+      for (const d of window) {
+        if (left <= 0) break;
+        const first = !firstDay.has(it.id);
+        tryDay(d, first && it.starter ? it.starter : Infinity);
+      }
+      // Project minimums never spill into evenings or weekends: those are for deadlines.
+      if (it.floor) return;
+      // c. Still short: pull it earlier than its start date where there's room.
+      if (left > 0 && !it.sessions) {
+        for (const d of days.filter((x) => x >= floor && x < earliest)) tryDay(d, Infinity);
+      }
+      const squeeze = (win: ISODate[]) => {
+        // c2. A deadline beats the "3 big tasks a day" limit: use free daytime before evenings.
+        for (const d of win) {
+          if (left <= 0) break;
+          tryDay(d, Infinity, true);
+        }
+        // d. Overflow: evenings (8-10 pm) first, then weekends you'd normally keep free.
+        for (const d of win) {
+          if (left <= 0) break;
+          const m = Math.min(left, eveningCap[d]);
+          if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
+            eveningCap[d] -= m;
+            capacity[d] += m;
+            hardCap[d] += m;
+            give(d, m);
+            if (d === planDate) overtime.add(it.id);
+          }
+        }
+        for (const d of win) {
+          if (left <= 0) break;
+          const extra = Math.max(0, weekendReserve[d]);
+          const m = Math.min(left, extra);
+          if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
+            weekendReserve[d] -= m;
+            capacity[d] += m;
+            hardCap[d] += m;
+            give(d, m);
+            if (d === planDate) overtime.add(it.id);
+            if (it.school) weekendInvaded.add(weekOf(d));
+          }
+        }
+      };
+      squeeze(window);
+      // e. Missing the finish-by date isn't missing the deadline: use the days
+      //    between finish-by and the due date before calling it short.
+      if (left > 0 && it.due && it.due > target) {
+        const lastDay = it.dueMin != null && it.dueMin >= s.lightMorningUntil ? it.due : addDays(it.due, -1);
+        const extra = days.filter((d) => d > target && d <= lastDay);
+        for (const d of extra) {
+          if (left <= 0) break;
+          tryDay(d, Infinity);
+        }
+        squeeze(extra);
+      }
+      if (left > 0) {
+        shortfall.set(it.id, left);
+        if (it.school) weekendInvaded.add(weekOf(target));
+      }
+    };
+
+    // Who gets time first: overdue/urgent; project milestones; project weekly
+    // minimums; personal things due within a day; school; personal. Within
+    // each, the least slack first (critical ratio = workdays left before
+    // finish-by ÷ sessions still needed).
+    const sorted = (xs: WorkItem[]) => withDepsFirst([...xs].sort(byPriority));
+    const urgent = items.filter((i) => tier(i) === 0);
+    const milestones = items.filter((i) => tier(i) !== 0 && isMilestone(i));
+    const rest = items.filter((i) => tier(i) !== 0 && !isMilestone(i));
+    sorted(urgent).forEach(allocate);
+    sorted(milestones).forEach(allocate);
+
+    // Weekly minimums, less what this week's milestones already cover.
+    const floors: WorkItem[] = [];
+    const status = new Map<string, 'normal' | 'weekend' | 'dropped'>();
+    for (const p of projects) {
+      const weekly = projectWeekly(p);
+      const focus = (p.focus ?? 'mixed') as ProjectFocus;
+      // Session type sets difficulty; older commitments may have their own rating.
+      const difficulty = p.focus ? FOCUS_DIFFICULTY[focus] : p.difficulty ?? FOCUS_DIFFICULTY.mixed;
+      for (const wk of [...new Set(days.map(weekOf))]) {
+        const level = levels.get(wk) ?? 0;
+        const inWeek = days.filter((d) => weekOf(d) === wk && projectOn(p, d) && !daysOff.has(d));
+        const weekend = (p.category ?? 'personal') !== 'class' && level === 1;
+        if (wk === weekOf(planDate)) status.set(p.id, level >= 2 ? 'dropped' : weekend ? 'weekend' : 'normal');
+        if (level >= 2) continue;
+        const candidates = weekend
+          ? inWeek.filter((d) => isWeekend(d))
+          : inWeek.filter((d) => !isWeekend(d) && (!p.days.length || p.days.includes(weekday(d))) && isWorkday(d));
+        if (!candidates.length) continue;
+        const milestoneMin = items
+          .filter((i) => i.project === p.id)
+          .reduce((a, i) => a + Object.entries(assign[i.id] ?? {}).filter(([d]) => weekOf(d) === wk).reduce((x, [, m]) => x + m, 0), 0);
+        const doneThisWeek = wk === weekOf(planDate) ? projectDoneMin(p.id, wk, addDays(wk, 6)) : 0;
+        const need = r5(Math.max(0, weekly - doneThisWeek - milestoneMin));
+        if (need < s.minBlockMin) continue;
+        const cap = p.max_per_day_min ?? 120;
+        // A few real sessions (an hour or more each), spread across the week.
+        const sessionLen = Math.min(cap, Math.max(60, need / candidates.length));
+        const k = Math.max(1, Math.min(candidates.length, Math.round(need / sessionLen)));
+        const picks = Array.from({ length: k }, (_, i) => candidates[Math.floor((i * candidates.length) / k)]);
+        floors.push({
+          id: `p:${p.id}:${wk}`,
+          taskId: null,
+          title: `${p.name}: ${FOCUS_LABEL[focus]}`,
+          kind: 'commitment',
+          remaining: need,
+          total: need,
+          start: candidates[0],
+          target: candidates[candidates.length - 1],
+          due: null,
+          dueMin: null,
+          overdue: false,
+          urgent: false,
+          light: difficulty <= 2,
+          difficulty,
+          preferred: p.preferred,
+          areaId: p.area_id,
+          school: (p.category ?? 'personal') === 'class',
+          cap,
+          starter: 0,
+          sessions: picks,
+          after: [],
+          project: p.id,
+          floor: { week: wk, days: candidates, weekend },
+        });
+      }
+    }
+    floors.forEach(allocate);
+    sorted(rest).forEach(allocate);
+    const order = [...sorted(urgent), ...sorted(milestones), ...floors, ...sorted(rest)];
+    return { assign, firstDay, lastDay, shortfall, overtime, weekendInvaded, order, floors, status, capacity, used };
   }
-  const personalUsed: Record<ISODate, number> = Object.fromEntries(days.map((d) => [d, 0]));
 
-  const used: Record<ISODate, number> = Object.fromEntries(days.map((d) => [d, 0]));
-  const hardUsed: Record<ISODate, number> = Object.fromEntries(days.map((d) => [d, 0]));
-  const bigOnDay: Record<ISODate, Set<string>> = Object.fromEntries(days.map((d) => [d, new Set<string>()]));
-  const assign: Record<string, Record<ISODate, number>> = {};
-  const taskDay: Record<string, Record<ISODate, number>> = {}; // per task (stages share the daily cap)
-  const bigKey = (it: WorkItem) => it.taskId ?? it.id;
-  const add = (it: WorkItem, d: ISODate, m: number) => {
-    assign[it.id] ??= {};
-    assign[it.id][d] = (assign[it.id][d] ?? 0) + m;
-    const k = bigKey(it);
-    taskDay[k] ??= {};
-    taskDay[k][d] = (taskDay[k][d] ?? 0) + m;
-    used[d] += m;
-    if (!it.light) hardUsed[d] += m;
-    if (!it.school) personalUsed[d] += m;
-    if (isBig(it)) bigOnDay[d].add(k);
-  };
-  // The "2-3 tasks a day" limit is about focused work; quick items, errands
-  // and admin don't count toward it.
-  const isBig = (it: WorkItem) =>
-    it.total > s.smallTaskMin && it.kind !== 'errand' && it.kind !== 'admin';
-  const canTakeBig = (it: WorkItem, d: ISODate) =>
-    !isBig(it) || bigOnDay[d].has(bigKey(it)) || bigOnDay[d].size < s.maxBigTasksPerDay;
-  const room = (it: WorkItem, d: ISODate) => {
-    const held = it.school ? Math.max(0, personalReserve[d] - personalUsed[d]) : 0;
-    const total = capacity[d] - used[d];
-    const free = it.light ? total : Math.min(total, hardCap[d] - hardUsed[d]);
-    return Math.max(0, free - held);
-  };
-  const capLeft = (it: WorkItem, d: ISODate) => Math.max(0, it.cap - (taskDay[bigKey(it)]?.[d] ?? 0));
-
-  // Who gets time first: overdue/urgent, personal things due within a day,
-  // then school, then personal. Within each, the least slack first
-  // (critical ratio = workdays left before finish-by ÷ sessions still needed).
-  const workdaysBetween = (a: ISODate, b: ISODate) =>
-    a > b ? 0 : dateRange(a, b).filter((d) => isWorkday(d)).length || 1;
   const tier = (i: WorkItem) => {
     if (i.overdue || i.urgent) return 0;
     if (!i.school && i.due != null && i.due <= addDays(planDate, 1)) return 1;
     return i.school ? 2 : 3;
   };
+  const workdaysBetween = (a: ISODate, b: ISODate) =>
+    a > b ? 0 : dateRange(a, b).filter((d) => isWorkday(d)).length || 1;
   const ratio = (i: WorkItem) =>
     workdaysBetween(i.start > planDate ? i.start : planDate, i.target) / Math.max(1, Math.ceil(i.remaining / i.cap));
-  const order = withDepsFirst(
-    [...items].sort((a, b) => {
-      const ta = tier(a);
-      const tb = tier(b);
-      if (ta !== tb) return ta - tb;
-      const ra = ratio(a);
-      const rb = ratio(b);
-      if (ra !== rb) return ra - rb;
-      if ((a.due ?? '9') !== (b.due ?? '9')) return (a.due ?? '9').localeCompare(b.due ?? '9');
-      return (a.stage ?? 0) - (b.stage ?? 0) || b.remaining - a.remaining;
-    }),
-  );
+  const byPriority = (a: WorkItem, b: WorkItem) => {
+    const ta = tier(a);
+    const tb = tier(b);
+    if (ta !== tb) return ta - tb;
+    const ra = ratio(a);
+    const rb = ratio(b);
+    if (ra !== rb) return ra - rb;
+    if ((a.due ?? '9') !== (b.due ?? '9')) return (a.due ?? '9').localeCompare(b.due ?? '9');
+    return (a.stage ?? 0) - (b.stage ?? 0) || b.remaining - a.remaining;
+  };
 
-  const firstDay = new Map<string, ISODate>();
-  const lastDay = new Map<string, ISODate>();
-  const itemById = new Map(items.map((i) => [i.id, i]));
-  const shortfall = new Map<string, number>();
-  const overtime = new Set<string>(); // needs tomorrow's evening or weekend time
-  for (const it of order) {
-    if (it.remaining <= 0) continue;
-    // Can't start before what it depends on is done.
-    let earliest = it.start;
-    let floor = planDate;
-    for (const a of it.after) {
-      const pred = itemById.get(a.id);
-      if (!pred) continue;
-      const end = lastDay.get(a.id) ?? (pred.remaining > 0 ? pred.target : null);
-      if (!end) continue;
-      const bound = a.nextDay ? addDays(end, 1) : end;
-      if (bound > earliest) earliest = bound;
-      if (bound > floor) floor = bound;
-    }
-    const target = it.target >= earliest ? it.target : earliest;
-    const window = days.filter((d) => d >= earliest && d <= target);
-    if (!window.length) {
-      shortfall.set(it.id, it.remaining);
-      continue;
-    }
-    let left = it.remaining;
-    const give = (d: ISODate, m: number) => {
-      add(it, d, m);
-      left -= m;
-      if (!firstDay.has(it.id) || d < firstDay.get(it.id)!) firstDay.set(it.id, d);
-      if (!lastDay.has(it.id) || d > lastDay.get(it.id)!) lastDay.set(it.id, d);
-    };
-    const tryDay = (d: ISODate, most: number) => {
-      if (left <= 0) return;
-      // Protected personal time isn't blocked by the big-tasks-per-day limit.
-      const reserveLeft = it.school ? 0 : Math.max(0, personalReserve[d] - personalUsed[d]);
-      if (!canTakeBig(it, d)) most = Math.min(most, reserveLeft);
-      const limit = Math.min(most, capLeft(it, d), room(it, d));
-      let m = Math.min(left, limit);
-      // Don't leave a scrap smaller than a block: take it all now, or leave a proper block for later.
-      const tail = left - m;
-      if (tail > 0 && tail < s.minBlockMin) {
-        if (tail <= 15 && most === Infinity && room(it, d) >= left) m = left; // up to 15 min over the cap
-        else if (m - (s.minBlockMin - tail) >= s.minBlockMin) m -= s.minBlockMin - tail;
-      }
-      if (m > 0 && m >= Math.min(left, s.minBlockMin)) give(d, m);
-    };
-
-    // a. Spaced study days (exams, quizzes): an even share on each.
-    if (it.sessions) {
-      const sessionDays = it.sessions.filter((d) => window.includes(d));
-      const per = Math.ceil(left / Math.max(1, sessionDays.length) / 15) * 15;
-      for (const d of sessionDays) tryDay(d, per);
-    }
-    // b. Front-loaded: as much as the daily cap allows, earliest days first.
-    //    Dreaded tasks open with a short "get started" session.
-    for (const d of window) {
-      if (left <= 0) break;
-      const first = !firstDay.has(it.id);
-      tryDay(d, first && it.starter ? it.starter : Infinity);
-    }
-    // c. Still short: pull it earlier than its start date where there's room.
-    if (left > 0 && !it.sessions) {
-      for (const d of days.filter((x) => x >= floor && x < earliest)) tryDay(d, Infinity);
-    }
-    // d. Overflow: evenings (8-10 pm) first, then weekends you'd normally keep free.
-    for (const d of window) {
-      if (left <= 0) break;
-      const m = Math.min(left, eveningCap[d]);
-      if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
-        eveningCap[d] -= m;
-        capacity[d] += m;
-        hardCap[d] += m;
-        give(d, m);
-        if (d === planDate) overtime.add(it.id);
+  // The crunch ladder: start normal; any week where class work still needs the
+  // weekend moves personal and club minimums to the weekend; if it still does,
+  // that week's project minimums are dropped (and you're told).
+  const levels = new Map<ISODate, number>();
+  let sim = simulate(levels);
+  for (let pass = 0; pass < 2 && projects.length; pass++) {
+    let changed = false;
+    for (const wk of sim.weekendInvaded) {
+      const lv = levels.get(wk) ?? 0;
+      if (lv < 2) {
+        levels.set(wk, lv + 1);
+        changed = true;
       }
     }
-    for (const d of window) {
-      if (left <= 0) break;
-      const extra = Math.max(0, weekendReserve[d]);
-      const m = Math.min(left, extra);
-      if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
-        weekendReserve[d] -= m;
-        capacity[d] += m;
-        hardCap[d] += m;
-        give(d, m);
-        if (d === planDate) overtime.add(it.id);
-      }
-    }
-    if (left > 0) shortfall.set(it.id, left);
+    if (!changed) break;
+    sim = simulate(levels);
   }
-
-  // Standing commitments (e.g. LSAT prep) take tomorrow's leftover time.
+  const { assign, firstDay, shortfall, overtime, order } = sim;
   const commitItems: WorkItem[] = [];
-  for (const c of alive(snap.commitments)) {
-    if (!commitmentActiveOn(c, planDate, snap.terms)) continue;
-    const perDay = Math.min(
-      c.max_per_day_min ?? 120,
-      r5((c.hours_per_week * 60) / Math.max(1, c.days.length || 5)),
-    );
-    const it: WorkItem = {
-      id: 'c:' + c.id,
-      taskId: null,
-      title: c.name,
-      kind: 'commitment',
-      remaining: perDay,
-      total: perDay,
-      start: planDate,
-      target: planDate,
-      due: null,
-      dueMin: null,
-      overdue: false,
-      urgent: false,
-      light: (c.difficulty ?? 3) <= 2,
-      difficulty: c.difficulty ?? 3,
-      preferred: c.preferred,
-      areaId: c.area_id,
-      school: false,
-      cap: perDay,
-      starter: 0,
-      sessions: null,
-      after: [],
-    };
-    const m = Math.min(perDay, Math.max(0, capacity[planDate] - used[planDate]));
-    if (m >= s.minBlockMin) add(it, planDate, m);
-    commitItems.push(it);
-  }
 
   const demand: Record<string, number> = {};
   for (const it of [...order, ...commitItems]) {
@@ -582,6 +714,8 @@ export function planDay(input: PlanInput): PlanResult {
       return 6 + (en - s.softEnd) / 60;
     }
     const z = zone(st);
+    // Hard work before noon only if you've allowed it for a crunch, whatever the preferred time.
+    if (!it.light && z === 'morning' && !(mustDo && s.crunchHardMorning)) return Infinity;
     let p: number;
     if (it.preferred && it.preferred !== 'any') {
       const want = it.preferred === 'afternoon' ? ['peak', 'afternoon'] : [it.preferred];
@@ -589,7 +723,8 @@ export function planDay(input: PlanInput): PlanResult {
     } else if (it.light) {
       p = { morning: 0, afternoon: 1, peak: 2, evening: 5 }[z];
     } else {
-      p = { peak: 0, afternoon: 1, morning: mustDo ? 4 : Infinity, evening: 5 }[z];
+      // Hard work before noon only if you've allowed it for a crunch.
+      p = { peak: 0, afternoon: 1, morning: mustDo && s.crunchHardMorning ? 4 : Infinity, evening: 5 }[z];
     }
     return p + st / 100000; // earlier is slightly better
   };
@@ -715,7 +850,7 @@ export function planDay(input: PlanInput): PlanResult {
       })
       .sort((a, b) => b.minutes - a.minutes),
     atRisk: [...shortfall.entries()]
-      .filter(([, m]) => m >= 15)
+      .filter(([id, m]) => m >= 15 && !id.startsWith('p:')) // project minimums are reported as "tight week", not at risk
       .map(([id, m]) => ({ id, title: byId.get(id)?.title ?? '', dueDate: byId.get(id)?.due ?? null, shortMin: r5(m) })),
     overdue: items.filter((i) => i.overdue).map((i) => ({ id: i.id, title: i.title, dueDate: i.due })),
     doneToday: tasks
@@ -724,6 +859,26 @@ export function planDay(input: PlanInput): PlanResult {
     missedBlocks: todayBlocks
       .filter((e) => !e.done && now.date < planDate)
       .map((e) => ({ taskId: e.task_id ?? null, title: e.title, minutes: len(e) })),
+    skipped: tasks
+      .filter((t) => t.status !== 'done')
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        times: plannerRows.filter(
+          (e) => e.task_id === t.id && e.calendar === 'work' && !e.done && e.date < planDate && e.date >= addDays(planDate, -14),
+        ).length,
+      }))
+      .filter((x) => x.times >= 2),
+    projects: projects.map((p) => {
+      const wk = startOfWeek(planDate, s.weekStart);
+      return {
+        id: p.id,
+        name: p.name,
+        targetMin: projectWeekly(p),
+        doneMin: projectDoneMin(p.id, wk, addDays(wk, 6)),
+        status: sim.status.get(p.id) ?? 'normal',
+      };
+    }),
     dueTomorrow: tasks
       .filter((t) => t.status !== 'done' && t.due_date === planDate)
       .map((t) => ({ id: t.id, title: t.title })),
@@ -758,7 +913,7 @@ export function planDay(input: PlanInput): PlanResult {
     removeIds,
     taskUpdates,
     plan,
-    debug: { demand, horizon, capacity },
+    debug: { demand, horizon, capacity: sim.capacity },
   };
 }
 

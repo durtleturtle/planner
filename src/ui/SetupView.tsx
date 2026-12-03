@@ -5,9 +5,10 @@ import { DEFAULT_SETTINGS, withDefaults } from '../core/defaults';
 import { newId } from '../core/ids';
 import type { Snapshot } from '../core/recurrence';
 import {
-  DAYS, type Commitment, type Course, type CourseMeeting, type Day, type MeetingKind, type Routine,
-  type RoutineCalendar, type Settings, type Size, type Term, type TimeOfDay, type Workload,
+  DAYS, type Commitment, type Course, type CourseMeeting, type Day, type MeetingKind, type ProjectCategory,
+  type ProjectFocus, type Routine, type RoutineCalendar, type Settings, type Size, type Term, type TimeOfDay, type Workload,
 } from '../core/types';
+import { FOCUS_LABEL } from '../core/planner';
 import { getConnection, hasCloud, saveConnection } from '../lib/config';
 import { db, TABLES, tableOf } from '../lib/db';
 import { enablePush, pushEnabledHere, pushSupport } from '../lib/push';
@@ -25,7 +26,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'courses', label: 'Courses', hint: 'Class times, workload' },
   { id: 'terms', label: 'Quarter dates', hint: 'When classes run' },
   { id: 'routines', label: 'Routines', hint: 'Workouts, meals, clubs' },
-  { id: 'commitments', label: 'Commitments', hint: 'Standing goals like LSAT prep' },
+  { id: 'commitments', label: 'Projects', hint: 'Thesis, writing, clubs, LSAT prep' },
   { id: 'settings', label: 'Planner rules', hint: 'Hours, limits, estimates' },
   { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
   { id: 'notifications', label: 'Notifications', hint: '10 pm plan, morning summary' },
@@ -47,7 +48,7 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
     courses: <CoursesPanel snap={snap} />,
     terms: <TermsPanel snap={snap} />,
     routines: <RoutinesPanel snap={snap} />,
-    commitments: <CommitmentsPanel snap={snap} />,
+    commitments: <ProjectsPanel snap={snap} />,
     settings: <SettingsPanel snap={snap} />,
     account: <AccountPanel />,
     notifications: <NotificationsPanel snap={snap} />,
@@ -478,61 +479,100 @@ function RoutineSheet({ snap, routine, onClose }: { snap: Snapshot; routine: Rou
   );
 }
 
-/* ---------------- Commitments ---------------- */
-function CommitmentsPanel({ snap }: { snap: Snapshot }) {
+/* ---------------- Projects ---------------- */
+const CATEGORY_LABEL: Record<ProjectCategory, string> = { class: 'Like class work', personal: 'Personal', club: 'Club' };
+const CATEGORY_HINT: Record<ProjectCategory, string> = {
+  class: 'Its tasks rank with class work and stay on weekdays in a crunch (thesis, Guardian, Prospect).',
+  personal: 'Moves to the weekend first when a week gets tight (Substack, side writing).',
+  club: 'Like personal: moves to the weekend first when a week gets tight.',
+};
+
+function ProjectsPanel({ snap }: { snap: Snapshot }) {
   const [edit, setEdit] = useState<Commitment | null>(null);
+  const list = [...snap.commitments].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
   return (
     <div>
-      <PanelHead title="Commitments" action={
+      <PanelHead title="Projects" action={
         <button className="btn primary sm" onClick={() => setEdit({
-          id: newId(), name: '', hours_per_week: 5, max_per_day_min: 90, days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-          preferred: 'afternoon', active: true, difficulty: 4,
-        })}><Icon name="plus" size={16} />Commitment</button>
+          id: newId(), name: '', category: 'personal', focus: 'mixed', hours_per_week: 2, max_per_day_min: 120, days: [],
+          preferred: 'afternoon', active: true,
+        })}><Icon name="plus" size={16} />Project</button>
       }>
-        Standing goals with no single deadline, like “LSAT prep, 6 hours a week, afternoons, from March 1”. The planner gives
-        them leftover time each day after deadlines are covered.
+        Ongoing work with a weekly minimum: your thesis, writing, club work, LSAT prep. The planner protects the minimum
+        on weekdays, counts any of the project's tasks toward it, and raises it if you're behind a total you set. In a tight
+        week, personal and club minimums move to the weekend; in an overloaded week they're skipped and you're told.
+        Projects with a 0-hour minimum (like Guardian) only get time for their tasks.
       </PanelHead>
-      {snap.commitments.length === 0 && <div className="card soft muted small">None yet. When you're ready to start LSAT prep, add it here.</div>}
-      <div className="list card" style={{ padding: '2px 12px', display: snap.commitments.length ? undefined : 'none' }}>
-        {snap.commitments.map((c) => (
+      {list.length === 0 && <div className="card soft muted small">None yet.</div>}
+      <div className="list card" style={{ padding: '2px 12px', display: list.length ? undefined : 'none' }}>
+        {list.map((c) => (
           <button key={c.id} className="item" onClick={() => setEdit(c)} style={{ opacity: c.active ? 1 : 0.5 }}>
             <div className="grow">
               <div style={{ fontWeight: 600 }}>{c.name}</div>
-              <div className="tiny muted">{c.hours_per_week} h/week · {c.days.join(' ')} · {c.preferred}
-                {c.start_date ? ` · from ${fmtDay(c.start_date)}` : ''}</div>
+              <div className="tiny muted">
+                {CATEGORY_LABEL[c.category ?? 'personal']}
+                {' · '}{c.hours_per_week ? `${c.hours_per_week} h/week minimum` : 'tasks only'}
+                {c.focus ? ` · ${FOCUS_LABEL[c.focus].toLowerCase()}` : ''}
+                {c.end_date ? ` · until ${fmtDay(c.end_date)}` : ''}
+                {c.active ? '' : ' · paused'}
+              </div>
             </div>
           </button>
         ))}
       </div>
-      {edit && <CommitmentSheet snap={snap} c={edit} onClose={() => setEdit(null)} />}
+      {edit && <ProjectSheet snap={snap} c={edit} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 
-function CommitmentSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitment; onClose: () => void }) {
+function ProjectSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitment; onClose: () => void }) {
   const [c, setC] = useState(init);
   const toast = useToast();
   const set = (p: Partial<Commitment>) => setC((x) => ({ ...x, ...p }));
   const exists = snap.commitments.some((x) => x.id === init.id);
+  const cat = c.category ?? 'personal';
+  const tasks = snap.tasks.filter((t) => t.project_id === c.id && !t.deleted);
   return (
-    <Sheet title={exists ? c.name : 'New commitment'} onClose={onClose} footer={
+    <Sheet title={exists ? c.name : 'New project'} onClose={onClose} footer={
       <>
         {exists && <button className="btn danger ghost" onClick={async () => { await remove('commitments', c.id); onClose(); }}>Delete</button>}
         <span className="spacer" />
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={async () => {
           if (!c.name.trim()) return toast('Name it first');
-          await save('commitments', c);
+          await save('commitments', { ...c, name: c.name.trim() });
           onClose();
         }}>Save</button>
       </>
     }>
+      <input type="text" value={c.name} placeholder="e.g. Thesis" autoFocus={!exists}
+        onChange={(e) => set({ name: e.target.value })} style={{ fontSize: 18, fontWeight: 600 }} />
+      <div className="col" style={{ gap: 4 }}>
+        <span className="small muted" style={{ fontWeight: 600 }}>Kind</span>
+        <Seg<ProjectCategory> value={cat} onChange={(v) => set({ category: v })}
+          options={(['class', 'personal', 'club'] as ProjectCategory[]).map((k) => ({ value: k, label: CATEGORY_LABEL[k] }))} />
+        <span className="tiny faint">{CATEGORY_HINT[cat]}</span>
+      </div>
+      <div className="col" style={{ gap: 4 }}>
+        <span className="small muted" style={{ fontWeight: 600 }}>Sessions right now are mostly</span>
+        <Seg<ProjectFocus> value={c.focus ?? 'mixed'} onChange={(v) => set({ focus: v })}
+          options={(['research', 'drafting', 'editing', 'mixed'] as ProjectFocus[]).map((k) => ({ value: k, label: FOCUS_LABEL[k] }))} />
+        <span className="tiny faint">
+          Sets how hard sessions count: drafting is hard work (afternoons), research is medium, editing is light (mornings are fine).
+          Switch it as the project moves along.
+        </span>
+      </div>
       <div className="fields">
-        <Field label="Name" wide><input type="text" value={c.name} placeholder="LSAT prep" onChange={(e) => set({ name: e.target.value })} /></Field>
-        <Field label="Hours per week"><input type="number" min={0} step={0.5} value={c.hours_per_week} onChange={(e) => set({ hours_per_week: Number(e.target.value) })} /></Field>
-        <Field label="Most per day (min)"><input type="number" min={15} step={15} value={c.max_per_day_min ?? 90} onChange={(e) => set({ max_per_day_min: Number(e.target.value) })} /></Field>
-        <Field label="Start"><input type="date" value={c.start_date ?? ''} onChange={(e) => set({ start_date: e.target.value || null })} /></Field>
-        <Field label="End"><input type="date" value={c.end_date ?? ''} onChange={(e) => set({ end_date: e.target.value || null })} /></Field>
+        <Field label="Weekly minimum (hours)" hint="0 = only its tasks are scheduled">
+          <input type="number" min={0} step={0.5} value={c.hours_per_week} onChange={(e) => set({ hours_per_week: Number(e.target.value) })} />
+        </Field>
+        <Field label="Hours of work left in all (optional)" hint="With a due date, raises the weekly time if you're behind">
+          <input type="number" min={0} step={1} value={c.total_hours ?? ''} placeholder="Not sure"
+            onChange={(e) => set({ total_hours: e.target.value ? Number(e.target.value) : null })} />
+        </Field>
+        <Field label="Due / ends"><input type="date" value={c.end_date ?? ''} onChange={(e) => set({ end_date: e.target.value || null })} /></Field>
+        <Field label="Starts"><input type="date" value={c.start_date ?? ''} onChange={(e) => set({ start_date: e.target.value || null })} /></Field>
+        <Field label="Longest session (min)"><input type="number" min={30} step={15} value={c.max_per_day_min ?? 120} onChange={(e) => set({ max_per_day_min: Number(e.target.value) })} /></Field>
         <Field label="Area">
           <select value={c.area_id ?? ''} onChange={(e) => set({ area_id: e.target.value || null })}>
             <option value="">None</option>
@@ -540,19 +580,29 @@ function CommitmentSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commit
           </select>
         </Field>
       </div>
-      <DayPicker value={c.days} onChange={(days) => set({ days })} />
+      <div className="col" style={{ gap: 4 }}>
+        <span className="small muted" style={{ fontWeight: 600 }}>Weekdays it can use <span className="faint" style={{ fontWeight: 400 }}>· none picked = any weekday</span></span>
+        <DayPicker value={c.days} onChange={(days) => set({ days })} />
+      </div>
       <div className="row wrap">
         <span className="small muted" style={{ fontWeight: 600 }}>Best time</span>
         <Seg<TimeOfDay> value={c.preferred} onChange={(v) => set({ preferred: v })}
           options={[{ value: 'morning', label: 'Morning' }, { value: 'afternoon', label: 'Afternoon' }, { value: 'evening', label: 'Evening' }, { value: 'any', label: 'Any' }]} />
       </div>
-      <div className="row wrap">
-        <span className="small muted" style={{ fontWeight: 600 }}>Difficulty</span>
-        <Seg<string> value={String(c.difficulty ?? 3)} onChange={(v) => set({ difficulty: Number(v) as Commitment['difficulty'] })}
-          options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
-      </div>
       <WeekPicker value={c.weeks} onChange={(weeks) => set({ weeks })} />
-      <label className="row small"><Check on={c.active} onClick={() => set({ active: !c.active })} />Active</label>
+      <label className="row small"><Check on={c.active} onClick={() => set({ active: !c.active })} />Active (untick to pause)</label>
+      {tasks.length > 0 && (
+        <div className="col" style={{ gap: 4 }}>
+          <span className="small muted" style={{ fontWeight: 600 }}>Milestones and tasks</span>
+          {tasks.map((t) => (
+            <div key={t.id} className="small row">
+              <span className="grow">{t.status === 'done' ? '✓ ' : ''}{t.title}</span>
+              <span className="muted">{t.due_date ? fmtDay(t.due_date) : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="tiny faint">Add milestones from Tasks and choose this project; their time counts toward the weekly minimum.</div>
       <Field label="Notes" wide><textarea value={c.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
     </Sheet>
   );
@@ -623,6 +673,33 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
             {fnum(st.campus.hardGapMin, (n) => setC({ hardGapMin: n }), 15)}
           </Field>
         </div>
+      </div>
+
+      <div className="card col">
+        <h3>When you're behind</h3>
+        <div className="small muted">
+          In order: evenings until your hard stop, then open weekends. In a week that still doesn't fit, personal and club
+          project minimums move to the weekend, then that week's minimums are skipped. Anything still short is shown on
+          Today with fixes to choose from. Nothing is ever planned past {fmtTime(st.hardEnd, true)}.
+        </div>
+        <div className="fields">
+          <Field label="Hard work before noon in a crunch" hint="Off: you get a warning instead">
+            <Seg<string> value={st.crunchHardMorning ? 'on' : 'off'} onChange={(v) => set({ crunchHardMorning: v === 'on' })}
+              options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'Allowed' }]} />
+          </Field>
+        </div>
+        {st.daysOff.length > 0 && (
+          <div className="col" style={{ gap: 4 }}>
+            <span className="small muted" style={{ fontWeight: 600 }}>Days off</span>
+            <div className="row wrap" style={{ gap: 4 }}>
+              {st.daysOff.map((d) => (
+                <button key={d} type="button" className="chip click" title="Remove" onClick={() => set({ daysOff: st.daysOff.filter((x) => x !== d) })}>
+                  {fmtDay(d)} ✕
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="card col">

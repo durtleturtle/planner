@@ -25,6 +25,7 @@ const paths: Record<string, ReactNode> = {
   skip: <><circle cx="12" cy="12" r="9" /><path d="m6 6 12 12" /></>,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /></>,
   up: <path d="m18 15-6-6-6 6" />,
+  repeat: <><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></>,
   down: <path d="m6 9 6 6 6-6" />,
 };
 

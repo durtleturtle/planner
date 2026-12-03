@@ -34,6 +34,14 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Difficulty:** required for each task, but after a few tasks the app suggests the rating you usually give that course
   and type (turn off in **Planner rules › Display**). Time estimates learn from your "took less / about right / more"
   ratings.
+- **Projects** (Setup › Projects): thesis, writing, clubs. Each gets a protected weekly minimum, counts its milestone
+  tasks toward it, and can raise its pace if you set the hours left and a due date. "Like class work" projects (thesis,
+  Guardian, Prospect) rank with classes; personal and club projects move to the weekend first in a tight week.
+- **When you're behind**: evenings, then open weekends; then personal/club minimums move to the weekend; then that week's
+  minimums are skipped; anything still short appears on Today with fixes. Nothing is ever planned past the hard stop.
+- **Take today off** (Today): no work that day; it spreads over the coming days.
+- **Cheat sheet**: [`docs/cheatsheet.html`](docs/cheatsheet.html) explains every rule and where to change it. Update it
+  with each change and print it to PDF.
 - **Week view** starts on Sunday (or Monday, in Display settings).
 - **Class days** (Planner rules › Class days): a commute in so you're seated a few minutes early, 10 minutes to walk
   after each class, light work only in gaps between classes shorter than 2.5 hours, the commute home right after the last
