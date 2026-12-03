@@ -9,6 +9,17 @@ export interface Connection {
 
 const KEY = 'wp.connection';
 
+/** Just the project address: "https://x.supabase.co/rest/v1/" → "https://x.supabase.co". */
+export function cleanSupabaseUrl(u: string): string {
+  const t = (u || '').trim();
+  if (!t) return '';
+  try {
+    return new URL(t).origin;
+  } catch {
+    return t.replace(/\/+$/, '');
+  }
+}
+
 export function getConnection(): Connection {
   let saved: Partial<Connection> = {};
   try {
@@ -17,7 +28,7 @@ export function getConnection(): Connection {
     /* storage unavailable */
   }
   return {
-    supabaseUrl: saved.supabaseUrl || import.meta.env.VITE_SUPABASE_URL || '',
+    supabaseUrl: cleanSupabaseUrl(saved.supabaseUrl || import.meta.env.VITE_SUPABASE_URL || ''),
     supabaseAnonKey: saved.supabaseAnonKey || import.meta.env.VITE_SUPABASE_ANON_KEY || '',
     vapidPublicKey: saved.vapidPublicKey || import.meta.env.VITE_VAPID_PUBLIC_KEY || '',
   };

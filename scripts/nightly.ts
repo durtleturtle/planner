@@ -17,7 +17,8 @@ import { planDay } from '../src/core/planner';
 import { expand, type Snapshot } from '../src/core/recurrence';
 import type { Plan, PushSub } from '../src/core/types';
 
-const url = process.env.SUPABASE_URL;
+// Only the project address counts, even if the secret was saved with /rest/v1/ on the end.
+const url = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL.trim()).origin : undefined;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !key) {
   console.log('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set yet: nothing to do.');
