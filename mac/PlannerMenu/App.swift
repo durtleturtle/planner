@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.delegate = self
         statusItem.menu = menu
+        installEditMenu()
 
         if let saved = defaults.data(forKey: "feed") { feed = try? JSONDecoder().decode(Feed.self, from: saved) }
         lastOK = defaults.object(forKey: "feedAt") as? Date
@@ -53,6 +54,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             refreshNow()
         }
+    }
+
+    /// Menu bar-only apps have no Edit menu, so ⌘V/⌘C/⌘X/⌘A don't reach text boxes
+    /// without one. It's never shown; it just makes the shortcuts work.
+    private func installEditMenu() {
+        let main = NSMenu()
+        let editItem = NSMenuItem()
+        main.addItem(editItem)
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit
+        NSApp.mainMenu = main
     }
 
     // MARK: Fetching
@@ -254,7 +270,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         a.addButton(withTitle: "Cancel")
         a.window.initialFirstResponder = field
         guard a.runModal() == .alertFirstButtonReturn else { return }
-        let code = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        var code = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Left empty but the code is on the clipboard (copied while this was open): use it.
+        if code.isEmpty, let clip = NSPasteboard.general.string(forType: .string), Connection.parse(clip) != nil {
+            code = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard Connection.parse(code) != nil else {
             alert("That isn't a connection code. It starts with plnr1: (Setup › Mac menu bar › Copy code).")
             return
