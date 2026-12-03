@@ -745,7 +745,8 @@ export function planDay(input: PlanInput): PlanResult {
         const pb = rank(b);
         if (pa !== pb) return pa - pb;
         if (a.light !== b.light) return a.light ? 1 : -1;
-        return a.target.localeCompare(b.target);
+        // Same finish-by day: the sooner deadline gets the better time.
+        return a.target.localeCompare(b.target) || (a.due ?? '9999').localeCompare(b.due ?? '9999');
       }),
   );
   const endOf = new Map<string, number>(); // last block end per item today
@@ -770,20 +771,26 @@ export function planDay(input: PlanInput): PlanResult {
       for (const [a, b] of gaps(hard ? hardBusy(planDate, busy) : busy, from, latest)) {
         const room = b - a;
         if (room < shortest) continue;
-        const L = Math.min(want, room);
-        // Right after a long break is a natural start too.
-        const afterBreaks = hard ? hardPlaced.map(([, e]) => e + s.focus.longBreakMin) : [];
-        const cands = new Set([a, b - L, s.peakStart, s.lightMorningUntil, s.peakEnd, ...afterBreaks]);
-        for (const st of cands) {
-          if (st < a || st + L > b) continue;
-          // No more than ~2 hours of hard work in a row without a longer break.
-          if (hard && !hardRunOk(hardPlaced, st, st + L, s)) continue;
-          const p = penalty(it, st, st + L, mustDo);
-          if (p === Infinity) continue;
-          // A shorter block than wanted is a little worse.
-          // Splitting something that fits in one sitting is much worse.
-          const score = p + (L < want ? (need <= s.maxBlockMin ? 3 : 0.5) + (want - L) / 120 : 0);
-          if (!best || score < best.p) best = { st, en: st + L, p: score };
+        // Full length first; if the break rule rules that out, a shorter block
+        // (in 15-minute steps, never below the minimum) beats no block at all.
+        for (let step = Math.min(want, room); ; step -= 15) {
+          const L = Math.max(step, shortest);
+          // Right after a long break is a natural start too.
+          const afterBreaks = hard ? hardPlaced.map(([, e]) => e + s.focus.longBreakMin) : [];
+          const cands = new Set([a, b - L, s.peakStart, s.lightMorningUntil, s.peakEnd, ...afterBreaks]);
+          for (const st of cands) {
+            if (st < a || st + L > b) continue;
+            // No more than ~2 hours of hard work in a row without a longer break.
+            if (hard && !hardRunOk(hardPlaced, st, st + L, s)) continue;
+            const p = penalty(it, st, st + L, mustDo);
+            if (p === Infinity) continue;
+            // A shorter block than wanted is a little worse.
+            // Splitting something that fits in one sitting is much worse.
+            const score = p + (L < want ? (need <= s.maxBlockMin ? 3 : 0.5) + (want - L) / 120 : 0);
+            if (!best || score < best.p) best = { st, en: st + L, p: score };
+          }
+          // Only the break rule makes a shorter block worth trying.
+          if (!hard || L === shortest) break;
         }
       }
       if (!best) break;

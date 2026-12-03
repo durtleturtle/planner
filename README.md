@@ -46,6 +46,10 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Undo anything:** every add, edit, delete, check-off, re-plan and day off can be undone. ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y
   elsewhere), the Undo/Redo buttons at the bottom of the sidebar, or the pop-up that appears after each change. The
   history lasts until you close the app (up to 100 steps); undone changes sync like any edit.
+- **Task order** (Tasks › Order): **Priority** lists tasks in the order the planner will get to them (today's plan,
+  then the outline's next few weeks, then later work with its start day); **Due date** lists them by deadline. A red
+  "after it's due" means the task was added after today's plan was made: **Re-plan rest of today** fits it in.
+- **New task** (Tasks): a form with every option. The quick-add line's **Show the full key** lists what it understands.
 - **Outline length** (Planner rules › Display): the calendar's faded outline reaches 1, 2, 4 (default) or 6 weeks ahead.
 - **Take today off** (Today): no work that day; it spreads over the coming days.
 - **Cheat sheet**: [`docs/planner-cheat-sheet.pdf`](docs/planner-cheat-sheet.pdf) (source: [`docs/cheatsheet.html`](docs/cheatsheet.html)) explains every rule and where to change it. Update it

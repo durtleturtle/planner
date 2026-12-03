@@ -90,8 +90,11 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
         </div>
       )}
 
+      {isNew && (
+        <div className="tiny muted">Only a name and a difficulty are needed. Everything else is optional: the planner estimates the time and picks the days.</div>
+      )}
       <div className="fields">
-        <Field label="Type">
+        <Field label="Type" hint="Exams/quizzes: spaced reviews · long papers: split into stages">
           <select value={t.type} onChange={(e) => set({ type: e.target.value as TaskType })}>
             {(Object.keys(TYPE_LABEL) as TaskType[]).map((k) => <option key={k} value={k}>{TYPE_EMOJI[k]} {TYPE_LABEL[k]}</option>)}
           </select>
@@ -126,6 +129,7 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
             <span className="small muted" style={{ fontWeight: 600 }}>Size</span>
             <Seg<Size | ''> value={t.size ?? ''} onChange={(v) => set({ size: v || null })}
               options={sizes.map((z) => ({ value: z, label: z || 'Auto' }))} />
+            <span className="tiny faint">Bigger = finished more days before it's due</span>
           </div>
           <div className="col" style={{ gap: 4 }}>
             <span className="small muted" style={{ fontWeight: 600 }}>

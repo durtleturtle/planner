@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: Settings = {
   classTag: 'location',
   rememberDifficulty: true,
   outlineWeeks: 4,
+  taskSort: 'priority',
   dayStart: 8 * 60,
   softEnd: 20 * 60,
   hardEnd: 22 * 60,

@@ -58,4 +58,11 @@ describe('quick add', () => {
     expect(q.dread).toBeNull();
     expect(q.title).toBe('Reading ch 2');
   });
+
+  it('counts papers and problem sets as assignments even without a course', () => {
+    const ctx = { today: '2027-01-11', courses: [], areas: [] };
+    expect(parseQuickAdd('Final paper due 3/12 d5 XL', ctx).type).toBe('assignment');
+    expect(parseQuickAdd('Problem set 3 due fri d3', ctx).type).toBe('assignment');
+    expect(parseQuickAdd('Email advisor about thesis d1', ctx).type).toBe('task');
+  });
 });

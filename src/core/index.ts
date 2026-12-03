@@ -12,3 +12,4 @@ export * from './ics';
 export * from './campus';
 export * from './outline';
 export * from './feed';
+export * from './queue';

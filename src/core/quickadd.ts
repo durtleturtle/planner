@@ -197,6 +197,8 @@ export function parseQuickAdd(
   else if (/\b(study|review|prepare|prep)\b/.test(low)) type = 'study';
   else if (/\b(buy|pick up|groceries|store|laundry|return|errand|post office|pharmacy)\b/.test(low)) type = 'errand';
   else if (/\b(enroll|register|submit|email|apply|form|pay|sign up|book|call|renew|schedule)\b/.test(low)) type = 'task';
+  // Real school-style work, even without a course code.
+  else if (/\b(paper|essay|report|response|reflection|draft|proposal|homework|hw|problem set|pset|assignment|project|presentation|thesis|memo|brief|outline)\b/.test(low)) type = 'assignment';
   else type = course ? 'assignment' : 'task';
 
   if (!areaId && course) areaId = course.area_id ?? ctx.areas.find((a) => a.kind === 'school')?.id ?? null;

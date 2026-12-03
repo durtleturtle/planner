@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, orderedDays, startOfMonth, startOfWeek,
 } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
-import { outlineWeek, type WeekOutline } from '../core/outline';
 import { withDefaults } from '../core/defaults';
+import { useOutline } from './useOutline';
 import type { ISODate, Task } from '../core/types';
 import { settingsOf } from '../lib/data';
 import { patch } from '../lib/repo';
@@ -78,21 +78,13 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
   // tapping never wait on it (a month takes a fraction of a second).
   const rangeEnd = range[range.length - 1];
   const weeks = withDefaults(snap.settings?.data).outlineWeeks;
-  const [outline, setOutline] = useState<WeekOutline | null>(null);
-  useEffect(() => {
-    if (!showOutline || !weeks || rangeEnd <= now.date) {
-      setOutline(null);
-      return;
-    }
-    const limit = addDays(now.date, weeks * 7);
-    const id = setTimeout(() => setOutline(outlineWeek(snap, now, rangeEnd < limit ? rangeEnd : limit)), 60);
-    return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snap, now.date, rangeEnd, showOutline, weeks]);
+  const limit = addDays(now.date, weeks * 7);
+  // Always the full reach (shared with the Tasks page); this view shows its part.
+  const outline = useOutline(snap, now, showOutline && weeks && rangeEnd > now.date ? limit : null);
   const projected: Occurrence[] = useMemo(() => {
     if (!outline) return [];
     return outline.days
-      .filter((d) => !d.real && d.date >= range[0])
+      .filter((d) => !d.real && d.date >= range[0] && d.date <= rangeEnd)
       .flatMap((d) => d.blocks)
       .map((b): Occurrence => ({
         key: 'outline:' + b.id,

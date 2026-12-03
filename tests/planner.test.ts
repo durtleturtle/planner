@@ -140,7 +140,8 @@ describe('planning a weekday', () => {
   it('keeps hard work out of the morning and stays under the daily limit', () => {
     const work = r.upserts.filter((u) => u.calendar === 'work');
     const total = work.reduce((s, w) => s + w.end_min! - w.start_min!, 0);
-    expect(total).toBeLessThanOrEqual(S.weekdayCapMin);
+    // The daily limit, plus any overtime the look-ahead gave a deadline (never past the soft end here).
+    expect(total).toBeLessThanOrEqual(r.debug.capacity['2027-01-11']);
     for (const w of work) {
       if (['paper', 'hw', 'essay'].includes(w.task_id!)) expect(w.start_min!).toBeGreaterThanOrEqual(12 * 60);
       expect(w.end_min!).toBeLessThanOrEqual(S.softEnd);
@@ -247,5 +248,21 @@ describe('commitments', () => {
     const b = r.upserts.filter((u) => u.title.startsWith('LSAT prep'));
     expect(b.reduce((a, w) => a + w.end_min! - w.start_min!, 0)).toBe(60);
     expect(b[0].start_min!).toBeGreaterThanOrEqual(12 * 60);
+  });
+});
+
+describe('two things to finish today', () => {
+  it('gives the sooner deadline the good time, and the other one the evening', () => {
+    const tasks = [
+      task({ id: 'ps', title: 'Problem set 1', course_id: 'econ', due_date: '2027-01-12', difficulty: 3, est_min: 90 }),
+      task({ id: 'essay2', title: 'Essay 1', course_id: 'hieu', due_date: '2027-01-15', difficulty: 4, est_min: 240 }),
+    ];
+    const r = run(snapshot(tasks), '2027-01-11');
+    const ps = r.upserts.filter((u) => u.task_id === 'ps');
+    expect(ps.reduce((a, b) => a + b.end_min! - b.start_min!, 0)).toBeGreaterThanOrEqual(90);
+    expect(ps[0].start_min!).toBeGreaterThanOrEqual(12 * 60);
+    expect(ps[0].end_min!).toBeLessThanOrEqual(S.softEnd);
+    expect(r.plan.summary.atRisk).toHaveLength(0);
+    for (const u of r.upserts) expect(u.end_min!).toBeLessThanOrEqual(S.hardEnd);
   });
 });
