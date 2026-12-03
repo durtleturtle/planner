@@ -10,6 +10,7 @@
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
 import { addDays, fmtDuration, fmtTime, nowIn, weekday } from '../src/core/dates';
+import { buildFeed } from '../src/core/feed';
 import { outlineWeek } from '../src/core/outline';
 import { withDefaults } from '../src/core/defaults';
 import { planDay } from '../src/core/planner';
@@ -153,6 +154,16 @@ async function runMorning(userId: string, snap: Snapshot, date: string) {
   console.log(`Morning summary sent to ${sent} device(s).`);
 }
 
+/** Keep the Mac menu bar's copy of the next 7 days fresh, even when no device has the app open. */
+async function publishMenubar(userId: string, snap: Snapshot, today: string) {
+  const s = withDefaults(snap.settings?.data);
+  if (!s.menubar.enabled || !s.menubar.key) return;
+  const feed = buildFeed(snap, today);
+  const { error } = await db.from('menubar_feed').upsert({ user_id: userId, key: s.menubar.key, data: feed }, { onConflict: 'user_id' });
+  if (error) console.log('Menu bar feed:', error.message);
+  else console.log(`Menu bar feed: ${feed.items.length} items for the next 7 days.`);
+}
+
 async function main() {
   const { data: users, error } = await db.from('settings').select('user_id').eq('deleted', false);
   if (error) throw new Error(error.message);
@@ -185,6 +196,8 @@ async function main() {
       snap = await loadUser(userId);
       await runMorning(userId, snap, now.date);
     }
+
+    await publishMenubar(userId, await loadUser(userId), now.date);
   }
 }
 

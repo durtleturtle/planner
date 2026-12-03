@@ -59,6 +59,15 @@ export const DEFAULT_SETTINGS: Settings = {
   nightNotify: true,
   daysOff: [],
   crunchHardMorning: false,
+  menubar: {
+    enabled: false,
+    key: null,
+    kinds: ['class', 'key', 'club', 'work', 'personal', 'workout', 'travel'],
+    lookaheadMin: 120,
+    maxChars: 24,
+    showLeft: true,
+    appUrl: null,
+  },
   campus: {
     enabled: true,
     commuteMin: 20,
@@ -95,6 +104,7 @@ export function withDefaults(s: Partial<Settings> | null | undefined): Settings 
     formula: { ...d.formula, ...(s.formula ?? {}) },
     campus: { ...d.campus, ...(s.campus ?? {}) },
     focus: { ...d.focus, ...(s.focus ?? {}) },
+    menubar: { ...d.menubar, ...(s.menubar ?? {}) },
   };
 }
 

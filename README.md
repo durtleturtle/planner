@@ -41,6 +41,8 @@ Everything is changed inside the app; nothing needs code or AI.
   minimums are skipped; anything still short appears on Today with fixes. Nothing is ever planned past the hard stop.
 - **Week outline**: on Sundays, Today shows the week ahead (Mon–Sat), and the calendar shows faded outline blocks for
   days without a real plan. It assumes everything goes to plan, is recalculated live, and never replaces the nightly plan.
+- **Mac menu bar** (Setup › Mac menu bar): what's on now with its time left, or what's next ("ECON 100A in 25m"). Pick
+  which calendars count, how far ahead it looks and how long titles can be; changes reach the Mac within 5 minutes.
 - **Take today off** (Today): no work that day; it spreads over the coming days.
 - **Cheat sheet**: [`docs/cheatsheet.html`](docs/cheatsheet.html) explains every rule and where to change it. Update it
   with each change and print it to PDF.
@@ -88,6 +90,28 @@ In this repository, open **Settings › Secrets and variables › Actions › Ne
 2. **Setup › Quarter dates:** Winter and Spring 2027 (UC San Diego) are already in.
 3. **Setup › Routines:** workouts, breakfast, flexible lunch and dinner, and Guardian / Prospect Journal are pre-filled. Adjust as needed.
 4. **Tasks › From syllabus:** pick a course and a difficulty, then paste one deadline per line (add `d1`–`d5` to a line to rate it differently).
+
+### 6. Mac menu bar helper (optional, about 3 minutes)
+A tiny Mac app, **Planner Menu**, that shows what's on now and the time left, or what's next, in the top bar (like Notion
+Calendar). Click it for the rest of today and tomorrow. It's free: you build it on your own Mac, so no Apple developer
+account is needed.
+
+1. If the database was set up before the menu bar existed, run [`supabase/schema.sql`](supabase/schema.sql) again (safe).
+2. In the app: **Setup › Mac menu bar**, tick **Show my day in the Mac menu bar**, then **Copy code**.
+3. On the Mac, in **Terminal** (first time only: `xcode-select --install` and follow the prompts):
+   ```bash
+   cd path/to/winter-planner/mac
+   ./build.sh
+   ```
+   It builds Planner Menu, puts it in your Applications folder and opens it.
+4. Click the calendar icon in the menu bar › **Paste Connection Code…** › **Connect**.
+5. Same menu: tick **Open at Login**.
+
+How it stays current: after every sync, the app uploads a small copy of your next 7 days (only when something changed),
+and the hourly cloud run does the same, so it's right even if you haven't opened the app. The helper checks every 5
+minutes, when the Mac wakes and when you open its menu, and keeps the last copy for when you're offline. The code only
+reads that copy; **Make a new code** in the app disconnects the old one. To change the helper itself, edit
+`mac/PlannerMenu/*.swift` and run `./build.sh` again.
 
 ## Adding tasks fast
 

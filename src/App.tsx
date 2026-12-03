@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Occurrence } from './core/recurrence';
 import type { ISODate, Task } from './core/types';
 import { autoPlan } from './lib/autoplan';
+import { publishFeed } from './lib/feed';
 import { hasCloud } from './lib/config';
 import { settingsOf, useNow, useSnapshot } from './lib/data';
 import { onLocalChange } from './lib/repo';
@@ -57,6 +58,10 @@ export default function App() {
     const onHash = () => setRoute(readHash());
     window.addEventListener('hashchange', onHash);
     const offSync = onSyncState(setSync);
+    // After each good sync, refresh the Mac menu bar's copy of your week (if it's on).
+    const offFeed = onSyncState((st) => {
+      if (st.kind === 'ok') void publishFeed();
+    });
     // Upload changes a moment after you make them.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const offChange = onLocalChange(() => {
@@ -77,6 +82,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onVisible);
       offSync();
+      offFeed();
       offChange();
       clearInterval(every);
     };

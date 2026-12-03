@@ -230,3 +230,30 @@ select public.planner_setup_table(t) from unnest(array[
   'areas', 'terms', 'courses', 'meetings', 'events', 'tasks', 'routines', 'commitments', 'plans', 'settings',
   'goals', 'push_subscriptions'
 ]) as t;
+
+-- The Mac menu bar helper. The app uploads a small copy of your next 7 days
+-- here; the helper reads it with a secret key (no password on the Mac).
+-- Making a new key in Setup › Mac menu bar disconnects the old one.
+create table if not exists public.menubar_feed (
+  user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  key text not null unique,
+  data jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+alter table public.menubar_feed enable row level security;
+drop trigger if exists menubar_feed_touch on public.menubar_feed;
+create trigger menubar_feed_touch before insert or update on public.menubar_feed
+  for each row execute function public.touch_updated_at();
+drop policy if exists "own rows" on public.menubar_feed;
+create policy "own rows" on public.menubar_feed for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- The only way in without signing in: the exact key gets back that one feed.
+create or replace function public.menubar_read(p_key text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select data || jsonb_build_object('updated', updated_at)
+  from public.menubar_feed
+  where key = p_key and length(p_key) >= 32
+$$;
+revoke all on function public.menubar_read(text) from public;
+grant execute on function public.menubar_read(text) to anon, authenticated;

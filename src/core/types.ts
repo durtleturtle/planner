@@ -312,4 +312,16 @@ export interface Settings {
   morningNotify: boolean;
   morningAt: number;
   planAt: number; // nightly plan time (22:00)
+  // The Mac menu bar helper ("ECON 100A in 25m")
+  menubar: MenubarSettings;
+}
+
+export interface MenubarSettings {
+  enabled: boolean;
+  key: string | null; // secret the Mac helper uses to read your day; a new one disconnects the old
+  kinds: CalendarKind[]; // which calendars count as "next up"
+  lookaheadMin: number; // show the next item once it's this close
+  maxChars: number; // longest title in the menu bar before it's cut with …
+  showLeft: boolean; // while something is on, show the time left
+  appUrl: string | null; // where "Open Planner" goes
 }

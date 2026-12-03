@@ -10,17 +10,20 @@ import {
 } from '../core/types';
 import { FOCUS_LABEL } from '../core/planner';
 import { getConnection, hasCloud, saveConnection } from '../lib/config';
-import { db, TABLES, tableOf } from '../lib/db';
+import { db, getMeta, TABLES, tableOf } from '../lib/db';
 import { enablePush, pushEnabledHere, pushSupport } from '../lib/push';
 import { patch, remove, save } from '../lib/repo';
 import { SETTINGS_ID } from '../lib/seed';
 import { sb } from '../lib/supabase';
+import { appUrl, publishFeed } from '../lib/feed';
+import { connectionCode, newMenubarKey } from '../core/feed';
+import type { CalendarKind, MenubarSettings } from '../core/types';
 import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
 import { ImportSheet } from './ImportSheet';
 import { CAL_LABEL, calClass, Check, COLOR_LABEL, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
 
 export type SetupSection =
-  | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'account' | 'notifications' | 'install' | 'backup';
+  | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'account' | 'notifications' | 'menubar' | 'install' | 'backup';
 
 const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'courses', label: 'Courses', hint: 'Class times, workload' },
@@ -30,6 +33,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'settings', label: 'Planner rules', hint: 'Hours, limits, estimates' },
   { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
   { id: 'notifications', label: 'Notifications', hint: '10 pm plan, morning summary' },
+  { id: 'menubar', label: 'Mac menu bar', hint: 'Next event and time left' },
   { id: 'install', label: 'Install on your devices', hint: 'iPhone, iPad, Mac' },
   { id: 'backup', label: 'Backup', hint: 'Export or import everything' },
 ];
@@ -52,6 +56,7 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
     settings: <SettingsPanel snap={snap} />,
     account: <AccountPanel />,
     notifications: <NotificationsPanel snap={snap} />,
+    menubar: <MenubarPanel snap={snap} />,
     install: <InstallPanel />,
     backup: <BackupPanel />,
   };
@@ -946,6 +951,100 @@ function NotificationsPanel({ snap }: { snap: Snapshot }) {
         {!support.ok && <div className="small muted">{support.reason}</div>}
         <div className="tiny muted">Turn this on separately on each device you want to buzz. Usually just your phone.</div>
       </div>
+    </div>
+  );
+}
+
+/* ---------------- Mac menu bar ---------------- */
+const MENUBAR_KINDS: CalendarKind[] = ['class', 'key', 'work', 'club', 'personal', 'workout', 'travel', 'meal'];
+
+function MenubarPanel({ snap }: { snap: Snapshot }) {
+  const toast = useToast();
+  const st = withDefaults(snap.settings?.data);
+  const m = st.menubar;
+  const conn = getConnection();
+  const cloud = hasCloud();
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  useEffect(() => { void getMeta<number | null>('menubar:sentAt', null).then(setSentAt); }, [m]);
+  const setM = async (p: Partial<MenubarSettings>) => {
+    await patch('settings', SETTINGS_ID, { data: { ...st, menubar: { ...m, ...p } } });
+  };
+  // Settings sync first, then the feed goes up with the new choices.
+  const pushSoon = () => setTimeout(async () => {
+    await syncNow();
+    const r = await publishFeed(true);
+    if (r === 'sent') setSentAt(Date.now());
+    else if (r === 'error') toast("Couldn't update the menu bar copy. Is the database set up? (README › Mac menu bar)");
+  }, 300);
+  const code = cloud && m.key ? connectionCode(conn.supabaseUrl, conn.supabaseAnonKey, m.key) : '';
+
+  async function makeKey(replace: boolean) {
+    if (replace && !confirm('Make a new code? The Mac using the old one stops updating until you paste the new code there.')) return;
+    await setM({ key: newMenubarKey(), enabled: true, appUrl: appUrl() });
+    pushSoon();
+  }
+  async function turnOff() {
+    await setM({ enabled: false });
+    const client = sb();
+    if (client) await client.from('menubar_feed').delete().neq('key', ''); // your row only (row-level security)
+    toast('Menu bar turned off. The Mac shows "Not connected" at its next check.');
+  }
+
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <PanelHead title="Mac menu bar">Shows what's on now with the time left, or what's next ("ECON 100A in 25m"), in your Mac's top bar. Click it for the rest of today.</PanelHead>
+      {!cloud && (
+        <div className="card small">The Mac helper reads a copy of your week from your cloud database, so <b>sync needs to be on first</b> (Setup › Sync & account).</div>
+      )}
+      {cloud && (
+        <div className="card col">
+          <label className="row"><Check on={m.enabled} onClick={() => (m.enabled ? void turnOff() : m.key ? (void setM({ enabled: true }), pushSoon()) : void makeKey(false))} />
+            <span className="grow"><b>Show my day in the Mac menu bar</b>
+              <div className="tiny muted">{m.enabled ? (sentAt ? `Up to date as of ${new Date(sentAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Updates after each sync and every hour from the cloud.` : 'Updates after each sync and every hour from the cloud.') : 'Off'}</div></span></label>
+          {m.enabled && m.key && (
+            <>
+              <Field label="Connection code (paste into the Mac helper)">
+                <input type="text" readOnly value={code} onFocus={(e) => e.target.select()} style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }} />
+              </Field>
+              <div className="row wrap">
+                <button className="btn primary sm" onClick={async () => { await navigator.clipboard.writeText(code); toast('Copied. On the Mac: click the menu bar icon › Paste Connection Code'); }}>Copy code</button>
+                <button className="btn sm" onClick={() => void makeKey(true)}>Make a new code</button>
+              </div>
+              <div className="tiny muted">The code only lets the Mac read your next 7 days of times and titles. Making a new code disconnects the old one.</div>
+            </>
+          )}
+        </div>
+      )}
+      <div className="card col">
+        <h3>What it shows</h3>
+        <div className="small muted">Which calendars count as "now" or "next":</div>
+        <div className="row wrap" style={{ gap: 6 }}>
+          {MENUBAR_KINDS.map((k) => {
+            const on = m.kinds.includes(k);
+            return (
+              <button key={k} className={`chip click ${calClass(k)}`} style={{ background: 'var(--c-bg)', color: 'var(--c-ink)', opacity: on ? 1 : 0.4 }}
+                onClick={async () => { await setM({ kinds: on ? m.kinds.filter((x) => x !== k) : [...m.kinds, k] }); pushSoon(); }}>
+                {on ? '✓ ' : ''}{CAL_LABEL[k]}
+              </button>
+            );
+          })}
+        </div>
+        <Field label="Show what's next once it's this close (minutes)">
+          <input type="number" min={0} step={15} value={m.lookaheadMin} onChange={async (e) => { await setM({ lookaheadMin: Math.max(0, Number(e.target.value)) }); pushSoon(); }} />
+        </Field>
+        <Field label="Longest title before it's cut short (characters)">
+          <input type="number" min={6} max={60} step={1} value={m.maxChars} onChange={async (e) => { await setM({ maxChars: Math.min(60, Math.max(6, Number(e.target.value))) }); pushSoon(); }} />
+        </Field>
+        <label className="row"><Check on={m.showLeft} onClick={async () => { await setM({ showLeft: !m.showLeft }); pushSoon(); }} />
+          <span className="grow">While something is on, show the time left<div className="tiny muted">Off: it shows only the title until the next thing is close.</div></span></label>
+        <div className="tiny muted">Done work blocks drop off. With nothing on and nothing close, it shows just the calendar icon.</div>
+      </div>
+      <div className="card"><h3>Install the helper on your Mac (once)</h3><ol className="small" style={{ paddingLeft: 18, margin: '6px 0 0' }}>
+        <li>Open <b>Terminal</b>. If you've never used developer tools, run <code>xcode-select --install</code> first (free, from Apple).</li>
+        <li>Go to the planner folder's <code>mac</code> folder and run <code>./build.sh</code>. It builds <b>Planner Menu</b>, puts it in your Applications folder and opens it.</li>
+        <li>Click the calendar icon in the menu bar › <b>Paste Connection Code…</b> (copy the code above first).</li>
+        <li>In the same menu, tick <b>Open at Login</b>.</li></ol>
+        <div className="tiny muted" style={{ marginTop: 6 }}>Settings on this page reach the Mac within 5 minutes, or right away with <b>Refresh Now</b>.</div></div>
     </div>
   );
 }
