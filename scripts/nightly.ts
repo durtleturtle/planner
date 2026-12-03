@@ -57,7 +57,8 @@ async function loadUser(userId: string): Promise<Snapshot> {
 
 async function upsert(table: string, userId: string, rows: object[]) {
   for (let i = 0; i < rows.length; i += 200) {
-    const chunk = rows.slice(i, i + 200).map((r) => ({ ...r, user_id: userId }));
+    // Always say whether a row is deleted, so a re-created block isn't left marked deleted.
+    const chunk = rows.slice(i, i + 200).map((r) => ({ ...r, deleted: (r as { deleted?: boolean }).deleted === true, user_id: userId }));
     const { error } = await db.from(table).upsert(chunk, { onConflict: 'id' });
     if (error) throw new Error(`${table}: ${error.message}`);
   }

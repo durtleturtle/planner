@@ -77,3 +77,13 @@ describe('undo', () => {
     expect((await db.events.get('p2'))?.deleted).toBe(true);
   });
 });
+
+describe('sync', () => {
+  it('always tells the server whether a row is deleted (so re-created rows come back)', async () => {
+    const { toServerRow } = await import('../src/lib/sync');
+    const lunch = { id: 'm', title: 'Lunch', calendar: 'meal', _dirty: 1, _local_at: 5 };
+    expect(toServerRow(lunch, 'u')).toMatchObject({ id: 'm', deleted: false, user_id: 'u' });
+    expect(toServerRow({ ...lunch, deleted: true }, 'u').deleted).toBe(true);
+    expect(toServerRow(lunch, 'u')).not.toHaveProperty('_dirty');
+  });
+});

@@ -28,6 +28,15 @@ const strip = (row: Record<string, unknown>) => {
   return rest;
 };
 
+/**
+ * A local row as the server should store it. `deleted` is always sent: a row
+ * that was deleted and then brought back (re-plan, undo) must say so, or the
+ * server would keep its old "deleted" mark and the row would vanish again.
+ */
+export function toServerRow(r: Record<string, unknown>, uid: string): Record<string, unknown> {
+  return { ...strip(r), deleted: r.deleted === true, user_id: uid, updated_at: undefined };
+}
+
 let running: Promise<SyncState> | null = null;
 
 /** Upload local changes, then download everything changed elsewhere. */
@@ -64,7 +73,7 @@ async function doSync(): Promise<SyncState> {
         const chunk = dirty.slice(i, i + 200);
         const { error } = await client
           .from(name)
-          .upsert(chunk.map((r) => ({ ...strip(r), user_id: uid, updated_at: undefined })), { onConflict: 'id' });
+          .upsert(chunk.map((r) => toServerRow(r, uid)), { onConflict: 'id' });
         if (error) throw new Error(`${name}: ${error.message}`);
         await db.transaction('rw', t, async () => {
           for (const r of chunk) {
