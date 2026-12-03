@@ -17,6 +17,7 @@ import { SETTINGS_ID } from '../lib/seed';
 import { sb } from '../lib/supabase';
 import { appUrl, publishFeed } from '../lib/feed';
 import { connectionCode, newMenubarKey } from '../core/feed';
+import plannerWidgetScript from '../../widgets/Planner.js?raw';
 import type { CalendarKind, MenubarSettings } from '../core/types';
 import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
 import { ImportSheet } from './ImportSheet';
@@ -33,7 +34,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'settings', label: 'Planner rules', hint: 'Hours, limits, estimates' },
   { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
   { id: 'notifications', label: 'Notifications', hint: '10 pm plan, morning summary' },
-  { id: 'menubar', label: 'Mac menu bar', hint: 'Next event and time left' },
+  { id: 'menubar', label: 'Menu bar & widgets', hint: 'Mac menu bar, iPhone/iPad widgets' },
   { id: 'install', label: 'Install on your devices', hint: 'iPhone, iPad, Mac' },
   { id: 'backup', label: 'Backup', hint: 'Export or import everything' },
 ];
@@ -978,7 +979,7 @@ function MenubarPanel({ snap }: { snap: Snapshot }) {
     await syncNow();
     const r = await publishFeed(true);
     if (r === 'sent') setSentAt(Date.now());
-    else if (r === 'error') toast("Couldn't update the menu bar copy. Is the database set up? (README › Mac menu bar)");
+    else if (r === 'error') toast("Couldn't update the menu bar copy. Is the database set up? (README › Menu bar & widgets)");
   }, 300);
   const code = cloud && m.key ? connectionCode(conn.supabaseUrl, conn.supabaseAnonKey, m.key) : '';
 
@@ -996,31 +997,31 @@ function MenubarPanel({ snap }: { snap: Snapshot }) {
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      <PanelHead title="Mac menu bar">Shows what's on now with the time left, or the next thing today however far off ("ECON 100A in 2h 10m"), in your Mac's top bar. Once nothing's left today it says so. Click it for the rest of today.</PanelHead>
+      <PanelHead title="Menu bar & widgets">Shows what's on now with the time left, or the next thing today however far off ("ECON 100A in 2h 10m"), in your Mac's top bar, and your day and tasks in iPhone and iPad widgets.</PanelHead>
       {!cloud && (
-        <div className="card small">The Mac helper reads a copy of your week from your cloud database, so <b>sync needs to be on first</b> (Setup › Sync & account).</div>
+        <div className="card small">The Mac helper and widgets read a copy of your week from your cloud database, so <b>sync needs to be on first</b> (Setup › Sync & account).</div>
       )}
       {cloud && (
         <div className="card col">
           <label className="row"><Check on={m.enabled} onClick={() => (m.enabled ? void turnOff() : m.key ? (void setM({ enabled: true }), pushSoon()) : void makeKey(false))} />
-            <span className="grow"><b>Show my day in the Mac menu bar</b>
+            <span className="grow"><b>Share my day with the Mac menu bar and widgets</b>
               <div className="tiny muted">{m.enabled ? (sentAt ? `Up to date as of ${new Date(sentAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Updates after each sync and every hour from the cloud.` : 'Updates after each sync and every hour from the cloud.') : 'Off'}</div></span></label>
           {m.enabled && m.key && (
             <>
-              <Field label="Connection code (paste into the Mac helper)">
+              <Field label="Connection code (paste into the Mac helper and the Scriptable widget)">
                 <input type="text" readOnly value={code} onFocus={(e) => e.target.select()} style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }} />
               </Field>
               <div className="row wrap">
-                <button className="btn primary sm" onClick={async () => { await navigator.clipboard.writeText(code); toast('Copied. On the Mac: click the menu bar icon › Paste Connection Code'); }}>Copy code</button>
+                <button className="btn primary sm" onClick={async () => { await navigator.clipboard.writeText(code); toast('Copied. Paste it into Planner Menu or the Scriptable widget'); }}>Copy code</button>
                 <button className="btn sm" onClick={() => void makeKey(true)}>Make a new code</button>
               </div>
-              <div className="tiny muted">The code only lets the Mac read your next 7 days of times and titles. Making a new code disconnects the old one.</div>
+              <div className="tiny muted">The code only lets them read your next 7 days of times and titles and your next 15 tasks. Making a new code disconnects everything using the old one.</div>
             </>
           )}
         </div>
       )}
       <div className="card col">
-        <h3>What it shows</h3>
+        <h3>What the menu bar shows</h3>
         <div className="small muted">Which calendars count as "now" or "next":</div>
         <div className="row wrap" style={{ gap: 6 }}>
           {MENUBAR_KINDS.map((k) => {
@@ -1041,7 +1042,7 @@ function MenubarPanel({ snap }: { snap: Snapshot }) {
           <input type="number" min={6} max={60} step={1} value={m.maxChars} onChange={async (e) => { await setM({ maxChars: Math.min(60, Math.max(6, Number(e.target.value))) }); pushSoon(); }} />
         </Field>
         <label className="row"><Check on={m.showLeft} onClick={async () => { await setM({ showLeft: !m.showLeft }); pushSoon(); }} />
-          <span className="grow">While something is on, show the time left<div className="tiny muted">Off: it shows only the title until the next thing is close.</div></span></label>
+          <span className="grow">While something is on, show the time left<div className="tiny muted">Off: just the title.</div></span></label>
         <div className="tiny muted">Done work blocks drop off. After midnight it moves on to the new day's first item.</div>
       </div>
       <div className="card"><h3>Install the helper on your Mac (once)</h3><ol className="small" style={{ paddingLeft: 18, margin: '6px 0 0' }}>
@@ -1050,6 +1051,29 @@ function MenubarPanel({ snap }: { snap: Snapshot }) {
         <li>Click the calendar icon in the menu bar › <b>Paste Connection Code…</b> (copy the code above first).</li>
         <li>In the same menu, tick <b>Open at Login</b>.</li></ol>
         <div className="tiny muted" style={{ marginTop: 6 }}>Settings on this page reach the Mac within 5 minutes, or right away with <b>Refresh Now</b>.</div></div>
+      <WidgetCard />
+    </div>
+  );
+}
+
+/** iPhone and iPad widgets, through the free Scriptable app. */
+function WidgetCard() {
+  const toast = useToast();
+  return (
+    <div className="card">
+      <h3>iPhone & iPad widgets (once per device)</h3>
+      <div className="small muted" style={{ margin: '4px 0 8px' }}>
+        Two widgets: <b>Day</b> (today's timeline; agenda in small and medium) and <b>Tasks</b> (in the order the planner will get to them), plus a Lock Screen one. They use <b>Scriptable</b>, a free app made for custom widgets, so nothing expires.
+      </div>
+      <ol className="small" style={{ paddingLeft: 18, margin: 0 }}>
+        <li>Install <b>Scriptable</b> from the App Store (free).</li>
+        <li>Tap <button className="btn sm" onClick={async () => { await navigator.clipboard.writeText(plannerWidgetScript); toast('Widget script copied'); }}>Copy widget script</button>, open Scriptable, tap <b>+</b>, paste, and name it <b>Planner</b> (tap the title at the top).</li>
+        <li>Tap ▶︎ to run it once and paste your connection code (copy it above first). It then offers previews.</li>
+        <li>On the Home Screen: long-press › <b>Edit › Add Widget</b> › Scriptable › pick a size › add it. Long-press the new widget › <b>Edit Widget</b>: Script <b>Planner</b>, When Interacting <b>Open URL</b>, Parameter <b>day</b> or <b>tasks</b>.</li>
+      </ol>
+      <div className="tiny muted" style={{ marginTop: 6 }}>
+        Widgets refresh when iOS allows (about every 15 minutes, and at the start and end of each block). Tapping one opens the planner. To update the script later, copy it again and paste over the old one.
+      </div>
     </div>
   );
 }

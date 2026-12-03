@@ -4,6 +4,8 @@
 
 import { addDays } from './dates';
 import { withDefaults } from './defaults';
+import type { WeekOutline } from './outline';
+import { taskQueue, type QueueGroup } from './queue';
 import { expand, type Snapshot } from './recurrence';
 import { courseColors } from './tags';
 import type { CalendarKind, ColorName, ISODate } from './types';
@@ -31,6 +33,20 @@ export interface FeedItem {
   done?: boolean;
 }
 
+/** A task for the Tasks widget, in priority order. */
+export interface FeedTask {
+  t: string; // title
+  code?: string; // course code
+  c: string; // color
+  due?: ISODate;
+  dueMin?: number;
+  g: QueueGroup; // today / next / later / undated
+  n?: { d: ISODate; s: number; p?: boolean }; // first block: date, start, projected (≈)
+  start?: ISODate; // later tasks: the day to start
+  late?: boolean;
+  urgent?: boolean;
+}
+
 export interface MenubarFeed {
   v: 1;
   tz: string;
@@ -38,6 +54,8 @@ export interface MenubarFeed {
   url: string | null;
   show: { kinds: CalendarKind[]; lookahead: number; maxChars: number; showLeft: boolean; doneText: string };
   items: FeedItem[];
+  /** Open tasks in the order the planner will get to them (first 15). */
+  tasks: FeedTask[];
 }
 
 export const FEED_DAYS = 7;
@@ -45,7 +63,14 @@ export const FEED_DAYS = 7;
 export function buildFeed(
   snap: Snapshot,
   today: ISODate,
-  opts: { days?: number; generated?: string; url?: string | null } = {},
+  opts: {
+    days?: number;
+    generated?: string;
+    url?: string | null;
+    /** For the task order: the current time and the outline (leave out for due-date order only). */
+    now?: { date: ISODate; minute: number };
+    outline?: WeekOutline | null;
+  } = {},
 ): MenubarFeed {
   const s = withDefaults(snap.settings?.data);
   const colors = courseColors(snap.courses);
@@ -67,6 +92,22 @@ export function buildFeed(
       return it;
     })
     .sort((a, b) => a.d.localeCompare(b.d) || a.s - b.s || a.e - b.e);
+  const tasks: FeedTask[] = taskQueue(snap, opts.now ?? { date: today, minute: 0 }, opts.outline ?? null)
+    .slice(0, 15)
+    .map((q) => {
+      const t = q.task;
+      const code = t.course_id ? snap.courses.find((c) => c.id === t.course_id)?.code : undefined;
+      const course = t.course_id ? colors.get(t.course_id) : undefined;
+      const ft: FeedTask = { t: t.title, c: course ? ID_HEX[course] : CAL_HEX.work, g: q.group };
+      if (code) ft.code = code;
+      if (t.due_date) ft.due = t.due_date;
+      if (t.due_min != null) ft.dueMin = t.due_min;
+      if (q.next) ft.n = q.next.projected ? { d: q.next.date, s: q.next.start_min, p: true } : { d: q.next.date, s: q.next.start_min };
+      if (q.startBy) ft.start = q.startBy;
+      if (q.late) ft.late = true;
+      if (t.urgent) ft.urgent = true;
+      return ft;
+    });
   const m = s.menubar;
   return {
     v: 1,
@@ -75,6 +116,7 @@ export function buildFeed(
     url: opts.url ?? m.appUrl ?? null,
     show: { kinds: m.kinds, lookahead: m.lookaheadMin, maxChars: m.maxChars, showLeft: m.showLeft, doneText: m.doneText },
     items,
+    tasks,
   };
 }
 

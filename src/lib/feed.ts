@@ -3,7 +3,9 @@
 
 import { nowIn } from '../core/dates';
 import { withDefaults } from '../core/defaults';
+import { addDays } from '../core/dates';
 import { buildFeed, feedFingerprint } from '../core/feed';
+import { outlineWeek } from '../core/outline';
 import { loadSnapshot } from './data';
 import { getMeta, setMeta } from './db';
 import { currentUserId, sb } from './supabase';
@@ -31,7 +33,10 @@ async function doPublish(force: boolean): Promise<FeedResult> {
   if (!s.menubar.enabled || !s.menubar.key) return 'off';
   const uid = await currentUserId();
   if (!uid) return 'off';
-  const feed = buildFeed(snap, nowIn(s.timezone).date, { url: s.menubar.appUrl ?? appUrl() });
+  const now = nowIn(s.timezone);
+  // Two weeks of outline is plenty to order the Tasks widget's top 15.
+  const outline = outlineWeek(snap, now, addDays(now.date, 14));
+  const feed = buildFeed(snap, now.date, { url: s.menubar.appUrl ?? appUrl(), now, outline });
   const print = feedFingerprint(feed) + s.menubar.key;
   if (!force && (await getMeta<string>('menubar:print', '')) === print) return 'same';
   const { error } = await client

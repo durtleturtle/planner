@@ -160,7 +160,9 @@ async function runMorning(userId: string, snap: Snapshot, date: string) {
 async function publishMenubar(userId: string, snap: Snapshot, today: string) {
   const s = withDefaults(snap.settings?.data);
   if (!s.menubar.enabled || !s.menubar.key) return;
-  const feed = buildFeed(snap, today);
+  const now = nowIn(s.timezone);
+  const outline = outlineWeek(snap, now, addDays(now.date, 14));
+  const feed = buildFeed(snap, today, { now, outline });
   const { error } = await db.from('menubar_feed').upsert({ user_id: userId, key: s.menubar.key, data: feed }, { onConflict: 'user_id' });
   if (error) console.log('Menu bar feed:', error.message);
   else console.log(`Menu bar feed: ${feed.items.length} items for the next 7 days.`);

@@ -41,7 +41,7 @@ struct Slot {
     let end: Date
 }
 
-/// The code from Setup › Mac menu bar: where your feed lives and the key to read it.
+/// The code from Setup › Menu bar & widgets: where your feed lives and the key to read it.
 struct Connection {
     let url: String
     let anonKey: String

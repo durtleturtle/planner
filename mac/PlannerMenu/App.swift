@@ -171,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if connection == nil {
             menu.addItem(label("Not connected"))
-            menu.addItem(label("Copy the code from Setup › Mac menu bar"))
+            menu.addItem(label("Copy the code from Setup › Menu bar & widgets"))
         } else if let feed = feed {
             let schedule = Schedule(feed: feed)
             let current = schedule.current(at: now)
@@ -263,7 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "Paste your connection code"
-        a.informativeText = "In the planner: Setup › Mac menu bar › Copy code."
+        a.informativeText = "In the planner: Setup › Menu bar & widgets › Copy code."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
         field.placeholderString = "plnr1:…"
         if let clip = NSPasteboard.general.string(forType: .string), Connection.parse(clip) != nil {
@@ -280,7 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             code = clip.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard Connection.parse(code) != nil else {
-            alert("That isn't a connection code. It starts with plnr1: (Setup › Mac menu bar › Copy code).")
+            alert("That isn't a connection code. It starts with plnr1: (Setup › Menu bar & widgets › Copy code).")
             return
         }
         defaults.set(code, forKey: "code")

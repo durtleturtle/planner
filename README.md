@@ -41,7 +41,7 @@ Everything is changed inside the app; nothing needs code or AI.
   minimums are skipped; anything still short appears on Today with fixes. Nothing is ever planned past the hard stop.
 - **Week outline**: on Sundays, Today shows the week ahead (Mon–Sat), and the calendar shows faded outline blocks for
   days without a real plan. It assumes everything goes to plan, is recalculated live, and never replaces the nightly plan.
-- **Mac menu bar** (Setup › Mac menu bar): what's on now with its time left, or the next thing today however far off
+- **Mac menu bar** (Setup › Menu bar & widgets): what's on now with its time left, or the next thing today however far off
   ("ECON 100A in 2h 10m"). Anything whose time has passed drops off; a work block you didn't check off stays undone in
   the planner and is rescheduled. With nothing left of any kind, even a meal, it says "Done for the day" (your wording). Pick which calendars count and how long titles can
   be; changes reach the Mac within 5 minutes.
@@ -101,13 +101,13 @@ In this repository, open **Settings › Secrets and variables › Actions › Ne
 3. **Setup › Routines:** workouts, breakfast, flexible lunch and dinner, and Guardian / Prospect Journal are pre-filled. Adjust as needed.
 4. **Tasks › From syllabus:** pick a course and a difficulty, then paste one deadline per line (add `d1`–`d5` to a line to rate it differently).
 
-### 6. Mac menu bar helper (optional, about 3 minutes)
+### 6. Mac menu bar helper (optional, about 3 minutes) — Setup › Menu bar & widgets
 A tiny Mac app, **Planner Menu**, that shows what's on now and the time left, or the next thing today, in the top bar (like Notion
 Calendar). Click it for the rest of today and tomorrow. It's free: you build it on your own Mac, so no Apple developer
 account is needed.
 
 1. If the database was set up before the menu bar existed, run [`supabase/schema.sql`](supabase/schema.sql) again (safe).
-2. In the app: **Setup › Mac menu bar**, tick **Show my day in the Mac menu bar**, then **Copy code**.
+2. In the app: **Setup › Menu bar & widgets**, tick **Show my day in the Mac menu bar**, then **Copy code**.
 3. On the Mac, in **Terminal** (first time only: `xcode-select --install` and follow the prompts):
    ```bash
    cd path/to/winter-planner/mac
@@ -123,6 +123,23 @@ and the hourly cloud run does the same, so it's right even if you haven't opened
 minutes, when the Mac wakes and when you open its menu, and keeps the last copy for when you're offline. The code only
 reads that copy; **Make a new code** in the app disconnects the old one. To change the helper itself, edit
 `mac/PlannerMenu/*.swift` and run `./build.sh` again.
+
+### 7. iPhone & iPad widgets (optional, about 3 minutes per device)
+Home Screen widgets need a native app, and a free Apple account can only install those for 7 days at a time. So the
+widgets use **Scriptable**, a free App Store app made for custom widgets: nothing expires and nothing costs money.
+The script is [`widgets/Planner.js`](widgets/Planner.js); it reads the same copy of your week as the Mac menu bar.
+
+- **Day** (parameter `day`): small and medium show what's on now and next; large shows today's timeline with a red
+  "now" line; extra large on iPad too. After the last item: "Done for the day" and tomorrow's first items.
+- **Tasks** (parameter `tasks`): open tasks in the order the planner will get to them, with course color, due date and
+  when they're planned (≈ = from the outline).
+- **Lock Screen**: rectangular or inline, what's on now or next.
+
+1. Install **Scriptable**. 2. In the planner: **Setup › Menu bar & widgets › Copy widget script**, then in Scriptable tap
+**+**, paste, name it **Planner**. 3. Run it once and paste your connection code. 4. Add a Scriptable widget to the
+Home Screen, then Edit Widget: Script **Planner**, When Interacting **Open URL**, Parameter **day** or **tasks**.
+To update the script later, copy it again and paste over the old one. On a Mac with macOS Sonoma or later, iPhone
+widgets can also be added to the Mac desktop (iPhone signed in to the same Apple Account).
 
 ## Adding tasks fast
 
