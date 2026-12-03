@@ -44,6 +44,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const workMin = workBlocks.reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
   const doneMin = workBlocks.filter((o) => o.done).reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
   const isToday = date === now.date;
+  const todayIsOver = isToday && now.minute >= s.hardEnd - s.minBlockMin;
   // Sunday: a rough outline of Monday–Saturday, assuming everything goes to plan.
   const isSunday = isToday && weekday(date) === 'Sun';
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -363,9 +364,11 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
 
       <div className="row wrap">
         {(isTomorrow || isToday) && (
-          <button className="btn" disabled={busy} onClick={() => (plan ? setConfirming(true) : rebuild())}>
+          // After the hard stop there's nothing left of today to plan.
+          <button className="btn" disabled={busy || todayIsOver} onClick={() => (plan ? setConfirming(true) : rebuild())}
+            title={todayIsOver ? `Nothing is planned after ${fmtTime(s.hardEnd, true)}. Re-plan tomorrow instead.` : undefined}>
             <Icon name="sparkle" size={16} />
-            {!plan ? 'Plan this day now' : isToday ? 'Re-plan rest of today' : 'Rebuild this plan'}
+            {todayIsOver ? `Today's done (after ${fmtTime(s.hardEnd, true)})` : !plan ? 'Plan this day now' : isToday ? 'Re-plan rest of today' : 'Rebuild this plan'}
           </button>
         )}
         {!dayOff && date >= now.date && (
