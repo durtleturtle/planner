@@ -373,7 +373,8 @@ export function planDay(input: PlanInput): PlanResult {
     const weekendExtra: Record<ISODate, number> = {};
     for (const d of days) {
       const busy = fixedBusy.get(d)!;
-      const free = Math.max(0, freeMinutes(busy, s.dayStart, s.softEnd) - mealMin(d));
+      const startOfDay = isWeekend(d) && s.weekendMode !== 'normal' ? s.weekendStartMin : s.dayStart;
+      const free = Math.max(0, freeMinutes(busy, startOfDay, s.softEnd) - mealMin(d));
       capacity[d] = Math.min(dayCap(d), free);
       // Afternoon room, less meals and a break between blocks.
       const afternoon = freeMinutes(hardBusy(d, busy), Math.max(s.dayStart, s.lightMorningUntil), s.softEnd) - mealMin(d);
@@ -733,13 +734,30 @@ export function planDay(input: PlanInput): PlanResult {
   const upserts: CalEvent[] = [];
   const stamp = input.generatedAt ?? new Date().toISOString();
 
+  // Weekend days: work starts at your weekend start (9 am) and fills the morning
+  // first, up to your weekend limit plus the usual long break every 2 hours, so
+  // 3 hours from 9 runs to about 12:15. Lunch waits until it's done; anything
+  // beyond the limit (days you've OK'd) goes after lunch.
+  const weekendMorning = isWeekend(planDate) && s.weekendMode !== 'normal' && !daysOff.has(planDate);
+  let morningEnd = -1;
+  if (weekendMorning) {
+    const total = Object.values(demand).reduce((a, m) => a + m, 0);
+    const work = Math.min(total, s.weekendSoftMin);
+    if (work > 0) {
+      const runs = Math.ceil(work / s.focus.longBreakAfterMin);
+      morningEnd = s.weekendStartMin + work + (runs - 1) * s.focus.longBreakMin;
+    }
+  }
+  const mealBusy = (): Interval[] => (morningEnd > 0 ? [...busy, [s.weekendStartMin, morningEnd]] : busy);
+
   // Meals first, as close to their preferred time as possible.
   for (const r of routines.filter((x) => x.flexible && routineActiveOn(x, planDate, snap.terms))) {
     const dur = r.duration_min ?? 30;
     const pref = r.preferred_min ?? r.start_min;
-    let free = gaps(busy, r.start_min, r.end_min).filter(([a, b]) => b - a >= dur);
+    let free = gaps(mealBusy(), r.start_min, r.end_min).filter(([a, b]) => b - a >= dur);
     // A packed day (classes until 7, then the commute home) still gets the meal:
     // let it slide up to an hour outside its usual window.
+    if (!free.length) free = gaps(mealBusy(), r.start_min - 60, Math.min(s.hardEnd, r.end_min + 60)).filter(([a, b]) => b - a >= dur);
     if (!free.length) free = gaps(busy, r.start_min - 60, Math.min(s.hardEnd, r.end_min + 60)).filter(([a, b]) => b - a >= dur);
     if (!free.length) continue;
     let best = -1;
@@ -782,6 +800,9 @@ export function planDay(input: PlanInput): PlanResult {
       if (!mustDo) return Infinity;
       return 6 + (en - s.softEnd) / 60;
     }
+    // Weekend: the morning first (hard work too), then after lunch.
+    // (After lunch scores worse than splitting a task, so the morning always fills first.)
+    if (weekendMorning) return (st < morningEnd ? 0 : 5) + st / 100000;
     const z = zone(st);
     // Hard work before noon only if you've allowed it for a crunch, whatever the preferred time.
     if (!it.light && z === 'morning' && !(mustDo && s.crunchHardMorning)) return Infinity;
@@ -826,7 +847,7 @@ export function planDay(input: PlanInput): PlanResult {
     const mustDo = it.overdue || it.urgent || it.target <= planDate || shortfall.has(it.id) || overtime.has(it.id);
     const latest = it.due === planDate && it.dueMin != null ? Math.min(it.dueMin, s.hardEnd) : s.hardEnd;
     // A stage done the same day as the one before it goes after it.
-    const from = Math.max(s.dayStart, ...it.after.map((a) => endOf.get(a.id) ?? 0));
+    const from = Math.max(weekendMorning ? s.weekendStartMin : s.dayStart, ...it.after.map((a) => endOf.get(a.id) ?? 0));
     const starting = it.starter > 0 && firstDay.get(it.id) === planDate && need <= it.starter;
     let guard = 0;
     const whole = need;
@@ -848,15 +869,18 @@ export function planDay(input: PlanInput): PlanResult {
           const afterBreaks = hard ? hardPlaced.map(([, e]) => e + s.focus.longBreakMin) : [];
           const cands = new Set([a, b - L, s.peakStart, s.lightMorningUntil, s.peakEnd, ...afterBreaks]);
           for (const st of cands) {
-            if (st < a || st + L > b) continue;
+            // Weekend morning: a block may shrink to fit exactly (2h, break, then the last hour to lunch).
+            const fit = weekendMorning && st >= a && st + L > b && b - st >= shortest;
+            const Lx = fit ? b - st : L;
+            if (st < a || st + Lx > b) continue;
             // No more than ~2 hours of hard work in a row without a longer break.
-            if (hard && !hardRunOk(hardPlaced, st, st + L, s)) continue;
-            const p = penalty(it, st, st + L, mustDo);
+            if (hard && !hardRunOk(hardPlaced, st, st + Lx, s)) continue;
+            const p = penalty(it, st, st + Lx, mustDo);
             if (p === Infinity) continue;
             // A shorter block than wanted is a little worse.
             // Splitting something that fits in one sitting is much worse.
-            const score = p + (L < want ? (need <= s.maxBlockMin ? 3 : 0.5) + (want - L) / 120 : 0);
-            if (!best || score < best.p) best = { st, en: st + L, p: score };
+            const score = p + (Lx < want ? (need <= s.maxBlockMin ? 3 : 0.5) + (want - Lx) / 120 : 0);
+            if (!best || score < best.p) best = { st, en: st + Lx, p: score };
           }
           // Only the break rule makes a shorter block worth trying.
           if (!hard || L === shortest) break;

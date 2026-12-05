@@ -773,6 +773,9 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="Weekend work before asking (hours a day)" hint="Used before evenings; more needs your OK">
             {num(st.weekendSoftMin / 60, (n) => set({ weekendSoftMin: Math.round(n * 60) }), 0.5)}
           </Field>
+          <Field label="Weekend work starts at" hint="Fills the morning first (hard work too), lunch after; extra goes after lunch">
+            <TimeInput value={st.weekendStartMin} onChange={(v) => set({ weekendStartMin: v })} />
+          </Field>
           <Field label="Hard work before noon in a crunch" hint="Off: you get a warning instead">
             <Seg<string> value={st.crunchHardMorning ? 'on' : 'off'} onChange={(v) => set({ crunchHardMorning: v === 'on' })}
               options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'Allowed' }]} />

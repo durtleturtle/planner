@@ -54,6 +54,8 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Weekend limit** (Planner rules › When you're behind): overflow uses up to 3 h on a weekend day (to the real due date)
   before weeknight evenings; past that, Today asks "OK to work more on the weekend?" (and the 10 pm notification
   mentions it). Until you say yes, the day stays at the limit; answers are listed there and can be removed.
+  Weekend work starts at **9 am** (same page, "Weekend work starts at") and fills the morning first, hard work included:
+  3 hours with the 15-minute break runs 9–11, 11:15–12:15, then lunch. Anything you OK beyond the limit goes after lunch.
 - **Start a piece** (Tasks): a project's template (Setup › Projects › the project) turns into dated tasks. Defaults:
   Guardian (requests Monday right away, draft by Friday, three short edits in week 2), Prospect (~12 h the first week,
   then weekly edits until the publish date), Substack (~2,000 words over about 3 weeks). Every step is editable.

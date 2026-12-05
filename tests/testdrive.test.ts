@@ -76,6 +76,32 @@ describe('test drive', () => {
     expect(msg.body).toMatch(/weekend/i);
   });
 
+  it('weekend work starts at 9 and fills the morning; lunch after; OK\'d extra goes after lunch', async () => {
+    await loadScenario('weekend');
+    const day = async () => {
+      const evs = (await db.events.toArray()).filter((e) => !e.deleted && e.source === 'planner' && e.date === '2027-01-16')
+        .sort((a, b) => a.start_min! - b.start_min!);
+      return { work: evs.filter((e) => e.calendar === 'work'), lunch: evs.find((e) => e.title === 'Lunch')! };
+    };
+    // Kept to the 3-hour limit: all of it in the morning, from 9.
+    let { work, lunch } = await day();
+    const mins = (xs: typeof work) => xs.reduce((a, b) => a + b.end_min! - b.start_min!, 0);
+    expect(work[0].start_min).toBe(9 * 60);
+    expect(mins(work)).toBe(180);
+    expect(Math.max(...work.map((w) => w.end_min!))).toBeLessThanOrEqual(lunch.start_min!);
+    expect(lunch.start_min).toBeLessThanOrEqual(12 * 60 + 30);
+    // OK more: the extra goes after lunch, the morning stays the same.
+    const set = (await db.settings.toArray())[0];
+    await db.settings.put({ ...set, data: { ...set.data, weekendOk: ['2027-01-16', '2027-01-17'] } });
+    const { runPlanner } = await import('../src/lib/autoplan');
+    await runPlanner('2027-01-16');
+    ({ work, lunch } = await day());
+    const before = work.filter((w) => w.end_min! <= lunch.start_min!);
+    const after = work.filter((w) => w.start_min! >= lunch.end_min!);
+    expect(mins(before)).toBe(180);
+    expect(mins(after)).toBeGreaterThan(0);
+  });
+
   it('overdue and skipped: missed blocks are flagged and re-planned', async () => {
     await loadScenario('overdue');
     const s = (await planFor('2027-01-13')).summary;

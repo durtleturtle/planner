@@ -269,6 +269,8 @@ export interface Settings {
   weekendMode: 'deadline-only' | 'half' | 'normal';
   /** Weekend work, per day, that overflow may use before evenings; more than this needs your OK. */
   weekendSoftMin: number;
+  /** Weekend work starts here and fills the morning first (hard work allowed); more weekend time goes after lunch. */
+  weekendStartMin: number;
   /** Weekend days you've OK'd for more than weekendSoftMin, and ones you've said no to. */
   weekendOk: ISODate[];
   weekendNo: ISODate[];

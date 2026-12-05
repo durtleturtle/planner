@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weekdayCapMin: 330,
   weekendMode: 'deadline-only',
   weekendSoftMin: 180,
+  weekendStartMin: 9 * 60,
   weekendOk: [],
   weekendNo: [],
   maxBlockMin: 120,
