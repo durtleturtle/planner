@@ -182,6 +182,20 @@ buy groceries tomorrow ! d1
 | `!` | urgent: scheduled before everything else |
 | `#writing` `#career` `#health` `#home` `#school` | area (for the School / Personal filters) |
 
+## Test drive: watch it plan before you rely on it
+**Setup › Test drive › Open the test drive** (or add `?testdrive=1` to the address) opens a practice copy with an orange bar across the top. It has its own storage and its own clock, and never syncs: nothing there reaches your real planner, other devices, the cloud or notifications. **Leave** goes back.
+
+1. **Start from** a sample student (made-up classes) or **a copy of my planner** (your real classes, routines, projects and tasks; your real plans aren't copied).
+2. **Add a scenario** (dates are the first weeks of winter quarter):
+   - *A normal week*: a problem set, reading, paper, quiz and midterm spread across the week.
+   - *Crunch*: "Doesn't fit" with its fix buttons, "Tight week" (project minimums moved or skipped), evenings used.
+   - *Weekend over 3 hours*: Friday night asks "OK to work more on the weekend?"
+   - *Overdue and skipped*: the Overdue card and "Keeps getting skipped".
+   - *Guardian article week*: requests first; Substack and Paralegal practice pause.
+3. **Drive it**: **Tonight 10 pm** plans tomorrow and shows the exact notification your phone would get; **Next morning** moves to 8 am with that plan on Today; **+1 hour** moves the clock; **Do today's blocks** ticks today off (or tick/skip some yourself). **Re-plan**, Undo and every warning button work as usual, against the practice clock.
+
+The same scenarios run as automated tests (`tests/testdrive.test.ts`) on every change.
+
 ## Running things by hand
 - **Plan now:** in the app, open Today › Tomorrow › **Rebuild this plan**. In the cloud, run **Actions › Nightly planner › Run workflow** with `night`.
 - **Test the morning summary:** run the same workflow with `morning`.

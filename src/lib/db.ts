@@ -1,3 +1,4 @@
+import { isTestDrive } from './clock';
 import Dexie, { type Table } from 'dexie';
 import type {
   Area, CalEvent, Commitment, Course, CourseMeeting, Goal, Plan, Routine, SettingsRow, Task, Term,
@@ -21,7 +22,7 @@ export const TABLES = [
 ] as const;
 export type TableName = (typeof TABLES)[number];
 
-class PlannerDB extends Dexie {
+export class PlannerDB extends Dexie {
   areas!: Table<L<Area>, string>;
   terms!: Table<L<Term>, string>;
   courses!: Table<L<Course>, string>;
@@ -35,8 +36,8 @@ class PlannerDB extends Dexie {
   goals!: Table<L<Goal>, string>;
   meta!: Table<Meta, string>;
 
-  constructor() {
-    super('winter-planner');
+  constructor(name = isTestDrive ? 'winter-planner-testdrive' : 'winter-planner') {
+    super(name);
     this.version(1).stores({
       areas: 'id, _dirty',
       terms: 'id, _dirty',
@@ -56,6 +57,8 @@ class PlannerDB extends Dexie {
 }
 
 export const db = new PlannerDB();
+/** Your real planner's database (the test drive copies from it, read-only). */
+export const openRealDb = () => new PlannerDB('winter-planner');
 
 export async function getMeta<T>(key: string, fallback: T): Promise<T> {
   const row = await db.meta.get(key);

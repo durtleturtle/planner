@@ -1,3 +1,4 @@
+import { isTestDrive } from '../lib/clock';
 import { useMemo, useState } from 'react';
 import { addDays, fmtDay, fmtDuration, fmtTime, relDay, weekday } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
@@ -240,7 +241,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               return (
                 <div key={a.id} className="col" style={{ gap: 4, padding: '6px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
                   <div className="small">
-                    <b>{t?.title ?? a.title}</b>: about {fmtDuration(a.shortMin)} short{a.dueDate ? ` before ${fmtDay(a.dueDate)}` : ''}
+                    <b>{a.title}</b>: about {fmtDuration(a.shortMin)} short{a.dueDate ? ` before ${fmtDay(a.dueDate)}` : ''}
                   </div>
                   {t && (
                     <div className="row wrap" style={{ gap: 4 }}>
@@ -346,7 +347,8 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           {reviewTasks.map((t) => (
             <div key={t.id} className="item" style={{ alignItems: 'flex-start' }}>
               <Check on={t.status === 'done'} onClick={() => setDone(t, t.status !== 'done')} />
-              <button className="grow" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => onOpenTask(t)}>
+              <div className="grow" role="button" tabIndex={0} style={{ cursor: 'pointer', minWidth: 0 }}
+                onClick={() => onOpenTask(t)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpenTask(t)}>
                 <div style={{ fontWeight: 560 }} className={t.status === 'done' ? 'faint' : ''}>
                   {TYPE_EMOJI[t.type]} <Tagged title={t.title} color={ids.colorOf({ course_id: t.course_id })} />
                 </div>
@@ -369,7 +371,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
                     ))}
                   </div>
                 )}
-              </button>
+              </div>
             </div>
           ))}
         </div>
@@ -426,7 +428,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         )}
         <button className="btn ghost" onClick={() => onNewEvent(date)}><Icon name="plus" size={16} />Event</button>
       </div>
-      {plan && (
+      {plan && !isTestDrive && (
         <div className="tiny faint">
           Planned {new Date(plan.generated_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           {plan.generated_by === 'cloud' ? ' by the nightly run' : ' on this device'}.

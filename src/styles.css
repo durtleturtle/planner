@@ -390,3 +390,14 @@ button.item:hover { background: var(--bg-soft); }
 .goal .step.done span { color: var(--text-3); text-decoration: line-through; }
 .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .linkish { border: 0; background: none; padding: 0; color: var(--accent, #2f6fd6); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Test drive */
+.testdrive-bar {
+  position: sticky; top: 0; z-index: 20; padding: 8px 16px; border-bottom: 1px solid #f0c36d;
+  background: #fff7e0; color: #5b4300;
+}
+@media (prefers-color-scheme: dark) { .testdrive-bar { background: #3a2f12; color: #f3d98b; border-color: #6b5520; } }
+.td-label {
+  font-size: 10px; font-weight: 800; letter-spacing: .08em; padding: 2px 6px; border-radius: 6px;
+  background: #f0a500; color: #fff;
+}

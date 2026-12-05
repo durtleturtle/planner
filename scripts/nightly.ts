@@ -9,8 +9,9 @@
 
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
-import { addDays, fmtDuration, fmtTime, nowIn, weekday } from '../src/core/dates';
+import { addDays, fmtDuration, fmtTime, nowIn } from '../src/core/dates';
 import { buildFeed } from '../src/core/feed';
+import { nightMessage } from '../src/core/notify';
 import { outlineWeek } from '../src/core/outline';
 import { withDefaults } from '../src/core/defaults';
 import { planDay } from '../src/core/planner';
@@ -114,28 +115,8 @@ async function runNight(
   console.log(`Planned ${planDate}: ${fmtDuration(sum.totalWorkMin)} across ${sum.tasks.length} tasks, ${sum.atRisk.length} at risk.`);
 
   if (notifyNight && !plan.notified_night && s.nightNotify) {
-    const parts: string[] = [];
-    parts.push(sum.totalWorkMin ? `${fmtDuration(sum.totalWorkMin)} of work across ${sum.tasks.length} task${sum.tasks.length === 1 ? '' : 's'}.` : 'No work blocks needed.');
-    if (sum.firstItem) parts.push(`First: ${sum.firstItem.title} at ${fmtTime(sum.firstItem.start_min, true)}.`);
-    if (sum.dueTomorrow.length) parts.push(`Due: ${sum.dueTomorrow.map((d) => d.title).join(', ')}.`);
-    if (sum.atRisk.length) parts.push(`⚠️ Doesn't fit: ${sum.atRisk.map((a) => a.title).join(', ')}. Open the app to choose a fix.`);
-    const moved = (sum.projects ?? []).filter((p) => p.status === 'weekend' || p.status === 'dropped');
-    if (sum.weekendAsk?.length) {
-      const fmt = (m: number) => (m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`);
-      const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-      parts.push(`🗓️ OK to work more on the weekend? ${sum.weekendAsk.map((a) => `${day(a.date)} would need ~${fmt(a.minutes)}`).join(', ')} (limit ${fmt(s.weekendSoftMin)}). Open Today to answer.`);
-    }
-    if (moved.length) parts.push(`Tight week: ${moved.map((p) => `${p.name} ${p.status === 'weekend' ? 'moved to the weekend' : 'skipped'}`).join(', ')}.`);
-    if (sum.skipped?.length) parts.push(`Keeps getting skipped: ${sum.skipped.map((x) => x.title).join(', ')}.`);
-    // Sunday night: a rough outline of the week ahead.
-    if (weekday(planDate) === 'Mon') {
-      const w = outlineWeek(snap, { date: addDays(planDate, -1), minute: s.planAt });
-      const busiest = [...w.days].sort((a, b) => b.workMin - a.workMin)[0];
-      const due = w.days.reduce((a, d) => a + d.due.length, 0);
-      parts.push(`Week ahead: about ${fmtDuration(w.totalWorkMin)} of work${busiest?.workMin ? `, busiest ${weekday(busiest.date)} (${fmtDuration(busiest.workMin)})` : ''}, ${due} deadline${due === 1 ? '' : 's'}.`);
-      if (w.atRisk.length) parts.push(`Heads-up: ${w.atRisk.map((a) => a.title).join(', ')} may not fit as things stand.`);
-    }
-    const sent = await notify(userId, { title: "Tomorrow's plan is ready", body: parts.join(' '), url: './#today', tag: 'night-' + planDate });
+    const msg = nightMessage(sum, snap, planDate);
+    const sent = await notify(userId, { ...msg, url: './#today', tag: 'night-' + planDate });
     plan.notified_night = true;
     console.log(`Night notification sent to ${sent} device(s).`);
   }

@@ -1,4 +1,5 @@
-import { addDays, nowIn } from '../core/dates';
+import { addDays } from '../core/dates';
+import { appNow } from './clock';
 import { withDefaults } from '../core/defaults';
 import { planDay, type PlanResult } from '../core/planner';
 import type { ISODate } from '../core/types';
@@ -10,7 +11,7 @@ import { patch, remove, save } from './repo';
 export async function runPlanner(planDate: ISODate): Promise<PlanResult> {
   const snap = await loadSnapshot();
   const s = withDefaults(snap.settings?.data);
-  const now = nowIn(s.timezone);
+  const now = appNow(s.timezone);
   const result = planDay({ snap, planDate, now, generatedBy: 'device' });
   await save('events', result.upserts, true);
   await remove('events', result.removeIds, true);
@@ -38,7 +39,7 @@ export async function runPlanner(planDate: ISODate): Promise<PlanResult> {
 export async function autoPlan(): Promise<ISODate | null> {
   const snap = await loadSnapshot();
   const s = withDefaults(snap.settings?.data);
-  const now = nowIn(s.timezone);
+  const now = appNow(s.timezone);
   const tomorrow = addDays(now.date, 1);
   const planFor = (d: ISODate) => snap.plans.find((p) => p.date === d);
 

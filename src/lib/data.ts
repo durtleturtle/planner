@@ -1,7 +1,8 @@
+import { appNow } from './clock';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { withDefaults } from '../core/defaults';
-import { nowIn } from '../core/dates';
+
 import type { Snapshot } from '../core/recurrence';
 import type { Settings } from '../core/types';
 import { db } from './db';
@@ -49,14 +50,19 @@ export function settingsOf(snap: Snapshot | undefined): Settings {
 
 /** Current local date and minute; ticks every 30 seconds. */
 export function useNow(tz = 'America/Los_Angeles') {
-  const [now, setNow] = useState(() => nowIn(tz));
+  const [now, setNow] = useState(() => appNow(tz));
   useEffect(() => {
-    const id = setInterval(() => setNow(nowIn(tz)), 30_000);
-    const onVis = () => setNow(nowIn(tz));
-    document.addEventListener('visibilitychange', onVis);
+    const tick = () => setNow((cur) => {
+      const n = appNow(tz);
+      return n.date === cur.date && n.minute === cur.minute ? cur : n;
+    });
+    const id = setInterval(tick, 30_000);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('wp-clock', tick); // the test drive's clock moved
     return () => {
       clearInterval(id);
-      document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('wp-clock', tick);
     };
   }, [tz]);
   return now;

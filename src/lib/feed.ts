@@ -1,7 +1,7 @@
 // Keeps the Mac menu bar's copy of your week up to date. Runs after each sync,
 // and only uploads when something it shows actually changed.
 
-import { nowIn } from '../core/dates';
+import { appNow } from './clock';
 import { withDefaults } from '../core/defaults';
 import { addDays } from '../core/dates';
 import { buildFeed, feedFingerprint } from '../core/feed';
@@ -33,7 +33,7 @@ async function doPublish(force: boolean): Promise<FeedResult> {
   if (!s.menubar.enabled || !s.menubar.key) return 'off';
   const uid = await currentUserId();
   if (!uid) return 'off';
-  const now = nowIn(s.timezone);
+  const now = appNow(s.timezone);
   // Two weeks of outline is plenty to order the Tasks widget's top 15.
   const outline = outlineWeek(snap, now, addDays(now.date, 14));
   const feed = buildFeed(snap, now.date, { url: s.menubar.appUrl ?? appUrl(), now, outline });

@@ -131,7 +131,7 @@ export function Field({ label, children, wide, hint }: { label: string; children
 }
 
 /* ---------- Toasts ---------- */
-const ToastCtx = createContext<(msg: string) => void>(() => {});
+const ToastCtx = createContext<(msg: string, opts?: { alone?: boolean }) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 export function ToastHost({ children, extra }: { children: ReactNode; extra?: (takeRecent: () => string | null) => ReactNode }) {
   const [msg, setMsg] = useState<string | null>(null);
@@ -141,8 +141,9 @@ export function ToastHost({ children, extra }: { children: ReactNode; extra?: (t
     const id = setTimeout(() => setMsg(null), 2600);
     return () => clearTimeout(id);
   }, [msg]);
-  const show = useCallback((m: string | null) => {
-    recent.current = m ? { text: m, at: Date.now() } : null;
+  // alone: a message about something that isn't undoable (the undo pop-up won't borrow it).
+  const show = useCallback((m: string | null, opts?: { alone?: boolean }) => {
+    recent.current = m && !opts?.alone ? { text: m, at: Date.now() } : null;
     setMsg(m);
   }, []);
   // When a change can be undone, its message moves into the undo pop-up instead of showing twice.

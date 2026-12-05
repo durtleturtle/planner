@@ -4,6 +4,8 @@ import type { ISODate, Task } from './core/types';
 import { autoPlan } from './lib/autoplan';
 import { publishFeed } from './lib/feed';
 import { UndoBar, UndoButtons, useUndoKeys } from './ui/UndoBar';
+import { TestDriveBar } from './ui/TestDriveBar';
+import { isTestDrive } from './lib/clock';
 import { hasCloud } from './lib/config';
 import { settingsOf, useNow, useSnapshot } from './lib/data';
 import { onLocalChange } from './lib/repo';
@@ -109,7 +111,7 @@ export default function App() {
      <IdColorProvider courses={snap.courses} tasks={snap.tasks}>
       <div className="app">
         <nav className="nav">
-          <div className="brand"><span className="logo" />Planner</div>
+          <div className="brand"><span className="logo" />Planner{isTestDrive && <span className="td-label" style={{ marginLeft: 8 }}>TEST</span>}</div>
           {TABS.map((t) => (
             <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
               <Icon name={t.icon} />{t.label}
@@ -121,6 +123,7 @@ export default function App() {
           </div>
         </nav>
         <main className="main">
+          {isTestDrive && <TestDriveBar now={now} />}
           <div className="page">
             {tab === 'today' && (
               <TodayView snap={snap} s={s} now={now} onOpenOcc={openOcc} onOpenTask={(t) => openTask(t)} onNewEvent={newEvent} />

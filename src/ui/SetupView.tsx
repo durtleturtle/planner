@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { fmtDay, fmtDuration, fmtTime, nowIn, orderedDays, parseTime, toHHMM } from '../core/dates';
+import { fmtDay, fmtDuration, fmtTime, orderedDays, parseTime, toHHMM } from '../core/dates';
+import { appNow, isTestDrive, realUrl, testDriveUrl } from '../lib/clock';
 import { COURSE_PALETTE, courseColors, nextCourseColor } from '../core/tags';
 import { DEFAULT_SETTINGS, withDefaults } from '../core/defaults';
 import { newId } from '../core/ids';
@@ -26,7 +27,7 @@ import { ImportSheet } from './ImportSheet';
 import { CAL_LABEL, calClass, Check, COLOR_LABEL, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
 
 export type SetupSection =
-  | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'account' | 'notifications' | 'menubar' | 'install' | 'backup';
+  | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'account' | 'notifications' | 'menubar' | 'install' | 'backup' | 'testdrive';
 
 const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'courses', label: 'Courses', hint: 'Class times, workload' },
@@ -37,6 +38,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
   { id: 'notifications', label: 'Notifications', hint: '10 pm plan, morning summary' },
   { id: 'menubar', label: 'Menu bar & widgets', hint: 'Mac menu bar, iPhone/iPad widgets' },
+  { id: 'testdrive', label: 'Test drive', hint: 'Practice copy: watch it plan and warn' },
   { id: 'install', label: 'Install on your devices', hint: 'iPhone, iPad, Mac' },
   { id: 'backup', label: 'Backup', hint: 'Export or import everything' },
 ];
@@ -60,6 +62,7 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
     account: <AccountPanel />,
     notifications: <NotificationsPanel snap={snap} />,
     menubar: <MenubarPanel snap={snap} />,
+    testdrive: <TestDrivePanel />,
     install: <InstallPanel />,
     backup: <BackupPanel />,
   };
@@ -617,7 +620,7 @@ function ProjectSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitmen
           <Icon name="plus" size={16} />Start a new {c.name} piece…
         </button>
       )}
-      {starting && <StartSheet snap={snap} today={nowIn(withDefaults(snap.settings?.data).timezone).date} projectId={c.id} onClose={() => { setStarting(false); onClose(); }} />}
+      {starting && <StartSheet snap={snap} today={appNow(withDefaults(snap.settings?.data).timezone).date} projectId={c.id} onClose={() => { setStarting(false); onClose(); }} />}
       {tasks.length > 0 && (
         <div className="col" style={{ gap: 4 }}>
           <span className="small muted" style={{ fontWeight: 600 }}>Milestones and tasks</span>
@@ -1045,6 +1048,34 @@ function NotificationsPanel({ snap }: { snap: Snapshot }) {
         </div>
         {!support.ok && <div className="small muted">{support.reason}</div>}
         <div className="tiny muted">Turn this on separately on each device you want to buzz. Usually just your phone.</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Test drive ---------------- */
+function TestDrivePanel() {
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <PanelHead title="Test drive">
+        A practice copy of the planner with its own clock, to watch the formula, the warnings and re-planning work before you
+        rely on them. It has its own storage and never syncs: nothing you do there reaches your real planner, your other
+        devices, the cloud or your notifications.
+      </PanelHead>
+      <div className="card col">
+        <h3>What you can do there</h3>
+        <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+          <li>Start from <b>a sample student</b> or <b>a copy of your planner</b> (your real classes, projects and tasks).</li>
+          <li>Add a scenario: a normal week, a crunch ("Doesn't fit", "Tight week"), a weekend over 3 hours, overdue and skipped work, or a Guardian article week.</li>
+          <li>Move the practice clock: <b>Tonight 10 pm</b> plans tomorrow and shows the exact notification; <b>Next morning</b> shows that plan on Today.</li>
+          <li>Tick blocks off (or skip them), press <b>Re-plan</b>, answer the warnings, and undo, all as usual.</li>
+        </ul>
+        <div className="row wrap">
+          {isTestDrive
+            ? <button className="btn primary" onClick={() => { location.href = realUrl(); }}>Leave the test drive</button>
+            : <button className="btn primary" onClick={() => { location.href = testDriveUrl(); }}>Open the test drive</button>}
+        </div>
+        <div className="tiny faint">It opens in this window with an orange bar across the top; <b>Leave</b> brings you back. The practice copy stays until you start it again.</div>
       </div>
     </div>
   );

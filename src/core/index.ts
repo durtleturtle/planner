@@ -14,3 +14,4 @@ export * from './outline';
 export * from './feed';
 export * from './queue';
 export * from './templates';
+export * from './notify';

@@ -1,3 +1,4 @@
+import { isTestDrive } from './clock';
 // Connection settings. They come from the build (GitHub secrets) or can be
 // entered on the Setup screen, which saves them on this device.
 
@@ -44,6 +45,8 @@ export function saveConnection(c: Partial<Connection>): void {
 }
 
 export const hasCloud = () => {
+  // The test drive never touches your cloud copy.
+  if (isTestDrive) return false;
   const c = getConnection();
   return !!(c.supabaseUrl && c.supabaseAnonKey);
 };
