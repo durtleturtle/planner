@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { fmtDay, fmtDuration, fmtTime, orderedDays, parseTime, toHHMM } from '../core/dates';
+import { fmtDay, fmtDuration, fmtTime, nowIn, orderedDays, parseTime, toHHMM } from '../core/dates';
 import { COURSE_PALETTE, courseColors, nextCourseColor } from '../core/tags';
 import { DEFAULT_SETTINGS, withDefaults } from '../core/defaults';
 import { newId } from '../core/ids';
@@ -17,8 +17,10 @@ import { SETTINGS_ID } from '../lib/seed';
 import { sb } from '../lib/supabase';
 import { appUrl, publishFeed } from '../lib/feed';
 import { connectionCode, newMenubarKey } from '../core/feed';
+import { defaultTemplateFor } from '../core/templates';
+import { StartSheet } from './StartSheet';
 import plannerWidgetScript from '../../widgets/Planner.js?raw';
-import type { CalendarKind, MenubarSettings } from '../core/types';
+import type { CalendarKind, MenubarSettings, TemplateStep } from '../core/types';
 import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
 import { ImportSheet } from './ImportSheet';
 import { CAL_LABEL, calClass, Check, COLOR_LABEL, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
@@ -520,6 +522,9 @@ function ProjectsPanel({ snap }: { snap: Snapshot }) {
                 {' · '}{c.hours_per_week ? `${c.hours_per_week} h/week minimum` : 'tasks only'}
                 {c.focus ? ` · ${FOCUS_LABEL[c.focus].toLowerCase()}` : ''}
                 {c.end_date ? ` · until ${fmtDay(c.end_date)}` : ''}
+                {c.template?.length ? ` · ${c.template.length}-step template` : ''}
+                {c.pause_for_articles ? ' · pauses in article weeks' : ''}
+                {c.goal_id ? ' · sessions follow a goal' : ''}
                 {c.active ? '' : ' · paused'}
               </div>
             </div>
@@ -533,6 +538,7 @@ function ProjectsPanel({ snap }: { snap: Snapshot }) {
 
 function ProjectSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitment; onClose: () => void }) {
   const [c, setC] = useState(init);
+  const [starting, setStarting] = useState(false);
   const toast = useToast();
   const set = (p: Partial<Commitment>) => setC((x) => ({ ...x, ...p }));
   const exists = snap.commitments.some((x) => x.id === init.id);
@@ -597,6 +603,21 @@ function ProjectSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitmen
       </div>
       <WeekPicker value={c.weeks} onChange={(weeks) => set({ weeks })} />
       <label className="row small"><Check on={c.active} onClick={() => set({ active: !c.active })} />Active (untick to pause)</label>
+      <label className="row small"><Check on={!!c.pause_for_articles} onClick={() => set({ pause_for_articles: !c.pause_for_articles })} />
+        <span>Pause in article weeks <span className="faint">· skips its weekly minimum while an article's main push is on (e.g. Guardian or Prospect drafting)</span></span></label>
+      <Field label="Name its sessions after a goal's next step" hint="Check steps off in Goals; the next session moves on to the next one">
+        <select value={c.goal_id ?? ''} onChange={(e) => set({ goal_id: e.target.value || null })}>
+          <option value="">No: just "{c.name || 'Project'}: {FOCUS_LABEL[c.focus ?? 'mixed']}"</option>
+          {(snap.goals ?? []).filter((g) => !g.deleted && !g.done).map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+        </select>
+      </Field>
+      <TemplateEditor steps={c.template ?? []} name={c.name} onChange={(template) => set({ template })} />
+      {exists && (c.template?.length ?? 0) > 0 && (
+        <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setStarting(true)}>
+          <Icon name="plus" size={16} />Start a new {c.name} piece…
+        </button>
+      )}
+      {starting && <StartSheet snap={snap} today={nowIn(withDefaults(snap.settings?.data).timezone).date} projectId={c.id} onClose={() => { setStarting(false); onClose(); }} />}
       {tasks.length > 0 && (
         <div className="col" style={{ gap: 4 }}>
           <span className="small muted" style={{ fontWeight: 600 }}>Milestones and tasks</span>
@@ -611,6 +632,58 @@ function ProjectSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitmen
       <div className="tiny faint">Add milestones from Tasks and choose this project; their time counts toward the weekly minimum.</div>
       <Field label="Notes" wide><textarea value={c.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></Field>
     </Sheet>
+  );
+}
+
+/** The steps "Start…" turns into dated tasks. */
+function TemplateEditor({ steps, name, onChange }: { steps: TemplateStep[]; name: string; onChange: (s: TemplateStep[]) => void }) {
+  const upd = (i: number, p: Partial<TemplateStep>) => onChange(steps.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const cell = { padding: '3px 4px' } as const;
+  return (
+    <div className="col" style={{ gap: 4 }}>
+      <span className="small muted" style={{ fontWeight: 600 }}>
+        Template <span className="faint" style={{ fontWeight: 400 }}>· steps that "Start a new {name || 'piece'}" turns into dated tasks</span>
+      </span>
+      {steps.length > 0 && (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="small" style={{ borderCollapse: 'collapse', width: '100%' }}>
+            <thead>
+              <tr className="tiny muted" style={{ textAlign: 'left' }}>
+                <th style={cell}>Step</th><th style={cell} title="Due this many days after the start">Day</th><th style={cell}>Hours</th>
+                <th style={cell}>Difficulty</th><th style={cell} title="The heavy part: pauses projects set to pause">Main push</th>
+                <th style={cell} title="Do it right away">Urgent</th><th style={cell} title="Repeats every week until the publish date">Weekly</th><th />
+              </tr>
+            </thead>
+            <tbody>
+              {steps.map((st, i) => (
+                <tr key={i}>
+                  <td style={cell}><input type="text" value={st.title} onChange={(e) => upd(i, { title: e.target.value })} style={{ minWidth: 150 }} /></td>
+                  <td style={cell}><input type="number" min={0} value={st.day} onChange={(e) => upd(i, { day: Math.max(0, Number(e.target.value)) })} style={{ width: 54 }} /></td>
+                  <td style={cell}><input type="number" min={0.25} step={0.25} value={st.hours} onChange={(e) => upd(i, { hours: Number(e.target.value) })} style={{ width: 62 }} /></td>
+                  <td style={cell}>
+                    <select value={st.difficulty} onChange={(e) => upd(i, { difficulty: Number(e.target.value) as TemplateStep['difficulty'] })}>
+                      {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </td>
+                  <td style={cell}><Check on={!!st.main_push} onClick={() => upd(i, { main_push: !st.main_push })} /></td>
+                  <td style={cell}><Check on={!!st.urgent} onClick={() => upd(i, { urgent: !st.urgent })} /></td>
+                  <td style={cell}><Check on={!!st.repeat_weekly_until_end} onClick={() => upd(i, { repeat_weekly_until_end: !st.repeat_weekly_until_end })} /></td>
+                  <td style={cell}><button className="btn sm ghost" title="Remove step" onClick={() => onChange(steps.filter((_, j) => j !== i))}>✕</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="row wrap" style={{ gap: 6 }}>
+        <button className="btn sm" onClick={() => onChange([...steps, { title: '', day: (steps[steps.length - 1]?.day ?? -1) + 1, hours: 1, difficulty: 3 }])}>
+          <Icon name="plus" size={16} />Step
+        </button>
+        {steps.length === 0 && defaultTemplateFor(name) && (
+          <button className="btn sm ghost" onClick={() => onChange(defaultTemplateFor(name)!)}>Use the {name} default</button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -688,16 +761,33 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
       <div className="card col">
         <h3>When you're behind</h3>
         <div className="small muted">
-          In order: evenings until your hard stop, then open weekends. In a week that still doesn't fit, personal and club
-          project minimums move to the weekend, then that week's minimums are skipped. Anything still short is shown on
-          Today with fixes to choose from. Nothing is ever planned past {fmtTime(st.hardEnd, true)}.
+          In order: weekend days up to your weekend limit, then weeknight evenings until your hard stop, then more weekend
+          time, but only on days you say yes to (Today asks, and the 10pm notification mentions it). Once evenings are
+          needed, personal and club project minimums move to the weekend; if that still isn't enough, that week's minimums
+          are skipped. Anything still short is shown on Today with fixes. Nothing is ever planned past {fmtTime(st.hardEnd, true)}.
         </div>
         <div className="fields">
+          <Field label="Weekend work before asking (hours a day)" hint="Used before evenings; more needs your OK">
+            {num(st.weekendSoftMin / 60, (n) => set({ weekendSoftMin: Math.round(n * 60) }), 0.5)}
+          </Field>
           <Field label="Hard work before noon in a crunch" hint="Off: you get a warning instead">
             <Seg<string> value={st.crunchHardMorning ? 'on' : 'off'} onChange={(v) => set({ crunchHardMorning: v === 'on' })}
               options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'Allowed' }]} />
           </Field>
         </div>
+        {([['weekendOk', 'Weekend days you OK\'d for more'], ['weekendNo', 'Weekend days kept to the limit']] as const).map(([k, label]) =>
+          st[k].length > 0 && (
+            <div key={k} className="col" style={{ gap: 4 }}>
+              <span className="small muted" style={{ fontWeight: 600 }}>{label}</span>
+              <div className="row wrap" style={{ gap: 4 }}>
+                {st[k].map((d) => (
+                  <button key={d} type="button" className="chip click" title="Remove (it will ask again)" onClick={() => set({ [k]: st[k].filter((x) => x !== d) } as Partial<typeof st>)}>
+                    {fmtDay(d)} ✕
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         {st.daysOff.length > 0 && (
           <div className="col" style={{ gap: 4 }}>
             <span className="small muted" style={{ fontWeight: 600 }}>Days off</span>

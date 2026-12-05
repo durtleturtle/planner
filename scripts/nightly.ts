@@ -119,7 +119,12 @@ async function runNight(
     if (sum.firstItem) parts.push(`First: ${sum.firstItem.title} at ${fmtTime(sum.firstItem.start_min, true)}.`);
     if (sum.dueTomorrow.length) parts.push(`Due: ${sum.dueTomorrow.map((d) => d.title).join(', ')}.`);
     if (sum.atRisk.length) parts.push(`⚠️ Doesn't fit: ${sum.atRisk.map((a) => a.title).join(', ')}. Open the app to choose a fix.`);
-    const moved = (sum.projects ?? []).filter((p) => p.status !== 'normal');
+    const moved = (sum.projects ?? []).filter((p) => p.status === 'weekend' || p.status === 'dropped');
+    if (sum.weekendAsk?.length) {
+      const fmt = (m: number) => (m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`);
+      const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+      parts.push(`🗓️ OK to work more on the weekend? ${sum.weekendAsk.map((a) => `${day(a.date)} would need ~${fmt(a.minutes)}`).join(', ')} (limit ${fmt(s.weekendSoftMin)}). Open Today to answer.`);
+    }
     if (moved.length) parts.push(`Tight week: ${moved.map((p) => `${p.name} ${p.status === 'weekend' ? 'moved to the weekend' : 'skipped'}`).join(', ')}.`);
     if (sum.skipped?.length) parts.push(`Keeps getting skipped: ${sum.skipped.map((x) => x.title).join(', ')}.`);
     // Sunday night: a rough outline of the week ahead.

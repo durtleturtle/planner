@@ -348,6 +348,14 @@ export function planDay(input: PlanInput): PlanResult {
   };
   const projectOn = (p: Commitment, d: ISODate) =>
     (!p.start_date || d >= p.start_date) && (!p.end_date || d <= p.end_date) && inChosenWeeks(p.weeks, snap.terms, d);
+  // A project linked to a goal names its sessions after the goal's next unchecked step.
+  const goalStepTitle = (p: Commitment): string | null => {
+    if (!p.goal_id) return null;
+    const g = (snap.goals ?? []).find((x) => x.id === p.goal_id && !x.deleted);
+    const next = g?.steps.find((st) => !st.done);
+    // Long examples in parentheses stay in Goals; the block gets the short name.
+    return next ? next.text.replace(/\s*\(e\.g\..*$/i, '').trim() : null;
+  };
   const isMilestone = (i: WorkItem) => !!i.project && projects.some((p) => p.id === i.project) && !i.floor;
 
   /**
@@ -355,11 +363,14 @@ export function planDay(input: PlanInput): PlanResult {
    * is: 0 normal, 1 personal and club minimums moved to the weekend, 2 this
    * week's project minimums dropped.
    */
-  function simulate(levels: Map<ISODate, number>) {
+  function simulate(levels: Map<ISODate, number>, extraOk: (d: ISODate) => boolean) {
     const capacity: Record<ISODate, number> = {};
     const hardCap: Record<ISODate, number> = {}; // hard work can't use the light-only morning
     const eveningCap: Record<ISODate, number> = {};
-    const weekendReserve: Record<ISODate, number> = {};
+    // Weekend time you'd normally keep free, in two parts: up to your weekend
+    // limit (used before evenings), and the rest (only on days you've OK'd).
+    const weekendSoft: Record<ISODate, number> = {};
+    const weekendExtra: Record<ISODate, number> = {};
     for (const d of days) {
       const busy = fixedBusy.get(d)!;
       const free = Math.max(0, freeMinutes(busy, s.dayStart, s.softEnd) - mealMin(d));
@@ -367,9 +378,14 @@ export function planDay(input: PlanInput): PlanResult {
       // Afternoon room, less meals and a break between blocks.
       const afternoon = freeMinutes(hardBusy(d, busy), Math.max(s.dayStart, s.lightMorningUntil), s.softEnd) - mealMin(d);
       hardCap[d] = Math.max(0, Math.min(capacity[d], afternoon - 2 * s.breakMin));
-      eveningCap[d] = daysOff.has(d) ? 0 : freeMinutes(busy, s.softEnd, s.hardEnd);
-      weekendReserve[d] = isWeekend(d) && s.weekendMode !== 'normal' && !daysOff.has(d) ? Math.min(s.weekdayCapMin, free) - capacity[d] : 0;
+      // Weekend days count as weekend time, evenings included: "evenings" means weeknights.
+      const weekendDay = isWeekend(d) && s.weekendMode !== 'normal';
+      eveningCap[d] = daysOff.has(d) || weekendDay ? 0 : freeMinutes(busy, s.softEnd, s.hardEnd);
+      const reserve = isWeekend(d) && s.weekendMode !== 'normal' && !daysOff.has(d) ? Math.max(0, Math.min(s.weekdayCapMin, free) - capacity[d]) : 0;
+      weekendSoft[d] = Math.min(reserve, Math.max(0, s.weekendSoftMin - capacity[d]));
+      weekendExtra[d] = reserve - weekendSoft[d];
     }
+    const extraUsed: Record<ISODate, number> = {};
 
     const personalReserve: Record<ISODate, number> = {};
     for (const d of days) {
@@ -405,8 +421,8 @@ export function planDay(input: PlanInput): PlanResult {
     const canTakeBig = (it: WorkItem, d: ISODate) =>
       !isBig(it) || bigOnDay[d].has(bigKey(it)) || bigOnDay[d].size < s.maxBigTasksPerDay;
     const room = (it: WorkItem, d: ISODate) => {
-      // A personal or club minimum moved to the weekend uses weekend time.
-      if (it.floor?.weekend && dayCap(d) === 0) return Math.max(0, weekendReserve[d]);
+      // A personal or club minimum moved to the weekend uses weekend time (within the weekend limit).
+      if (it.floor?.weekend && dayCap(d) === 0) return Math.max(0, weekendSoft[d]);
       const held = it.school ? Math.max(0, personalReserve[d] - personalUsed[d]) : 0;
       const total = capacity[d] - used[d];
       // Hard work keeps to the afternoon, unless you've allowed mornings in a crunch and it's due now.
@@ -421,7 +437,8 @@ export function planDay(input: PlanInput): PlanResult {
     const itemById = new Map(items.map((i) => [i.id, i]));
     const shortfall = new Map<string, number>();
     const overtime = new Set<string>(); // needs tomorrow's evening or weekend time
-    const weekendInvaded = new Set<ISODate>(); // weeks where class work needed the weekend
+    const weekendInvaded = new Set<ISODate>(); // weeks where class work needed more weekend than your limit, or didn't fit
+    const eveningsTaken = new Set<ISODate>(); // weeks where class work needed 8-10 pm
 
     const allocate = (it: WorkItem) => {
       if (it.remaining <= 0) return;
@@ -446,7 +463,7 @@ export function planDay(input: PlanInput): PlanResult {
       let left = it.remaining;
       const give = (d: ISODate, m: number) => {
         if (it.floor?.weekend && dayCap(d) === 0) {
-          weekendReserve[d] -= m;
+          weekendSoft[d] -= m;
           capacity[d] += m;
           hardCap[d] += m;
         }
@@ -490,13 +507,37 @@ export function planDay(input: PlanInput): PlanResult {
       if (left > 0 && !it.sessions) {
         for (const d of days.filter((x) => x >= floor && x < earliest)) tryDay(d, Infinity);
       }
-      const squeeze = (win: ISODate[]) => {
+      // The days between finish-by and the real due date (used last, but their
+      // weekend hours still come before any evening).
+      const dueLast = it.due ? (it.dueMin != null && it.dueMin >= s.lightMorningUntil ? it.due : addDays(it.due, -1)) : null;
+      const extDays = dueLast && it.due && it.due > target ? days.filter((d) => d > target && d <= dueLast) : [];
+      const squeeze = (win: ISODate[], weekendFirst: ISODate[] = win) => {
         // c2. A deadline beats the "3 big tasks a day" limit: use free daytime before evenings.
         for (const d of win) {
           if (left <= 0) break;
           tryDay(d, Infinity, true);
         }
-        // d. Overflow: evenings (8-10 pm) first, then weekends you'd normally keep free.
+        // d. Overflow, in your order: weekend days up to your weekend limit (3h),
+        //    then evenings (8-10 pm), then more weekend time only on days you've OK'd.
+        const useWeekend = (pool: Record<ISODate, number>, isExtra: boolean, over: ISODate[] = win) => {
+          for (const d of over) {
+            if (left <= 0) break;
+            if (isExtra && !extraOk(d)) continue;
+            const m = Math.min(left, Math.max(0, pool[d]));
+            if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
+              pool[d] -= m;
+              capacity[d] += m;
+              hardCap[d] += m;
+              give(d, m);
+              if (d === planDate) overtime.add(it.id);
+              if (isExtra) {
+                extraUsed[d] = (extraUsed[d] ?? 0) + m;
+                if (it.school) weekendInvaded.add(weekOf(d));
+              }
+            }
+          }
+        };
+        useWeekend(weekendSoft, false, weekendFirst);
         for (const d of win) {
           if (left <= 0) break;
           const m = Math.min(left, eveningCap[d]);
@@ -506,33 +547,21 @@ export function planDay(input: PlanInput): PlanResult {
             hardCap[d] += m;
             give(d, m);
             if (d === planDate) overtime.add(it.id);
+            // Class work needing evenings is a tight week: personal minimums move to the weekend.
+            if (it.school) eveningsTaken.add(weekOf(d));
           }
         }
-        for (const d of win) {
-          if (left <= 0) break;
-          const extra = Math.max(0, weekendReserve[d]);
-          const m = Math.min(left, extra);
-          if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
-            weekendReserve[d] -= m;
-            capacity[d] += m;
-            hardCap[d] += m;
-            give(d, m);
-            if (d === planDate) overtime.add(it.id);
-            if (it.school) weekendInvaded.add(weekOf(d));
-          }
-        }
+        useWeekend(weekendExtra, true);
       };
-      squeeze(window);
+      squeeze(window, [...window, ...extDays]);
       // e. Missing the finish-by date isn't missing the deadline: use the days
       //    between finish-by and the due date before calling it short.
-      if (left > 0 && it.due && it.due > target) {
-        const lastDay = it.dueMin != null && it.dueMin >= s.lightMorningUntil ? it.due : addDays(it.due, -1);
-        const extra = days.filter((d) => d > target && d <= lastDay);
-        for (const d of extra) {
+      if (left > 0 && extDays.length) {
+        for (const d of extDays) {
           if (left <= 0) break;
           tryDay(d, Infinity);
         }
-        squeeze(extra);
+        squeeze(extDays);
       }
       if (left > 0) {
         shortfall.set(it.id, left);
@@ -551,9 +580,17 @@ export function planDay(input: PlanInput): PlanResult {
     sorted(urgent).forEach(allocate);
     sorted(milestones).forEach(allocate);
 
+    // Weeks with an article's main push: its due week, and any week it gets time.
+    const pushWeeks = new Set<ISODate>();
+    for (const t of tasks) {
+      if (!t.main_push || t.status === 'done') continue;
+      if (t.due_date) pushWeeks.add(weekOf(t.due_date));
+      for (const it of items.filter((i) => i.taskId === t.id)) for (const d of Object.keys(assign[it.id] ?? {})) pushWeeks.add(weekOf(d));
+    }
+
     // Weekly minimums, less what this week's milestones already cover.
     const floors: WorkItem[] = [];
-    const status = new Map<string, 'normal' | 'weekend' | 'dropped'>();
+    const status = new Map<string, 'normal' | 'weekend' | 'dropped' | 'paused'>();
     for (const p of projects) {
       const weekly = projectWeekly(p);
       const focus = (p.focus ?? 'mixed') as ProjectFocus;
@@ -569,6 +606,11 @@ export function planDay(input: PlanInput): PlanResult {
           ? inWeek.filter((d) => isWeekend(d))
           : inWeek.filter((d) => !isWeekend(d) && (!p.days.length || p.days.includes(weekday(d))) && isWorkday(d));
         if (!candidates.length) continue;
+        // Article weeks: while an article's main push is due or being worked on, this project waits.
+        if (p.pause_for_articles && pushWeeks.has(wk)) {
+          if (wk === weekOf(planDate)) status.set(p.id, 'paused');
+          continue;
+        }
         const milestoneMin = items
           .filter((i) => i.project === p.id)
           .reduce((a, i) => a + Object.entries(assign[i.id] ?? {}).filter(([d]) => weekOf(d) === wk).reduce((x, [, m]) => x + m, 0), 0);
@@ -583,7 +625,7 @@ export function planDay(input: PlanInput): PlanResult {
         floors.push({
           id: `p:${p.id}:${wk}`,
           taskId: null,
-          title: `${p.name}: ${FOCUS_LABEL[focus]}`,
+          title: `${p.name}: ${goalStepTitle(p) ?? FOCUS_LABEL[focus]}`,
           kind: 'commitment',
           remaining: need,
           total: need,
@@ -607,10 +649,19 @@ export function planDay(input: PlanInput): PlanResult {
         });
       }
     }
-    floors.forEach(allocate);
+    // Weekday minimums are protected before class work; minimums moved to the
+    // weekend in a tight week get what's left of the weekend after class work.
+    const weekdayFloors = floors.filter((f) => !f.floor?.weekend);
+    const weekendFloors = floors.filter((f) => f.floor?.weekend);
+    weekdayFloors.forEach(allocate);
     sorted(rest).forEach(allocate);
-    const order = [...sorted(urgent), ...sorted(milestones), ...floors, ...sorted(rest)];
-    return { assign, firstDay, lastDay, shortfall, overtime, weekendInvaded, order, floors, status, capacity, used };
+    weekendFloors.forEach(allocate);
+    for (const f of weekendFloors) {
+      const got = Object.values(assign[f.id] ?? {}).reduce((a, m) => a + m, 0);
+      if (got === 0 && f.floor!.week === weekOf(planDate) && f.project) status.set(f.project, 'dropped');
+    }
+    const order = [...sorted(urgent), ...sorted(milestones), ...weekdayFloors, ...sorted(rest), ...weekendFloors];
+    return { assign, firstDay, lastDay, shortfall, overtime, weekendInvaded, eveningsTaken, order, floors, status, capacity, used, extraUsed };
   }
 
   const tier = (i: WorkItem) => {
@@ -636,20 +687,38 @@ export function planDay(input: PlanInput): PlanResult {
   // The crunch ladder: start normal; any week where class work still needs the
   // weekend moves personal and club minimums to the weekend; if it still does,
   // that week's project minimums are dropped (and you're told).
-  const levels = new Map<ISODate, number>();
-  let sim = simulate(levels);
-  for (let pass = 0; pass < 2 && projects.length; pass++) {
-    let changed = false;
-    for (const wk of sim.weekendInvaded) {
-      const lv = levels.get(wk) ?? 0;
-      if (lv < 2) {
-        levels.set(wk, lv + 1);
-        changed = true;
+  const ok = new Set(s.weekendOk ?? []);
+  const no = new Set(s.weekendNo ?? []);
+  const runLadder = (extraOk: (d: ISODate) => boolean) => {
+    const levels = new Map<ISODate, number>();
+    let run = simulate(levels, extraOk);
+    // Once 8-10 pm is taken, personal and club minimums move to the weekend;
+    // if class work still needs more weekend than your limit, that week's
+    // minimums are dropped.
+    for (let pass = 0; pass < 2 && projects.length; pass++) {
+      let changed = false;
+      for (const wk of new Set([...run.eveningsTaken, ...run.weekendInvaded])) {
+        const lv = levels.get(wk) ?? 0;
+        const want = run.weekendInvaded.has(wk) ? lv + 1 : 1;
+        if (want > lv && want <= 2) {
+          levels.set(wk, want);
+          changed = true;
+        }
       }
+      if (!changed) break;
+      run = simulate(levels, extraOk);
     }
-    if (!changed) break;
-    sim = simulate(levels);
-  }
+    return run;
+  };
+  // First, as if you'd OK every weekend day you haven't decided on: that shows
+  // which ones would need more than your weekend limit, so the app can ask.
+  // Until you say yes, those days stay at the limit.
+  let sim = runLadder((d) => !no.has(d));
+  const weekendAsk = Object.entries(sim.extraUsed)
+    .filter(([d, m]) => m > 0 && !ok.has(d) && d >= planDate)
+    .map(([date]) => ({ date, minutes: r5(sim.used[date]) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (weekendAsk.length) sim = runLadder((d) => ok.has(d));
   const { assign, firstDay, shortfall, overtime, order } = sim;
   const commitItems: WorkItem[] = [];
 
@@ -845,6 +914,7 @@ export function planDay(input: PlanInput): PlanResult {
 
   const todayBlocks = plannerRows.filter((e) => e.date === now.date && e.calendar === 'work');
   const summary: PlanSummary = {
+    weekendAsk,
     totalWorkMin: Object.values(placed).reduce((a, b) => a + b, 0),
     // One row per task (paper stages are added together).
     tasks: [...new Set(Object.keys(placed).map((id) => byId.get(id)!.taskId ?? id))]

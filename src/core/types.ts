@@ -121,6 +121,8 @@ export interface Task extends Row {
   after_id?: string | null;
   /** Project (thesis, Guardian, club…) this task belongs to. */
   project_id?: string | null;
+  /** The main push of an article (e.g. drafting): projects set to pause skip their minimum that week. */
+  main_push?: boolean | null;
   urgent?: boolean;
   start_date?: ISODate | null; // don't schedule before this date
   do_date?: ISODate | null; // next day the planner scheduled it
@@ -172,6 +174,24 @@ export interface Commitment extends Row {
   weeks?: number[] | null;
   active: boolean;
   notes?: string | null;
+  /** Skip this project's weekly minimum in weeks with an article's main push (Guardian/Prospect drafting). */
+  pause_for_articles?: boolean | null;
+  /** Steps that "Start…" turns into dated tasks (e.g. a Guardian article). */
+  template?: TemplateStep[] | null;
+  /** The goal whose next unchecked step names this project's practice blocks. */
+  goal_id?: string | null;
+}
+
+/** One step of a project template: a task due `day` days after the start. */
+export interface TemplateStep {
+  title: string;
+  day: number; // due this many days after the start date (0 = the start day)
+  hours: number; // estimate
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  type?: TaskType;
+  main_push?: boolean; // the heavy part: pauses projects set to pause that week
+  urgent?: boolean; // do it right away (e.g. interview requests)
+  repeat_weekly_until_end?: boolean; // e.g. weekly edits until the publish date
 }
 
 export interface PlanSummary {
@@ -184,7 +204,9 @@ export interface PlanSummary {
   /** Tasks whose planned blocks you've skipped two or more times lately. */
   skipped?: { id: string; title: string; times: number }[];
   /** Projects this week: minimum, done, and whether a crunch moved or dropped it. */
-  projects?: { id: string; name: string; targetMin: number; doneMin: number; status: 'normal' | 'weekend' | 'dropped' }[];
+  projects?: { id: string; name: string; targetMin: number; doneMin: number; status: 'normal' | 'weekend' | 'dropped' | 'paused' }[];
+  /** Weekend days that would need more than your weekend limit: asks for your OK. */
+  weekendAsk?: { date: ISODate; minutes: number }[];
   dueTomorrow: { id: string; title: string }[];
   firstItem?: { title: string; start_min: number } | null;
   notes: string[];
@@ -245,6 +267,11 @@ export interface Settings {
   peakEnd: number;
   weekdayCapMin: number; // max work per weekday
   weekendMode: 'deadline-only' | 'half' | 'normal';
+  /** Weekend work, per day, that overflow may use before evenings; more than this needs your OK. */
+  weekendSoftMin: number;
+  /** Weekend days you've OK'd for more than weekendSoftMin, and ones you've said no to. */
+  weekendOk: ISODate[];
+  weekendNo: ISODate[];
   maxBlockMin: number;
   minBlockMin: number;
   breakMin: number;

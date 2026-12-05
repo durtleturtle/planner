@@ -1,0 +1,102 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  GUARDIAN_TEMPLATE, PROSPECT_TEMPLATE, SUBSTACK_TEMPLATE, addDays, instantiate, planDay, portfolioGoal,
+  type Commitment, type Snapshot,
+} from '../src/core/index';
+import { db } from '../src/lib/db';
+import { migratePlans, PARALEGAL_PROJECT_ID, PORTFOLIO_GOAL_ID } from '../src/lib/seed';
+import { snapshot } from './fixtures';
+
+const project = (id: string, name: string, extra: Partial<Commitment> = {}): Commitment => ({
+  id, name, category: 'class', focus: 'drafting', hours_per_week: 0, days: [], preferred: 'any', active: true, ...extra,
+});
+
+describe('templates', () => {
+  it('Guardian: requests right away, draft by Friday (main push), short edits in week 2', () => {
+    const tasks = instantiate(project('g', 'Guardian'), GUARDIAN_TEMPLATE, '2027-01-11', { topic: 'Rent near campus' });
+    expect(tasks.map((t) => [t.title, t.due_date])).toEqual([
+      ['Guardian: Send interview & comment requests · Rent near campus', '2027-01-11'],
+      ['Guardian: Research & write the draft · Rent near campus', '2027-01-15'],
+      ['Guardian: Edits, round 1 · Rent near campus', '2027-01-19'],
+      ['Guardian: Edits, round 2 · Rent near campus', '2027-01-21'],
+      ['Guardian: Final read-through · Rent near campus', '2027-01-23'],
+    ]);
+    expect(tasks[0].urgent).toBe(true);
+    expect(tasks.filter((t) => t.main_push).map((t) => t.id)).toEqual([tasks[1].id]);
+    // Each step waits for the one before.
+    for (let i = 1; i < tasks.length; i++) expect(tasks[i].after_id).toBe(tasks[i - 1].id);
+    expect(tasks.reduce((a, t) => a + (t.est_min ?? 0), 0)).toBe(315);
+  });
+
+  it('Prospect: about 12 hours the first week, then weekly edits until it is published', () => {
+    const tasks = instantiate(project('p', 'Prospect Journal'), PROSPECT_TEMPLATE, '2027-01-11', { end: '2027-02-12' });
+    const heavy = tasks.filter((t) => t.main_push);
+    expect(heavy.reduce((a, t) => a + (t.est_min ?? 0), 0)).toBe(720);
+    expect(heavy.every((t) => t.due_date! <= '2027-01-18')).toBe(true);
+    const edits = tasks.filter((t) => t.title.includes('Weekly edits'));
+    expect(edits.map((t) => t.due_date)).toEqual(['2027-01-25', '2027-02-01', '2027-02-08']);
+    expect(edits.every((t) => !t.after_id && !t.main_push)).toBe(true);
+  });
+
+  it('Substack: a ~2,000-word piece over about 3 weeks', () => {
+    const tasks = instantiate(project('s', 'Substack', { category: 'personal' }), SUBSTACK_TEMPLATE, '2027-01-04');
+    expect(tasks).toHaveLength(4);
+    expect(tasks[tasks.length - 1].due_date).toBe('2027-01-25');
+    expect(tasks.reduce((a, t) => a + (t.est_min ?? 0), 0)).toBe(630);
+  });
+});
+
+describe('paralegal practice sessions', () => {
+  const para = project('para', 'Paralegal practice', { category: 'personal', focus: 'mixed', hours_per_week: 2.5, goal_id: 'goal' });
+  const snapWith = (stepsDone: number): Snapshot => {
+    const goal = portfolioGoal('goal', null);
+    goal.steps = goal.steps.map((s, i) => ({ ...s, done: i < stepsDone }));
+    return snapshot([], { commitments: [para], goals: [goal] });
+  };
+  const titles = (s: Snapshot) => {
+    const out: string[] = [];
+    for (let d = '2027-01-11'; d <= '2027-01-15'; d = addDays(d, 1)) {
+      out.push(...planDay({ snap: s, planDate: d, now: { date: addDays(d, -1), minute: 1320 }, generatedBy: 'device' })
+        .upserts.filter((u) => u.calendar === 'work').map((u) => u.title));
+    }
+    return out;
+  };
+  it('are named after the next unchecked portfolio step', () => {
+    expect(titles(snapWith(0))[0]).toBe('Paralegal practice: IRAC brief of a California torts case');
+    expect(titles(snapWith(1))[0]).toBe('Paralegal practice: Citation drill: 20 citations in California Style Manual and Bluebook form');
+  });
+});
+
+describe('one-time setup of the plan', () => {
+  beforeEach(async () => {
+    await Promise.all([db.commitments.clear(), db.goals.clear(), db.terms.clear(), db.areas.clear(), db.meta.clear()]);
+  });
+
+  it('adds templates, sets Substack up for the quarter, and creates the paralegal goal and project', async () => {
+    await db.commitments.bulkPut([
+      project('g', 'Guardian'),
+      project('p', 'Prospect Journal'),
+      project('s', 'Substack', { category: 'personal', hours_per_week: 2 }),
+    ] as never);
+    await migratePlans();
+    const g = await db.commitments.get('g');
+    expect(g?.template?.length).toBe(GUARDIAN_TEMPLATE.length);
+    const s = await db.commitments.get('s');
+    expect(s).toMatchObject({ hours_per_week: 2.5, pause_for_articles: true, start_date: '2027-01-04' });
+    const para = await db.commitments.get(PARALEGAL_PROJECT_ID);
+    expect(para).toMatchObject({ hours_per_week: 2.5, pause_for_articles: true, goal_id: PORTFOLIO_GOAL_ID, start_date: '2027-01-04' });
+    const goal = await db.goals.get(PORTFOLIO_GOAL_ID);
+    expect(goal?.steps.length).toBe(12);
+  });
+
+  it("never overwrites a template you've edited, and only runs once", async () => {
+    const mine = [{ title: 'My own step', day: 1, hours: 1, difficulty: 2 as const }];
+    await db.commitments.bulkPut([project('g', 'Guardian', { template: mine })] as never);
+    await migratePlans();
+    expect((await db.commitments.get('g'))?.template).toEqual(mine);
+    await db.commitments.update('g', { template: null } as never);
+    await migratePlans();
+    expect((await db.commitments.get('g'))?.template).toBeNull();
+  });
+});

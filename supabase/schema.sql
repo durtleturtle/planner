@@ -258,6 +258,12 @@ $$;
 revoke all on function public.menubar_read(text) from public;
 grant execute on function public.menubar_read(text) to anon, authenticated;
 
+-- Dec 2026: article weeks, project templates, goal-named sessions.
+alter table public.tasks add column if not exists main_push boolean;
+alter table public.commitments add column if not exists pause_for_articles boolean;
+alter table public.commitments add column if not exists template jsonb;
+alter table public.commitments add column if not exists goal_id text;
+
 -- Let signed-in users (and the cloud job) use these tables. Newer Supabase
 -- projects no longer do this automatically; row-level security above still
 -- limits everyone to their own rows.

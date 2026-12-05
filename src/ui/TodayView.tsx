@@ -11,6 +11,7 @@ import { calClass, Check, courseLabel, Icon, idClass, Seg, Sheet, Tagged, TYPE_E
 import { setDone } from './TaskSheet';
 import { nextSteps, toggleStep } from './GoalsView';
 import { outlineWeek } from '../core/outline';
+import { planDay } from '../core/planner';
 import { TimeGrid } from './TimeGrid';
 
 interface Props {
@@ -50,6 +51,32 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const week = useMemo(() => (isSunday ? outlineWeek(snap, now) : null), [snap, now.date, isSunday]);
   const isTomorrow = date === addDays(now.date, 1);
+
+  // Weekend days that would need more than your weekend limit: a quick look
+  // ahead from tomorrow (as tonight's plan would see it), so the question is current.
+  const weekendAsk = useMemo(() => {
+    const tomorrow = addDays(now.date, 1);
+    try {
+      return planDay({ snap, planDate: tomorrow, now, generatedBy: 'device' }).plan.summary.weekendAsk ?? [];
+    } catch {
+      return [];
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snap, now.date]);
+  async function decideWeekend(day: ISODate, yes: boolean) {
+    const ok = new Set((s.weekendOk ?? []).filter((d) => d >= now.date));
+    const no = new Set((s.weekendNo ?? []).filter((d) => d >= now.date));
+    (yes ? ok : no).add(day);
+    (yes ? no : ok).delete(day);
+    const limit = fmtDuration(s.weekendSoftMin);
+    await undoable(yes ? `Allowed more than ${limit} on ${fmtDay(day)}` : `Kept ${fmtDay(day)} to ${limit}`, async () => {
+      await save('settings', { id: SETTINGS_ID, data: { ...s, weekendOk: [...ok].sort(), weekendNo: [...no].sort() } });
+      // Tomorrow's plan was made without your answer: rebuild it.
+      const tomorrow = addDays(now.date, 1);
+      if (snap.plans.some((p) => p.date === tomorrow && !p.deleted)) await runPlanner(tomorrow);
+    });
+    void syncNow();
+  }
 
   const blockLabel = (o: Occurrence) => {
     if (o.notes) return o.notes;
@@ -182,9 +209,9 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               <b>Heads-up:</b> {week.atRisk.map((a) => `${a.title} (~${fmtDuration(a.shortMin)} short)`).join(', ')} may not fit as things stand.
             </div>
           )}
-          {week.projects.some((p) => p.status !== 'normal') && (
+          {week.projects.some((p) => p.status === 'weekend' || p.status === 'dropped') && (
             <div className="small" style={{ marginTop: 4 }}>
-              <b>Tight week:</b> {week.projects.filter((p) => p.status !== 'normal').map((p) => `${p.name} ${p.status === 'weekend' ? 'moves to the weekend' : 'skipped'}`).join(', ')}.
+              <b>Tight week:</b> {week.projects.filter((p) => p.status === 'weekend' || p.status === 'dropped').map((p) => `${p.name} ${p.status === 'weekend' ? 'moves to the weekend' : 'skipped'}`).join(', ')}.
             </div>
           )}
           <a className="small" href="#calendar" style={{ display: 'inline-block', marginTop: 6 }}>See it on the calendar</a>
@@ -229,12 +256,33 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           </div>
         </div>
       )}
-      {plan && (plan.summary.projects ?? []).some((p) => p.status !== 'normal') && (
+      {isToday && weekendAsk.length > 0 && (
+        <div className="callout warn">
+          <Icon name="calendar" size={18} />
+          <div className="grow">
+            <b>OK to work more on the weekend?</b>
+            <div className="small muted">Your limit is {fmtDuration(s.weekendSoftMin)} a weekend day before evenings. Until you say yes, it stays at the limit.</div>
+            {weekendAsk.map((a) => (
+              <div key={a.date} className="row wrap small" style={{ gap: 6, marginTop: 6 }}>
+                <span className="grow"><b>{fmtDay(a.date)}</b> would need about {fmtDuration(a.minutes)} of work.</span>
+                <button className="btn sm" onClick={() => void decideWeekend(a.date, false)}>Keep it to {fmtDuration(s.weekendSoftMin)}</button>
+                <button className="btn sm primary" onClick={() => void decideWeekend(a.date, true)}>Yes, allow it</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {plan && (plan.summary.projects ?? []).some((p) => p.status === 'paused') && (
+        <div className="callout info small">
+          Article week: {(plan.summary.projects ?? []).filter((p) => p.status === 'paused').map((p) => p.name).join(' and ')} {(plan.summary.projects ?? []).filter((p) => p.status === 'paused').length === 1 ? 'is' : 'are'} paused so the article gets your time.
+        </div>
+      )}
+      {plan && (plan.summary.projects ?? []).some((p) => p.status === 'weekend' || p.status === 'dropped') && (
         <div className="callout warn">
           <Icon name="calendar" size={18} />
           <div>
             <b>Tight week</b>
-            {(plan.summary.projects ?? []).filter((p) => p.status !== 'normal').map((p) => (
+            {(plan.summary.projects ?? []).filter((p) => p.status === 'weekend' || p.status === 'dropped').map((p) => (
               <div key={p.id} className="small">
                 {p.name}: {p.status === 'weekend' ? 'moved to the weekend so class work keeps your weekdays' : 'weekly minimum skipped this week'}
               </div>
@@ -275,7 +323,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
             <div key={p.id} className="col" style={{ gap: 3, padding: '4px 0' }}>
               <div className="row small">
                 <span className="grow">{p.name}</span>
-                <span className="muted">{fmtDuration(p.doneMin)} of {fmtDuration(p.targetMin)}</span>
+                <span className="muted">{p.status === 'paused' ? 'paused for an article' : `${fmtDuration(p.doneMin)} of ${fmtDuration(p.targetMin)}`}</span>
               </div>
               <div className="progress wide"><div style={{ width: `${Math.min(100, (p.doneMin / Math.max(1, p.targetMin)) * 100)}%` }} /></div>
             </div>

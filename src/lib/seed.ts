@@ -1,6 +1,8 @@
 import {
-  DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
+  AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
+import { GUARDIAN_TEMPLATE, portfolioGoal, PROSPECT_TEMPLATE, SUBSTACK_TEMPLATE } from '../core/templates';
+import type { Commitment, TemplateStep } from '../core/types';
 import { db, getMeta, setMeta } from './db';
 import { patch } from './repo';
 import { save } from './repo';
@@ -26,6 +28,7 @@ export async function seedIfEmpty(): Promise<boolean> {
  */
 export async function migrateDefaults(): Promise<void> {
   await migrateMenubarMeals();
+  await migratePlans();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -60,4 +63,49 @@ async function migrateMenubarMeals(): Promise<void> {
     await save('settings', { ...row, data: { ...data, menubar: { ...data.menubar!, kinds: [...data.menubar!.kinds, 'meal'] } } }, true);
   }
   await setMeta('migrated:menubar-meals', true);
+}
+
+export const PORTFOLIO_GOAL_ID = 'goal-paralegal-portfolio';
+export const PARALEGAL_PROJECT_ID = 'project-paralegal-practice';
+
+/**
+ * Dec 2026: the plan for writing and paralegal practice. Guardian, Prospect and
+ * Substack get step templates; Substack is 2.5 h/week from the first day of
+ * winter classes and pauses in article weeks; a Paralegal practice project
+ * (2.5 h/week, also pausing) names its sessions after the next unchecked step of
+ * a litigation portfolio goal. Only fills in what's missing; never undoes your edits.
+ */
+export async function migratePlans(): Promise<void> {
+  if (await getMeta<boolean>('migrated:plans-v1', false)) return;
+  const projects = (await db.commitments.toArray()).filter((p) => !p.deleted);
+  const terms = (await db.terms.toArray()).filter((t) => !t.deleted);
+  const classesStart = terms.find((t) => /winter\s*2027/i.test(t.name))?.classes_start ?? '2027-01-04';
+  const find = (re: RegExp) => projects.find((p) => re.test(p.name));
+  const writes: Commitment[] = [];
+  for (const [re, tpl] of [[/guardian/i, GUARDIAN_TEMPLATE], [/prospect/i, PROSPECT_TEMPLATE]] as [RegExp, TemplateStep[]][]) {
+    const p = find(re);
+    if (p && !p.template?.length) writes.push({ ...p, template: tpl });
+  }
+  const sub = find(/substack/i);
+  if (sub) {
+    writes.push({
+      ...sub,
+      template: sub.template?.length ? sub.template : SUBSTACK_TEMPLATE,
+      pause_for_articles: true,
+      hours_per_week: sub.hours_per_week === 2 ? 2.5 : sub.hours_per_week,
+      start_date: !sub.start_date || sub.start_date < classesStart ? classesStart : sub.start_date,
+    });
+  }
+  const career = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+  if (!(await db.goals.get(PORTFOLIO_GOAL_ID))) await save('goals', portfolioGoal(PORTFOLIO_GOAL_ID, career), true);
+  if (!(await db.commitments.get(PARALEGAL_PROJECT_ID))) {
+    writes.push({
+      id: PARALEGAL_PROJECT_ID, name: 'Paralegal practice', category: 'personal', focus: 'mixed',
+      hours_per_week: 2.5, max_per_day_min: 120, days: [], preferred: 'afternoon', active: true,
+      start_date: classesStart, pause_for_articles: true, goal_id: PORTFOLIO_GOAL_ID, area_id: career,
+      notes: 'Portfolio pieces to show interviewers. Check steps off in Goals; the next session moves on.',
+    });
+  }
+  if (writes.length) await save('commitments', writes, true);
+  await setMeta('migrated:plans-v1', true);
 }

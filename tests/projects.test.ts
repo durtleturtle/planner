@@ -87,11 +87,18 @@ describe('the crunch ladder', () => {
   it('normal weeks keep every minimum on weekdays', () => {
     expect(status(600)).toMatchObject({ Thesis: 'normal', Substack: 'normal', 'Club work': 'normal' });
   });
+  // Class work due Friday: its overflow can't use the weekend, so it takes weeknight evenings.
+  const midweek = (load: number) =>
+    Object.fromEntries(run(snap(bigLoad(load).map((x) => ({ ...x, due_date: '2027-01-15' }))), '2027-01-12')
+      .plan.summary.projects!.map((p) => [p.name, p.status]));
   it('a tight week moves personal and club minimums to the weekend; class-level work stays', () => {
-    expect(status(1500)).toMatchObject({ Thesis: 'normal', Substack: 'weekend', 'Club work': 'weekend' });
+    expect(midweek(900)).toMatchObject({ Thesis: 'normal', Substack: 'weekend', 'Club work': 'weekend' });
   });
   it('an overloaded week drops the minimums', () => {
-    expect(status(2600)).toMatchObject({ Thesis: 'dropped', Substack: 'dropped', 'Club work': 'dropped' });
+    expect(midweek(1500)).toMatchObject({ Thesis: 'dropped', Substack: 'dropped', 'Club work': 'dropped' });
+  });
+  it('class work gets first claim on the weekend hours; personal minimums yield', () => {
+    expect(status(1200)).toMatchObject({ Thesis: 'normal', Substack: 'dropped', 'Club work': 'dropped' });
   });
   it('never plans past 10 pm, however behind you are', () => {
     for (const load of [1500, 2600, 5000]) {
@@ -145,5 +152,30 @@ describe('other hiccups', () => {
     }));
     const r = run(snap([ps], { events: missed }), '2027-01-13');
     expect(r.plan.summary.skipped).toEqual([{ id: 'ps', title: 'Problem set 3', times: 2 }]);
+  });
+});
+
+describe('article weeks', () => {
+  const pausing = projects.map((p) => (p.id === 'sub' ? { ...p, pause_for_articles: true } : p));
+  const draft = task({ id: 'gd', title: 'Guardian: research & write', project_id: 'guardian', due_date: '2027-01-15', est_min: 180, difficulty: 3, main_push: true });
+
+  it("pauses projects set to pause in a week with an article's main push", () => {
+    const { minutes } = week(snap([draft], { commitments: pausing }), '2027-01-10', '2027-01-16');
+    expect(minutes('Substack')).toBe(0);
+    expect(minutes('Club work')).toBeGreaterThan(0); // not set to pause
+    expect(minutes('Guardian')).toBeGreaterThanOrEqual(180);
+    const r = run(snap([draft], { commitments: pausing }), '2027-01-12');
+    expect(r.plan.summary.projects!.find((p) => p.id === 'sub')!.status).toBe('paused');
+  });
+
+  it('the next week, with the draft done, the project is back', () => {
+    const { minutes } = week(snap([{ ...draft, status: 'done' }], { commitments: pausing }), '2027-01-17', '2027-01-23');
+    expect(minutes('Substack')).toBeGreaterThan(0);
+  });
+
+  it('a task that is not the main push does not pause anything', () => {
+    const edits = { ...draft, id: 'ge', title: 'Guardian: edits', main_push: false, est_min: 40 };
+    const { minutes } = week(snap([edits], { commitments: pausing }), '2027-01-10', '2027-01-16');
+    expect(minutes('Substack')).toBeGreaterThan(0);
   });
 });

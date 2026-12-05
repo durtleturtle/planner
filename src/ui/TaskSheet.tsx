@@ -158,6 +158,12 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
+          {t.project_id && (
+            <label className="row tiny" style={{ marginTop: 4 }}>
+              <Check on={!!t.main_push} onClick={() => set({ main_push: !t.main_push })} />
+              <span>Main push <span className="faint">· pauses projects set to pause that week</span></span>
+            </label>
+          )}
         </Field>
         <Field label="Do after" hint="Won't be scheduled until this one is finished">
           <select value={t.after_id ?? ''} onChange={(e) => set({ after_id: e.target.value || null })}>

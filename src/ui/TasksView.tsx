@@ -10,6 +10,7 @@ import { save } from '../lib/repo';
 import { SETTINGS_ID } from '../lib/seed';
 import { taskQueue, type QueueEntry, type QueueGroup } from '../core/queue';
 import { useOutline } from './useOutline';
+import { StartSheet } from './StartSheet';
 import { runPlanner } from '../lib/autoplan';
 import { syncNow } from '../lib/sync';
 import { undoable } from '../lib/undo';
@@ -32,6 +33,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
   const [syllabus, setSyllabus] = useState(false);
   const [justDone, setJustDone] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
+  const [starting, setStarting] = useState(false);
   const pass = useFilter(snap);
   const s = withDefaults(snap.settings?.data);
   const courses = useMemo(() => new Map(snap.courses.map((c) => [c.id, c])), [snap.courses]);
@@ -181,6 +183,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
         <Seg value={filter} onChange={setFilter}
           options={[{ value: 'all', label: 'Everything' }, { value: 'school', label: 'School' }, { value: 'personal', label: 'Personal' }]} />
         <button className="btn sm" onClick={() => setSyllabus(true)}><Icon name="list" size={16} />From syllabus</button>
+        <button className="btn sm" onClick={() => setStarting(true)}><Icon name="list" size={16} />Start a piece…</button>
         <button className="btn sm primary" onClick={() => onOpenTask(blankTask(), true)}><Icon name="plus" size={16} />New task</button>
       </div>
 
@@ -258,6 +261,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
       </div>
       {showDone && done.map(row)}
 
+      {starting && <StartSheet snap={snap} today={now.date} onClose={() => setStarting(false)} />}
       {syllabus && <SyllabusSheet snap={snap} today={now.date} onClose={() => setSyllabus(false)} />}
     </div>
   );

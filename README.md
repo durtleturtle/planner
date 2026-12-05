@@ -51,6 +51,16 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Task order** (Tasks › Order): **Priority** lists tasks in the order the planner will get to them (today's plan,
   then the outline's next few weeks, then later work with its start day); **Due date** lists them by deadline. A red
   "after it's due" means the task was added after today's plan was made: **Re-plan rest of today** fits it in.
+- **Weekend limit** (Planner rules › When you're behind): overflow uses up to 3 h on a weekend day (to the real due date)
+  before weeknight evenings; past that, Today asks "OK to work more on the weekend?" (and the 10 pm notification
+  mentions it). Until you say yes, the day stays at the limit; answers are listed there and can be removed.
+- **Start a piece** (Tasks): a project's template (Setup › Projects › the project) turns into dated tasks. Defaults:
+  Guardian (requests Monday right away, draft by Friday, three short edits in week 2), Prospect (~12 h the first week,
+  then weekly edits until the publish date), Substack (~2,000 words over about 3 weeks). Every step is editable.
+- **Article weeks**: a task marked **Main push** (the drafting steps) pauses projects set to "Pause in article weeks"
+  (Substack, Paralegal practice) that week.
+- **Paralegal practice**: 2.5 h/week from the first day of classes; its sessions are named after the next unchecked step
+  of the "Paralegal portfolio (litigation)" goal. Check steps off in Goals.
 - **Goals filter** (Goals): Everything, Academic, Personal or Career, set by each goal's Area (Academics → Academic,
   Career & Law → Career, the rest → Personal). A new goal starts in the area of the filter you're on.
 - **New task** (Tasks): a form with every option. The quick-add line's **Show the full key** lists what it understands.

@@ -211,7 +211,9 @@ describe('weekends and deadlines', () => {
   });
 
   it('spreads final exam studying across the study window', () => {
-    const snap = snapshot([task({ id: 'fin', title: 'MATH 10C Final', type: 'exam', course_id: 'math', due_date: '2027-03-15', due_min: 8 * 60 })]);
+    // The weekend before the exam needs more than 3 hours a day: you've said yes to it.
+    const ok = { id: 'settings', data: { ...DEFAULT_SETTINGS, weekendOk: ['2027-03-13', '2027-03-14'] } };
+    const snap = snapshot([task({ id: 'fin', title: 'MATH 10C Final', type: 'exam', course_id: 'math', due_date: '2027-03-15', due_min: 8 * 60 })], { settings: ok });
     const perDay: number[] = [];
     let s2 = snap;
     for (let d = '2027-03-08'; d <= '2027-03-14'; d = addDays(d, 1)) {
@@ -225,6 +227,13 @@ describe('weekends and deadlines', () => {
     console.log('Final exam study minutes, Mar 8-14:', perDay.join(', '));
     expect(perDay.filter((m) => m > 0).length).toBeGreaterThanOrEqual(4);
     expect(perDay.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(900 - 30);
+  });
+
+  it('asks before the weekend before an exam goes past 3 hours a day', () => {
+    const snap = snapshot([task({ id: 'fin', title: 'MATH 10C Final', type: 'exam', course_id: 'math', due_date: '2027-03-15', due_min: 8 * 60 })]);
+    // Nothing studied yet by Friday: the weekend would need more than 3 hours.
+    const r = run(snap, '2027-03-12');
+    expect(r.plan.summary.weekendAsk!.map((a) => a.date)).toContain('2027-03-14');
   });
 
   it('flags work that cannot fit before its deadline', () => {
