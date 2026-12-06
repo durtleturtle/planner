@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  GUARDIAN_TEMPLATE, PROSPECT_TEMPLATE, SUBSTACK_TEMPLATE, addDays, instantiate, planDay, portfolioGoal,
-  type Commitment, type Snapshot,
+  GUARDIAN_TEMPLATE, PROSPECT_TEMPLATE, addDays, instantiate, planDay, portfolioGoal,
+  type Commitment, type Goal, type Snapshot,
 } from '../src/core/index';
 import { db } from '../src/lib/db';
 import { migratePlans, PARALEGAL_PROJECT_ID, PORTFOLIO_GOAL_ID } from '../src/lib/seed';
@@ -40,13 +40,6 @@ describe('templates', () => {
     expect(edits.map((t) => t.due_date)).toEqual(['2027-01-25', '2027-02-01', '2027-02-08']);
     expect(edits.every((t) => !t.after_id && !t.main_push)).toBe(true);
   });
-
-  it('Substack: a ~2,000-word piece over about 3 weeks', () => {
-    const tasks = instantiate(project('s', 'Substack', { category: 'personal' }), SUBSTACK_TEMPLATE, '2027-01-04');
-    expect(tasks).toHaveLength(4);
-    expect(tasks[tasks.length - 1].due_date).toBe('2027-01-25');
-    expect(tasks.reduce((a, t) => a + (t.est_min ?? 0), 0)).toBe(630);
-  });
 });
 
 describe('paralegal practice sessions', () => {
@@ -75,17 +68,11 @@ describe('one-time setup of the plan', () => {
     await Promise.all([db.commitments.clear(), db.goals.clear(), db.terms.clear(), db.areas.clear(), db.meta.clear()]);
   });
 
-  it('adds templates, sets Substack up for the quarter, and creates the paralegal goal and project', async () => {
-    await db.commitments.bulkPut([
-      project('g', 'Guardian'),
-      project('p', 'Prospect Journal'),
-      project('s', 'Substack', { category: 'personal', hours_per_week: 2 }),
-    ] as never);
+  it('adds templates and creates the paralegal goal and project', async () => {
+    await db.commitments.bulkPut([project('g', 'Guardian'), project('p', 'Prospect Journal')] as never);
     await migratePlans();
     const g = await db.commitments.get('g');
     expect(g?.template?.length).toBe(GUARDIAN_TEMPLATE.length);
-    const s = await db.commitments.get('s');
-    expect(s).toMatchObject({ hours_per_week: 2.5, pause_for_articles: true, start_date: '2027-01-04' });
     const para = await db.commitments.get(PARALEGAL_PROJECT_ID);
     expect(para).toMatchObject({ hours_per_week: 2.5, pause_for_articles: true, goal_id: PORTFOLIO_GOAL_ID, start_date: '2027-01-04' });
     const goal = await db.goals.get(PORTFOLIO_GOAL_ID);
@@ -112,7 +99,7 @@ describe('thesis is school work', () => {
     await db.commitments.put(project('p-thesis', 'Thesis', { category: 'personal', area_id: AREA_IDS.writing }));
     await db.goals.put({ id: 'g-thesis', title: 'Finish the honors thesis', horizon: 'long', area_id: AREA_IDS.writing, steps: [] });
     await db.tasks.put({ id: 't-thesis', title: 'Thesis: chapter 2 notes', type: 'task', due_date: null, status: 'todo', area_id: AREA_IDS.writing });
-    await db.tasks.put({ id: 't-other', title: 'Substack post', type: 'task', due_date: null, status: 'todo', area_id: AREA_IDS.writing });
+    await db.tasks.put({ id: 't-other', title: 'Side writing', type: 'task', due_date: null, status: 'todo', area_id: AREA_IDS.writing });
     await db.meta.delete('migrated:thesis-school-v1');
     await migrateDefaults();
     const p = await db.commitments.get('p-thesis');
@@ -134,13 +121,14 @@ describe('law school plan', () => {
     await db.areas.bulkPut(DEFAULT_AREAS);
   });
 
-  it('adds the seven plans in priority order, in the right areas, once', async () => {
+  it('adds the plans in priority order, in the right areas, once', async () => {
     const { migrateLawSchoolPlan } = await import('../src/lib/seed');
     const { AREA_IDS } = await import('../src/core/defaults');
     const { lawPlanId, LAW_SCHOOL_PLAN } = await import('../src/core/templates');
     await migrateLawSchoolPlan();
     const goals = (await db.goals.toArray()).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
     expect(goals.map((g) => g.id)).toEqual(LAW_SCHOOL_PLAN.map((p) => lawPlanId(p.key)));
+    expect(goals.length).toBe(7);
     expect((await db.goals.get(lawPlanId('gpa')))?.area_id).toBe(AREA_IDS.academics);
     expect((await db.goals.get(lawPlanId('research-assistant')))?.area_id).toBe(AREA_IDS.career);
     expect((await db.goals.get(lawPlanId('thesis')))?.target_date).toBe('2027-03-12');
@@ -158,21 +146,52 @@ describe('law school plan', () => {
     expect(await db.goals.get(lawPlanId('thesis'))).toBeUndefined();
     const g = await db.goals.get('g-thesis');
     expect(g?.why).toBe('Mine');
-    expect(g?.steps.map((s) => s.text)).toEqual(['Read Hays', 'Turn in the current stage (due Fri 12 Mar)', 'Pick an undergraduate journal for a condensed version of the thesis']);
+    expect(g?.steps.map((s) => s.text).slice(0, 2)).toEqual(['Read Hays', 'Turn in the current stage (due Fri 12 Mar)']);
+    expect(g?.steps).toHaveLength(3);
   });
 });
 
-describe('Substack off for now', () => {
-  it('turns the Substack project off once, leaving other projects alone', async () => {
-    const { migrateSubstackOff } = await import('../src/lib/seed');
-    for (const t of [db.commitments, db.meta]) await t.clear();
-    await db.commitments.bulkPut([project('s', 'Substack', { category: 'personal', hours_per_week: 2.5 }), project('g', 'Guardian')] as never);
-    await migrateSubstackOff();
-    expect((await db.commitments.get('s'))?.active).toBe(false);
-    expect((await db.commitments.get('g'))?.active).toBe(true);
-    // Once: turn it back on yourself and it stays on.
-    await db.commitments.update('s', { active: true } as never);
-    await migrateSubstackOff();
-    expect((await db.commitments.get('s'))?.active).toBe(true);
+describe('law school plan, second version', () => {
+  const v1 = (key: string, extra: Partial<Goal> = {}): Goal => ({ id: `plan-law-${key}`, title: key, horizon: 'long', steps: [], sort: 9, ...extra });
+  beforeEach(async () => {
+    const { DEFAULT_AREAS } = await import('../src/core/defaults');
+    for (const t of [db.goals, db.areas, db.meta, db.commitments, db.tasks]) await t.clear();
+    await db.areas.bulkPut(DEFAULT_AREAS);
+  });
+
+  it('removes Substack and its tasks, folds journal pieces into the thesis, adds econ honors, re-orders', async () => {
+    const { migrateLawPlanV2 } = await import('../src/lib/seed');
+    const { LAW_PLAN_V1 } = await import('../src/core/templates');
+    await db.commitments.bulkPut([project('s', 'Substack', { category: 'personal' }), project('g', 'Guardian')] as never);
+    await db.tasks.bulkPut([
+      { id: 't1', title: 'Substack: Research', type: 'writing', due_date: null, status: 'todo', project_id: 's' },
+      { id: 't2', title: 'Guardian: Draft', type: 'writing', due_date: null, status: 'todo', project_id: 'g' },
+    ] as never);
+    await db.goals.bulkPut([
+      v1('gpa', { why: LAW_PLAN_V1.gpaWhy }),
+      v1('thesis', { title: LAW_PLAN_V1.thesisTitle, steps: [{ id: 'a', text: 'Turn in the current stage (due Fri 12 Mar)', done: true }, { id: 'b', text: LAW_PLAN_V1.thesisJournalStep, done: false }] }),
+      v1('research-assistant', { why: 'My own words', steps: [{ id: 'r1', text: 'one', done: true }, { id: 'r2', text: 'two', done: false }, { id: 'r3', text: 'three', done: false }] }),
+      v1('research-writing'),
+      v1('paralegal-job'),
+    ]);
+    await migrateLawPlanV2();
+    const live = async (t: 'commitments' | 'tasks' | 'goals', id: string) => { const r = await (db[t] as never as { get(id: string): Promise<{ deleted?: boolean } | undefined> }).get(id); return r && !r.deleted ? r : undefined; };
+    expect(await live('commitments', 's')).toBeUndefined();
+    expect(await live('tasks', 't1')).toBeUndefined();
+    expect(await live('commitments', 'g')).toBeDefined();
+    expect(await live('tasks', 't2')).toBeDefined();
+    expect(await live('goals', 'plan-law-research-writing')).toBeUndefined();
+    const thesis = await db.goals.get('plan-law-thesis');
+    expect(thesis?.title).toBe('Finish the history honors thesis well');
+    expect(thesis?.steps.map((s) => [s.id, s.done])).toEqual([['a', true], ['b', false]]);
+    expect(thesis?.steps[1].text).toMatch(/submit it to 2–3 undergraduate history journals/);
+    const ra = await db.goals.get('plan-law-research-assistant');
+    expect(ra?.why).toBe('My own words');
+    expect(ra?.steps.map((s) => s.text)).toEqual(['one', 'two', 'Aim for an econ professor who could later advise the Econ 191 senior essay', 'three']);
+    expect((await db.goals.get('plan-law-gpa'))?.why).toMatch(/3\.5 upper-division/);
+    const econ = await db.goals.get('plan-law-econ-honors');
+    expect(econ?.steps.length).toBe(5);
+    const order = (await db.goals.toArray()).filter((g) => !g.deleted).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).map((g) => g.id);
+    expect(order).toEqual(['plan-law-gpa', 'plan-law-thesis', 'plan-law-econ-honors', 'plan-law-research-assistant', 'plan-law-paralegal-job']);
   });
 });

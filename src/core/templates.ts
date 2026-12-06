@@ -1,5 +1,5 @@
 // Project templates: a list of steps that "Start…" turns into dated tasks, so
-// signing up for an article (or starting a Substack piece) puts every step on
+// signing up for an article puts every step on
 // the calendar at once. Each step is due `day` days after the start date.
 // Edit the steps in Setup › Projects; the defaults below are only a start.
 
@@ -23,14 +23,6 @@ export const PROSPECT_TEMPLATE: TemplateStep[] = [
   { title: 'Draft', day: 6, hours: 5, difficulty: 4, type: 'writing', main_push: true },
   { title: 'Revise for the editors', day: 7, hours: 1.5, difficulty: 3, type: 'writing', main_push: true },
   { title: 'Weekly edits', day: 14, hours: 1.5, difficulty: 2, type: 'writing', repeat_weekly_until_end: true },
-];
-
-/** Substack: a ~2,000-word researched piece every 3–4 weeks. */
-export const SUBSTACK_TEMPLATE: TemplateStep[] = [
-  { title: 'Pick the topic & gather sources', day: 2, hours: 1, difficulty: 2, type: 'writing' },
-  { title: 'Research', day: 9, hours: 4, difficulty: 3, type: 'writing' },
-  { title: 'Draft (~2,000 words)', day: 17, hours: 4, difficulty: 4, type: 'writing' },
-  { title: 'Edit & publish', day: 21, hours: 1.5, difficulty: 2, type: 'writing' },
 ];
 
 /** A litigation-first paralegal portfolio (criminal and torts), as goal steps to check off. */
@@ -62,11 +54,10 @@ export function portfolioGoal(id: string, areaId: string | null): Goal {
   };
 }
 
-/** The default template for a project, by its name (Guardian, Prospect, Substack). */
+/** The default template for a project, by its name (Guardian, Prospect). */
 export function defaultTemplateFor(name: string): TemplateStep[] | null {
   if (/guardian/i.test(name)) return GUARDIAN_TEMPLATE;
   if (/prospect/i.test(name)) return PROSPECT_TEMPLATE;
-  if (/substack/i.test(name)) return SUBSTACK_TEMPLATE;
   return null;
 }
 
@@ -137,29 +128,44 @@ interface PlanSeed {
 export const LAW_SCHOOL_PLAN: PlanSeed[] = [
   {
     key: 'gpa', title: 'Protect my GPA: grades come first every quarter', horizon: 'long', area: 'academics',
-    why: 'Law school plan, first priority. The biggest number I control for admissions, and every quarter is permanent. Nothing else comes at its expense.',
+    why: 'Law school plan, first priority. The biggest number I control for admissions, and every quarter is permanent. Business Economics honors also needs a 3.5 upper-division major GPA.',
     steps: ['Before spring quarter: decide whether to keep the Accounting minor (drop it if the courses are only for the title or put grades at risk)'],
   },
   {
-    key: 'thesis', title: 'Finish the honors thesis well', horizon: 'short', area: 'academics', target_date: '2027-03-12',
+    key: 'thesis', title: 'Finish the history honors thesis well', horizon: 'short', area: 'academics', target_date: '2027-03-12',
     why: 'Law school plan. My strongest letter writer, a writing sample, and a possible journal publication. At least 4 hours every week.',
-    steps: ['Turn in the current stage (due Fri 12 Mar)', 'Pick an undergraduate journal for a condensed version of the thesis'],
+    steps: [
+      'Turn in the current stage (due Fri 12 Mar)',
+      'Once it is done: submit it to 2–3 undergraduate history journals (e.g. Clio\'s Scroll, Yale Historical Review)',
+    ],
+  },
+  {
+    key: 'econ-honors', title: 'Econ honors (Business Economics), from fall 2027', horizon: 'long', area: 'academics',
+    why: 'Law school plan. A second honors project in a second field: another strong letter and an economics writing sample. Requires two honors sections, the Econ 191A/B Senior Essay Seminar (by application) and a 3.5 upper-division major GPA.',
+    steps: [
+      'Earn an A- or better in ECON 100A and 110B this winter (keeps the option of taking their honors sections later)',
+      'Ask an econ advisor (VAC) to confirm the honors requirements for my catalog year',
+      'Find out when the Econ 191A/B application opens and apply',
+      'Line up a likely 191 essay advisor (ideally through research assistant work in spring)',
+      'Take the two honors sections (from 100AH–CH, 110AH–BH, 120AH–CH)',
+    ],
+  },
+  {
+    key: 'research-assistant', title: 'Get a research assistant position with a professor', horizon: 'short', area: 'career',
+    why: 'Law school plan. Research experience, a second strong letter writer, and networking. Spring or summer 2027, between the two honors projects, a few hours a week.',
+    steps: [
+      'Ask Mark Hendrickson whether a colleague needs research help (legal, economic or business history)',
+      'Browse profiles.ucsd.edu for faculty working on antitrust, regulation or economic history',
+      'Aim for an econ professor who could later advise the Econ 191 senior essay',
+      'Read the Faculty Mentor Program page on the Undergraduate Research Hub site (10+ h a week)',
+      'Subscribe to the Undergraduate Research Hub newsletter',
+      'Once a professor is interested: ask whether it is paid, for course credit (199) or volunteer',
+    ],
   },
   {
     key: 'paralegal-job', title: 'Land a part-time paralegal job', horizon: 'short', area: 'career',
     why: 'Law school plan. Real legal work now, then full-time in the gap year: better letters and personal statement material. Favor a job where attorneys hand over real drafting and research over a big name.',
     steps: [],
-  },
-  {
-    key: 'research-assistant', title: 'Get a research assistant position with a professor', horizon: 'short', area: 'career',
-    why: 'Law school plan. Research experience, a second strong letter writer, and networking. Likely starting spring or summer once the job schedule is clear, a few hours a week.',
-    steps: [
-      'Ask Mark Hendrickson whether a colleague needs research help (legal, economic or business history)',
-      'Browse profiles.ucsd.edu for faculty working on antitrust, regulation or economic history',
-      'Read the Faculty Mentor Program page on the Undergraduate Research Hub site (10+ h a week)',
-      'Subscribe to the Undergraduate Research Hub newsletter',
-      'Once a professor is interested: ask whether it is paid, for course credit (199) or volunteer',
-    ],
   },
   {
     key: 'lsat-diagnostic', title: 'Take one timed practice LSAT in 2027', horizon: 'long', area: 'career',
@@ -174,12 +180,15 @@ export const LAW_SCHOOL_PLAN: PlanSeed[] = [
       'Decide whether to apply for Guardian editor when applications open',
     ],
   },
-  {
-    key: 'research-writing', title: 'Write 1–2 serious research pieces a year for undergraduate journals', horizon: 'long', area: 'writing',
-    why: 'Law school plan. Aim them at journals and keep them off Substack until they are placed; Substack is for shorter pieces when I feel like it.',
-    steps: ['Check the current calls for the Columbia Undergraduate Law Review, Penn Undergraduate Law Journal and Brown JPPE'],
-  },
 ];
+
+/** Old wording from the first version of the plan, so the update only changes what you haven't edited. */
+export const LAW_PLAN_V1 = {
+  gpaWhy: 'Law school plan, first priority. The biggest number I control for admissions, and every quarter is permanent. Nothing else comes at its expense.',
+  thesisTitle: 'Finish the honors thesis well',
+  thesisJournalStep: 'Pick an undergraduate journal for a condensed version of the thesis',
+  raWhy: 'Law school plan. Research experience, a second strong letter writer, and networking. Likely starting spring or summer once the job schedule is clear, a few hours a week.',
+};
 
 export const lawPlanId = (key: string) => `plan-law-${key}`;
 

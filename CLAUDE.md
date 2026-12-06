@@ -26,14 +26,15 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   Guardian (Mon 15:30–16:00) and Prospect Journal (Mon 18:15–19:15) are already routines.
 - Goals: he wants long-term + short-term goals (career, academics, writing, piano, singing, others)
   broken into checkable steps; possible "part of" link from short-term to long-term goals (offered, not built).
-- Law school plan (2026-12-06): seven entries in Goals, ids `plan-law-*` (`LAW_SCHOOL_PLAN` in
-  `src/core/templates.ts`, added once by `migrateLawSchoolPlan`): GPA, thesis (merged into an existing thesis
-  goal if he had one), paralegal job, research assistant, one practice LSAT in 2027, Guardian/Prospect kept light,
-  1–2 journal pieces a year. He wants *plans he can carry out*, not goals: next step is breaking each one into
-  concrete steps with him.
-- Substack: turned off 2026-12-06 (`migrateSubstackOff`, project `active: false`) so GPA and the thesis come first;
-  he can turn it back on in Setup › Projects. Offered: fold the "1–2 journal pieces" plan into the thesis
-  (a condensed thesis as the journal submission) — waiting on his answer.
+- Law school plan (2026-12-06, v2): entries in Goals, ids `plan-law-*` (`LAW_SCHOOL_PLAN` in
+  `src/core/templates.ts`; `migrateLawSchoolPlan` then `migrateLawPlanV2`). Priority order: GPA, history honors
+  thesis (due 12 Mar 2027; may be merged into his own thesis goal; last step = submit it to history journals),
+  Econ honors from fall 2027 (Business Economics: two honors sections + Econ 191A/B by application + 3.5 upper-div
+  major GPA; confirm with VAC), research assistant (spring/summer 2027, ideally a future 191 advisor), then
+  paralegal job, one practice LSAT in 2027, Guardian/Prospect kept light. He wants *plans he can carry out*, not
+  goals: next step is breaking each one into concrete steps with him. He was unsure about keeping the last three.
+- Substack: removed entirely 2026-12-06 (project, tasks, template, docs). Don't bring it back unless he asks.
+- History honors thesis finishes winter 2027; he hopes to do econ honors in fall 2027.
 - When he says he's done changing things: one tutorial PDF organized by task (adding events, tasks, routines,
   planner rules, warnings and fixes, test drive, menu bar and widgets).
 - Mac menu bar app needs a rebuild (`mac/build.sh`) to show 24-hour times.

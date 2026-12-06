@@ -140,7 +140,7 @@ describe('scheduling', () => {
 
   it('gives up personal time when a school task is due within 2 days', () => {
     const school = task({ id: 's', title: 'Problem set 4', course_id: 'math', due_date: '2027-01-13', est_min: 300, difficulty: 3 });
-    const personal = task({ id: 'g', title: 'Substack post', area_id: AREA_IDS.writing, due_date: '2027-02-05', est_min: 120, difficulty: 2 });
+    const personal = task({ id: 'g', title: 'Side writing', area_id: AREA_IDS.writing, due_date: '2027-02-05', est_min: 120, difficulty: 2 });
     const r = run(snapshot([school, personal]), '2027-01-12');
     expect(r.upserts.filter((u) => u.task_id === 'g')).toHaveLength(0);
   });

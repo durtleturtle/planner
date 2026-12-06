@@ -22,7 +22,7 @@ const meetings = [
 ];
 const projects: Commitment[] = [
   { id: 'thesis', name: 'Thesis', category: 'class', focus: 'drafting', hours_per_week: 4, days: [], preferred: 'afternoon', active: true, end_date: '2027-03-12' },
-  { id: 'sub', name: 'Substack', category: 'personal', focus: 'drafting', hours_per_week: 2, days: [], preferred: 'any', active: true },
+  { id: 'sub', name: 'Side project', category: 'personal', focus: 'drafting', hours_per_week: 2, days: [], preferred: 'any', active: true },
   { id: 'club', name: 'Club work', category: 'club', focus: 'mixed', hours_per_week: 2, days: [], preferred: 'any', active: true },
   { id: 'guardian', name: 'Guardian', category: 'class', focus: 'drafting', hours_per_week: 0, days: [], preferred: 'any', active: true },
 ];
@@ -52,7 +52,7 @@ describe('projects', () => {
   it('gives each project its weekly minimum on weekdays, never in the evening', () => {
     const { blocks, minutes } = week(snap(), '2027-01-10', '2027-01-16');
     expect(minutes('Thesis')).toBeGreaterThanOrEqual(240);
-    expect(minutes('Substack')).toBeGreaterThanOrEqual(120);
+    expect(minutes('Side project')).toBeGreaterThanOrEqual(120);
     expect(minutes('Club work')).toBeGreaterThanOrEqual(120);
     for (const b of blocks) {
       expect(isWeekend(b.date)).toBe(false);
@@ -85,20 +85,20 @@ describe('the crunch ladder', () => {
     Object.fromEntries(run(snap(bigLoad(load)), '2027-01-12').plan.summary.projects!.map((p) => [p.name, p.status]));
 
   it('normal weeks keep every minimum on weekdays', () => {
-    expect(status(600)).toMatchObject({ Thesis: 'normal', Substack: 'normal', 'Club work': 'normal' });
+    expect(status(600)).toMatchObject({ Thesis: 'normal', 'Side project': 'normal', 'Club work': 'normal' });
   });
   // Class work due Friday: its overflow can't use the weekend, so it takes weeknight evenings.
   const midweek = (load: number) =>
     Object.fromEntries(run(snap(bigLoad(load).map((x) => ({ ...x, due_date: '2027-01-15' }))), '2027-01-12')
       .plan.summary.projects!.map((p) => [p.name, p.status]));
   it('a tight week moves personal and club minimums to the weekend; class-level work stays', () => {
-    expect(midweek(900)).toMatchObject({ Thesis: 'normal', Substack: 'weekend', 'Club work': 'weekend' });
+    expect(midweek(900)).toMatchObject({ Thesis: 'normal', 'Side project': 'weekend', 'Club work': 'weekend' });
   });
   it('an overloaded week drops the minimums', () => {
-    expect(midweek(1500)).toMatchObject({ Thesis: 'dropped', Substack: 'dropped', 'Club work': 'dropped' });
+    expect(midweek(1500)).toMatchObject({ Thesis: 'dropped', 'Side project': 'dropped', 'Club work': 'dropped' });
   });
   it('class work gets first claim on the weekend hours; personal minimums yield', () => {
-    expect(status(1200)).toMatchObject({ Thesis: 'normal', Substack: 'dropped', 'Club work': 'dropped' });
+    expect(status(1200)).toMatchObject({ Thesis: 'normal', 'Side project': 'dropped', 'Club work': 'dropped' });
   });
   it('never plans past 10 pm, however behind you are', () => {
     for (const load of [1500, 2600, 5000]) {
@@ -161,7 +161,7 @@ describe('article weeks', () => {
 
   it("pauses projects set to pause in a week with an article's main push", () => {
     const { minutes } = week(snap([draft], { commitments: pausing }), '2027-01-10', '2027-01-16');
-    expect(minutes('Substack')).toBe(0);
+    expect(minutes('Side project')).toBe(0);
     expect(minutes('Club work')).toBeGreaterThan(0); // not set to pause
     expect(minutes('Guardian')).toBeGreaterThanOrEqual(180);
     const r = run(snap([draft], { commitments: pausing }), '2027-01-12');
@@ -170,12 +170,12 @@ describe('article weeks', () => {
 
   it('the next week, with the draft done, the project is back', () => {
     const { minutes } = week(snap([{ ...draft, status: 'done' }], { commitments: pausing }), '2027-01-17', '2027-01-23');
-    expect(minutes('Substack')).toBeGreaterThan(0);
+    expect(minutes('Side project')).toBeGreaterThan(0);
   });
 
   it('a task that is not the main push does not pause anything', () => {
     const edits = { ...draft, id: 'ge', title: 'Guardian: edits', main_push: false, est_min: 40 };
     const { minutes } = week(snap([edits], { commitments: pausing }), '2027-01-10', '2027-01-16');
-    expect(minutes('Substack')).toBeGreaterThan(0);
+    expect(minutes('Side project')).toBeGreaterThan(0);
   });
 });
