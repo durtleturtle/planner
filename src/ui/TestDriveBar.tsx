@@ -45,8 +45,8 @@ export function TestDriveBar({ now }: { now: { date: string; minute: number } })
           <span className="small"><b>{fmtDay(now.date)}, {fmtTime(now.minute, true)}</b> <span className="faint">· {scTitle ?? 'practice copy, never synced'}</span></span>
           <span className="grow" />
           <button className="btn sm" disabled={busy} onClick={() => moveClock(60)} title="Move the practice clock forward an hour">+1 hour</button>
-          <button className="btn sm" disabled={busy} title="Tick off every work block planned for today"
-            onClick={() => run(async () => toast(`${await doTodaysBlocks()} blocks ticked off`))}>Do today's blocks</button>
+          <button className="btn sm" disabled={busy} title="Follow today's plan: tick every work block, and tick tasks done when today finishes them"
+            onClick={() => run(async () => { const r = await doTodaysBlocks(); toast(`${r.blocks} blocks ticked off${r.tasks ? `, ${r.tasks} task${r.tasks > 1 ? 's' : ''} done` : ''}`); })}>Do today's blocks</button>
           <button className="btn sm primary" disabled={busy} title="Like the 10 pm cloud run: plan tomorrow and show the notification"
             onClick={() => run(async () => setMsg(await tonight()))}><Icon name="clock" size={16} />Tonight 10 pm</button>
           <button className="btn sm" disabled={busy} onClick={() => run(nextMorning)}>Next morning</button>
@@ -101,7 +101,8 @@ export function TestDriveBar({ now }: { now: { date: string; minute: number } })
           </div>
           <div className="card soft small">
             <b>How to drive it:</b> <b>Tonight 10 pm</b> plans tomorrow and shows the notification · <b>Next morning</b> moves to 8 am
-            with that plan on Today · tick blocks yourself or <b>Do today's blocks</b> · skip some to see what happens · <b>+1 hour</b>
+            with that plan on Today · tick blocks yourself or <b>Do today's blocks</b> (also ticks a task done when today finishes it; ticking
+            only a block's circle doesn't finish the task) · skip some to see what happens · <b>+1 hour</b>
             moves the clock · <b>Re-plan</b> on Today works as usual (it plans from the practice clock's time) · <b>Reset</b> puts
             everything back to the start of the scenario.
           </div>

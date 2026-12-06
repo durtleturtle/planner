@@ -134,6 +134,25 @@ describe('test drive', () => {
     expect(mins).toBeGreaterThanOrEqual(240 + 120);
   });
 
+  it("Guardian week: ticking only the blocks (not the tasks) still gets the draft done before Friday", async () => {
+    await loadScenario('article');
+    const draft = (await db.tasks.toArray()).find((t) => /Research & write the draft/.test(t.title))!;
+    let draftMin = 0;
+    for (let i = 0; i < 4; i++) {
+      await nextMorning();
+      const today = await blocks(appNow().date);
+      draftMin += today.filter((b) => b.task_id === draft.id).reduce((a, b) => a + (b.end_min ?? 0) - (b.start_min ?? 0), 0);
+      // Tick the blocks only, like the circles on the calendar.
+      for (const b of today) await db.events.update(b.id, { done: true });
+      await tonight();
+    }
+    // Mon-Thu covered the draft; the 15-minute requests step didn't come back every day.
+    expect(draftMin).toBeGreaterThanOrEqual(180);
+    const requests = (await db.events.toArray()).filter((e) => !e.deleted && e.source === 'planner' && /Send interview/.test(e.title));
+    expect(requests.length).toBe(1);
+    expect((await planFor('2027-01-15')).summary.atRisk).toEqual([]);
+  });
+
   it('Guardian week: Substack and paralegal practice pause', async () => {
     await loadScenario('article');
     const s = (await planFor('2027-01-11')).summary;
@@ -147,7 +166,7 @@ describe('test drive', () => {
     // Monday morning, follow the plan, then 10 pm.
     await nextMorning();
     expect(appNow().date).toBe('2027-01-11');
-    expect(await doTodaysBlocks()).toBeGreaterThan(0);
+    expect((await doTodaysBlocks()).blocks).toBeGreaterThan(0);
     const msg = await tonight();
     expect(appNow()).toEqual({ date: '2027-01-11', minute: 22 * 60 });
     expect(msg.title.length).toBeGreaterThan(0);

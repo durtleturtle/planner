@@ -89,8 +89,12 @@ is due within 2 days.
 - **Papers over 4 hours** are split into stages: Research 25% → Outline 15% →
   Draft 40% → Revise 20%. Draft starts the day after research and outline, and
   revise starts the day after the draft.
-- **Dependencies:** a task set to come "after" another isn't scheduled until
-  the day after that one is finished.
+- **Dependencies:** a task set to come "after" another starts the day after
+  that one is finished, or once all of its planned time is done even if you
+  haven't ticked it yet.
+- **Planned time used up but not ticked:** a task under an hour (or already
+  1.5× past its estimate) gets nothing more and waits in "Check off today"; a
+  longer one gets 25% more time.
 - **If the time doesn't fit:** work is pulled earlier than S where there's room,
   then 8–10 pm evenings are used, and weekends come last.
 

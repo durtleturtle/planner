@@ -200,6 +200,7 @@ export function planDay(input: PlanInput): PlanResult {
   const predictedById = new Map<string, number>();
   const lastItemOfTask = new Map<string, string>();
   const openTaskIds = new Set(tasks.filter((t) => t.status !== 'done').map((t) => t.id));
+  const workDone = new Set<string>(); // all planned time done, just not ticked
   for (const t of tasks) {
     if (t.status === 'done') continue;
     const est = estimateTotal(t, s, courses, learned);
@@ -212,8 +213,15 @@ export function planDay(input: PlanInput): PlanResult {
     // time, there's nothing left to plan (no "Overdue", no extra time).
     const reviewKind = est.kind === 'exam' || est.kind === 'midterm' || est.kind === 'quiz';
     if (reviewKind && ((t.due_date && t.due_date < planDate) || remaining <= 10)) continue;
-    // Planned time is used up but you didn't mark it done: assume a bit more.
-    if (remaining <= 10) remaining = Math.max(15, r5(est.minutes * 0.25));
+    // Planned time is used up but you didn't mark it done. A short task (under an
+    // hour), or one already 1.5x past its estimate, gets nothing more: it waits in
+    // "Check off today" for your tick. A longer one gets a bit more time. Either way,
+    // steps that come after it no longer wait on it.
+    if (remaining <= 10) {
+      workDone.add(t.id);
+      if (est.minutes < 60 || doneMin >= est.minutes * 1.5) continue;
+      remaining = Math.max(15, r5(est.minutes * 0.25));
+    }
     remaining = r5(remaining);
     if (t.due_date && t.due_date < now.date && !t.urgent && remaining <= 0) continue;
     const kind = est.kind;
@@ -280,7 +288,7 @@ export function planDay(input: PlanInput): PlanResult {
   }
   // "After" links between tasks: start the day after the earlier one is finished.
   for (const t of tasks) {
-    if (t.status === 'done' || !t.after_id || !openTaskIds.has(t.after_id)) continue;
+    if (t.status === 'done' || !t.after_id || !openTaskIds.has(t.after_id) || workDone.has(t.after_id)) continue;
     const pred = lastItemOfTask.get(t.after_id);
     if (!pred) continue;
     const firstOwn = items.find((i) => i.taskId === t.id && !i.after.length);

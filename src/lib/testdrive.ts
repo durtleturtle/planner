@@ -230,11 +230,28 @@ export function moveClock(minutes: number): void {
 }
 
 /** Tick off every work block planned for today, as if you followed the plan. */
-export async function doTodaysBlocks(): Promise<number> {
+/**
+ * Follow today's plan: tick every work block, and tick a task done when today's
+ * blocks finish it (the plan says nothing is left), as you would.
+ */
+export async function doTodaysBlocks(): Promise<{ blocks: number; tasks: number }> {
   const now = testClock() ?? appNow();
   const blocks = (await db.events.toArray()).filter((e) => !e.deleted && e.source === 'planner' && e.calendar === 'work' && e.date === now.date && !e.done);
   for (const b of blocks) await patch('events', b.id, { done: true });
-  return blocks.length;
+  const plan = (await db.plans.toArray()).find((p) => !p.deleted && p.date === now.date);
+  const left = new Map<string, number>();
+  for (const x of plan?.summary.tasks ?? []) {
+    const id = x.id.split('#')[0];
+    left.set(id, Math.max(left.get(id) ?? 0, x.remainingAfter));
+  }
+  let tasks = 0;
+  for (const [id, rem] of left) {
+    const t = await db.tasks.get(id);
+    if (rem > 0 || !t || t.deleted || t.status === 'done') continue;
+    await patch('tasks', id, { status: 'done', done_at: new Date().toISOString() });
+    tasks++;
+  }
+  return { blocks: blocks.length, tasks };
 }
 
 export const dayName = (d: ISODate) => weekday(d);
