@@ -195,3 +195,26 @@ describe('law school plan, second version', () => {
     expect(order).toEqual(['plan-law-gpa', 'plan-law-thesis', 'plan-law-econ-honors', 'plan-law-research-assistant', 'plan-law-paralegal-job']);
   });
 });
+
+describe('paralegal job plan', () => {
+  it('fills in the steps, adds the January outreach tasks in order, once', async () => {
+    const { migrateParalegalJobPlan } = await import('../src/lib/seed');
+    const { DEFAULT_AREAS, AREA_IDS } = await import('../src/core/defaults');
+    const { LAW_PLAN_V1, PARALEGAL_JOB_STEPS, PARALEGAL_OUTREACH_TASKS } = await import('../src/core/templates');
+    for (const t of [db.goals, db.areas, db.meta, db.tasks]) await t.clear();
+    await db.areas.bulkPut(DEFAULT_AREAS);
+    await db.goals.put({ id: 'plan-law-paralegal-job', title: 'Land a part-time paralegal job', horizon: 'short', why: LAW_PLAN_V1.paralegalWhy, steps: [{ id: 'm', text: 'My step', done: true }] });
+    await migrateParalegalJobPlan();
+    const g = await db.goals.get('plan-law-paralegal-job');
+    expect(g?.steps.map((s) => s.text)).toEqual(['My step', ...PARALEGAL_JOB_STEPS]);
+    expect(g?.why).toMatch(/never posted/);
+    const tasks = await db.tasks.toArray();
+    expect(tasks.map((t) => t.id).sort()).toEqual(PARALEGAL_OUTREACH_TASKS.map((t) => t.id).sort());
+    const send = await db.tasks.get('task-para-send');
+    expect(send).toMatchObject({ after_id: 'task-para-letters', start_date: '2027-01-04', due_min: 23 * 60 + 59, area_id: AREA_IDS.career });
+    // Once: delete a task yourself and it stays deleted.
+    await db.tasks.delete('task-para-sdpa');
+    await migrateParalegalJobPlan();
+    expect(await db.tasks.get('task-para-sdpa')).toBeUndefined();
+  });
+});

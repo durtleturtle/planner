@@ -121,6 +121,37 @@ interface PlanSeed {
   steps: string[];
 }
 
+/** The paralegal job search: cold outreach to small firms, plus other routes. */
+export const PARALEGAL_JOB_STEPS: string[] = [
+  'Finish two work samples: the IRAC brief and the research memo',
+  'Write the outreach email and cover letter',
+  'List 30–40 small firms (personal injury, family law, criminal defense, estate planning) around UTC, La Jolla, Sorrento Valley and downtown',
+  'Optional: send a small first batch before mid-December',
+  'Send the main batch, 4–8 Jan',
+  'Follow up after a week; phone the firms that haven\'t replied',
+  'Check UCSD Handshake and the career center',
+  'Contact one or two legal staffing agencies',
+  'Look into the San Diego Paralegal Association (fee, whether a recent certificate graduate qualifies) and go to one event',
+  'Ask legal aid organizations and the court self-help centers about volunteer or part-time work',
+];
+
+/** Dated tasks for the January outreach push (each due by 23:59 on its day). */
+export const PARALEGAL_OUTREACH_TASKS: { id: string; title: string; type: Task['type']; hours: number; difficulty: 1 | 2 | 3 | 4 | 5; due: ISODate; start?: ISODate; after?: string }[] = [
+  { id: 'task-para-sdpa', title: 'Paralegal job: check San Diego Paralegal Association membership (fee, eligibility)', type: 'task', hours: 0.25, difficulty: 1, due: '2026-12-18' },
+  { id: 'task-para-samples', title: 'Paralegal job: finish two work samples (IRAC brief, research memo)', type: 'writing', hours: 6, difficulty: 3, due: '2027-01-03' },
+  { id: 'task-para-firms', title: 'Paralegal job: list 30–40 small firms to email', type: 'task', hours: 2, difficulty: 2, due: '2027-01-03' },
+  { id: 'task-para-letters', title: 'Paralegal job: write the outreach email and cover letter', type: 'writing', hours: 2, difficulty: 3, due: '2027-01-03' },
+  { id: 'task-para-send', title: 'Paralegal job: send the main outreach batch', type: 'task', hours: 2, difficulty: 2, due: '2027-01-08', start: '2027-01-04', after: 'task-para-letters' },
+  { id: 'task-para-follow', title: 'Paralegal job: follow up (email, then phone firms with no reply)', type: 'task', hours: 1, difficulty: 2, due: '2027-01-15', start: '2027-01-13', after: 'task-para-send' },
+];
+
+export function paralegalOutreachTasks(areaId: string | null): Task[] {
+  return PARALEGAL_OUTREACH_TASKS.map((t): Task => ({
+    id: t.id, title: t.title, type: t.type, status: 'todo', difficulty: t.difficulty, est_min: Math.round(t.hours * 60),
+    due_date: t.due, due_min: 23 * 60 + 59, start_date: t.start ?? null, after_id: t.after ?? null, area_id: areaId,
+  }));
+}
+
 /**
  * Dec 2026: the law school plan, in priority order (sort 1–7). Each one is a
  * plan to carry out, not an aspiration; steps get filled in as each is broken down.
@@ -164,8 +195,8 @@ export const LAW_SCHOOL_PLAN: PlanSeed[] = [
   },
   {
     key: 'paralegal-job', title: 'Land a part-time paralegal job', horizon: 'short', area: 'career',
-    why: 'Law school plan. Real legal work now, then full-time in the gap year: better letters and personal statement material. Favor a job where attorneys hand over real drafting and research over a big name.',
-    steps: [],
+    why: 'Law school plan. Real legal work now, then full-time in the gap year: better letters and personal statement material. Most small-firm jobs are never posted, so email firms directly and ask about paralegal, legal assistant, legal secretary or file clerk work. Main push the first week of January. Favor a job where attorneys hand over real drafting and research over a big name.',
+    steps: PARALEGAL_JOB_STEPS,
   },
   {
     key: 'lsat-diagnostic', title: 'Take one timed practice LSAT in 2027', horizon: 'long', area: 'career',
@@ -184,6 +215,7 @@ export const LAW_SCHOOL_PLAN: PlanSeed[] = [
 
 /** Old wording from the first version of the plan, so the update only changes what you haven't edited. */
 export const LAW_PLAN_V1 = {
+  paralegalWhy: 'Law school plan. Real legal work now, then full-time in the gap year: better letters and personal statement material. Favor a job where attorneys hand over real drafting and research over a big name.',
   gpaWhy: 'Law school plan, first priority. The biggest number I control for admissions, and every quarter is permanent. Nothing else comes at its expense.',
   thesisTitle: 'Finish the honors thesis well',
   thesisJournalStep: 'Pick an undergraduate journal for a condensed version of the thesis',

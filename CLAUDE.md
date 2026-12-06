@@ -33,6 +33,9 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   major GPA; confirm with VAC), research assistant (spring/summer 2027, ideally a future 191 advisor), then
   paralegal job, one practice LSAT in 2027, Guardian/Prospect kept light. He wants *plans he can carry out*, not
   goals: next step is breaking each one into concrete steps with him. He was unsure about keeping the last three.
+- Paralegal job (2026-12-06, `migrateParalegalJobPlan`): plan steps `PARALEGAL_JOB_STEPS` + dated tasks
+  `task-para-*` (`PARALEGAL_OUTREACH_TASKS`): SDPA check by 18 Dec; samples, firm list, email/cover letter by 3 Jan;
+  send the main batch 4–8 Jan; follow up 13–15 Jan. He writes the email and cover letter himself.
 - Substack: removed entirely 2026-12-06 (project, tasks, template, docs). Don't bring it back unless he asks.
 - History honors thesis finishes winter 2027; he hopes to do econ honors in fall 2027.
 - When he says he's done changing things: one tutorial PDF organized by task (adding events, tasks, routines,

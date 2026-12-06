@@ -1,7 +1,7 @@
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, lawPlanId, lawSchoolPlans, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
+import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, lawPlanId, lawSchoolPlans, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
 import type { Commitment, Goal, Task, TemplateStep } from '../core/types';
 import { db, getMeta, setMeta } from './db';
 import { patch, remove, save } from './repo';
@@ -33,6 +33,7 @@ export async function migrateDefaults(): Promise<void> {
   await migratePlans();
   await migrateLawSchoolPlan();
   await migrateLawPlanV2();
+  await migrateParalegalJobPlan();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -252,4 +253,26 @@ export async function migrateLawPlanV2(): Promise<void> {
 
   if (writes.size) await save('goals', [...writes.values()], true);
   await setMeta('migrated:law-plan-v2', true);
+}
+
+/**
+ * Dec 2026: the paralegal job search. Steps for the plan in Goals (cold outreach
+ * to small firms, plus Handshake, staffing agencies, the San Diego Paralegal
+ * Association and legal aid) and dated tasks for the January push. Adds only
+ * what's missing. Runs once.
+ */
+export async function migrateParalegalJobPlan(): Promise<void> {
+  if (await getMeta<boolean>('migrated:paralegal-job-v1', false)) return;
+  const career = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+  const plan = await db.goals.get(lawPlanId('paralegal-job'));
+  if (plan && !plan.deleted) {
+    const have = new Set(plan.steps.map((s) => s.text));
+    const extra = PARALEGAL_JOB_STEPS.filter((t) => !have.has(t)).map((text, i) => ({ id: `${plan.id}:j${i + 1}`, text, done: false }));
+    const fresh = lawSchoolPlans({ academics: null, career, writing: null }).find((g) => g.id === plan.id)!;
+    await save('goals', { ...plan, steps: [...plan.steps, ...extra], done: false, why: plan.why === LAW_PLAN_V1.paralegalWhy ? fresh.why : plan.why }, true);
+  }
+  const tasks: Task[] = [];
+  for (const t of paralegalOutreachTasks(career)) if (!(await db.tasks.get(t.id))) tasks.push(t);
+  if (tasks.length) await save('tasks', tasks, true);
+  await setMeta('migrated:paralegal-job-v1', true);
 }
