@@ -15,3 +15,4 @@ export * from './feed';
 export * from './queue';
 export * from './templates';
 export * from './notify';
+export * from './sessions';

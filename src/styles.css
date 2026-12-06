@@ -293,6 +293,7 @@ button.item:hover { background: var(--bg-soft); }
 .ag.missed .bar { background: #d93025 !important; }
 .ag.missed :is(.tag, .chip) { filter: grayscale(1); opacity: .7; }
 @media (prefers-color-scheme: dark) { .ag.ag.missed { background: #2a2a2c; } }
+.seq { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; margin-right: 4px; padding: 0 3px; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 10px; font-weight: 700; vertical-align: 1px; }
 .moved-tag { display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px; background: #fde7e7; color: #c4271e; font-size: 10px; font-weight: 700; letter-spacing: .02em; vertical-align: 1px; }
 @media (prefers-color-scheme: dark) {
   .ev.missed, .ev.missed.planner { background: repeating-linear-gradient(135deg, #2a2a2c, #2a2a2c 8px, #232325 8px, #232325 16px); color: #8e8e93; }

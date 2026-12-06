@@ -1,3 +1,4 @@
+import { sessionNumbers } from '../core/sessions';
 import { useMemo, useState } from 'react';
 import {
   addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, orderedDays, startOfMonth, startOfWeek,
@@ -81,6 +82,12 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const limit = addDays(now.date, weeks * 7);
   // Always the full reach (shared with the Tasks page); this view shows its part.
   const outline = useOutline(snap, now, showOutline && weeks && rangeEnd > now.date ? limit : null);
+  // Session numbers: a task's blocks in order, carrying on into the outline.
+  const seq = useMemo(() => sessionNumbers(snap.events, now, (outline?.days ?? []).filter((d) => !d.real).flatMap((d) => d.blocks)
+    .filter((b) => b.start_min != null)
+    .map((b) => ({ key: 'outline:' + b.id, task_id: b.task_id, title: b.title, date: b.date, start_min: b.start_min!, end_min: b.end_min ?? b.start_min! })),
+    withDefaults(snap.settings?.data).weekStart),
+  [snap.events, now.date, now.minute, outline, snap.settings]);
   const projected: Occurrence[] = useMemo(() => {
     if (!outline) return [];
     return outline.days
@@ -166,7 +173,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
       {view === 'week' ? (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <TimeGrid days={days} items={shown.filter((o) => o.start_min != null)} allDay={allDay} today={now.date}
-            nowMinute={now.minute} onOpen={openOcc} onEmpty={onNewEvent} noClass={noClass}
+            nowMinute={now.minute} onOpen={openOcc} onEmpty={onNewEvent} noClass={noClass} seq={seq}
             onToggle={(o) => o.eventId && patch('events', o.eventId, { done: !o.done })}
             startHour={6} endHour={23} hourHeight={phone ? 44 : 46} />
         </div>

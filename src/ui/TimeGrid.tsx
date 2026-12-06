@@ -27,6 +27,8 @@ interface Props {
   onOpen: (o: Occurrence) => void;
   onToggle?: (o: Occurrence) => void;
   onEmpty?: (date: ISODate, minute: number) => void;
+  /** Session numbers for work blocks (event id, or the outline key), when a task has several. */
+  seq?: Map<string, number>;
 }
 
 /** Lay out overlapping events side by side. */
@@ -62,7 +64,7 @@ function lanes(items: Occurrence[]) {
 
 export function TimeGrid({
   days, items, allDay, today, nowMinute, startHour: wantStart = 6, endHour = 23, hourHeight = 48, showHeader = true,
-  noClass, onOpen, onToggle, onEmpty,
+  noClass, onOpen, onToggle, onEmpty, seq,
 }: Props) {
   // Start early enough to show the earliest block (a 5:30 workout), so nothing is drawn above the grid.
   const earliest = Math.min(...items.filter((o) => o.start_min != null).map((o) => o.start_min!), wantStart * 60);
@@ -170,6 +172,9 @@ export function TimeGrid({
                       title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}${missed ? (d < today ? ' · not done, moved to a new time' : ' · not done; the next plan gives it a new time') : ''}`}>
                       <div className={`t ${lines > 1 ? 'wrap' : 'ellipsis'}`}
                         style={{ paddingRight: isWork && onToggle ? 22 : 0, ['--lines' as string]: lines }}>
+                        {!missed && seq?.get(o.projected ? o.key : o.eventId ?? '') && (
+                          <span className="seq" title="Session number for this task">{seq.get(o.projected ? o.key : o.eventId ?? '')}</span>
+                        )}
                         {missed && <span className="moved-tag">{lines > 1 || h > 40 ? (d < today ? '↻ moved' : 'missed') : d < today ? '↻' : '!'}</span>}
                         <Tagged title={o.title} tag={o.tag} label={o.label} color={idc} />
                       </div>

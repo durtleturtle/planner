@@ -1,0 +1,46 @@
+// Numbers the planner's work blocks for each task (1, 2, 3 …) so several blocks
+// with the same title read as sessions of one task, not repeats. Blocks you
+// missed don't get a number (they show "moved"); the outline's guesses carry on
+// the count after the real plan. A task with a single block gets no number.
+// Weekly project time (thesis, Substack…) is numbered within each week.
+
+import { startOfWeek } from './dates';
+import type { CalEvent, ISODate } from './types';
+
+export interface SessionBlock {
+  /** The event id, or "outline:<id>" for an outline block. */
+  key: string;
+  task_id?: string | null;
+  title: string;
+  date: ISODate;
+  start_min: number;
+  end_min: number;
+  done?: boolean;
+}
+
+export function sessionNumbers(
+  events: CalEvent[],
+  now: { date: ISODate; minute: number },
+  outline: SessionBlock[] = [],
+  weekStart: 'Sun' | 'Mon' = 'Sun',
+): Map<string, number> {
+  const missed = (b: SessionBlock) => !b.done && (b.date < now.date || (b.date === now.date && b.end_min <= now.minute));
+  const real: SessionBlock[] = events
+    .filter((e) => !e.deleted && e.source === 'planner' && e.calendar === 'work' && e.start_min != null)
+    .map((e) => ({ key: e.id, task_id: e.task_id, title: e.title, date: e.date, start_min: e.start_min!, end_min: e.end_min ?? e.start_min!, done: e.done }));
+  const groups = new Map<string, SessionBlock[]>();
+  const add = (b: SessionBlock) => {
+    const k = b.task_id ? `${b.task_id}|${b.title}` : `week|${b.title}|${startOfWeek(b.date, weekStart)}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(b);
+  };
+  real.filter((b) => !missed(b)).forEach(add);
+  // Outline guesses (days without a real plan yet) come after the real plan.
+  outline.forEach(add);
+  const out = new Map<string, number>();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => a.date.localeCompare(b.date) || a.start_min - b.start_min);
+    list.forEach((b, i) => out.set(b.key, i + 1));
+  }
+  return out;
+}
