@@ -23,6 +23,8 @@ describe('templates', () => {
       ['Guardian: Final read-through · Rent near campus', '2027-01-23'],
     ]);
     expect(tasks[0].urgent).toBe(true);
+    // Each step is due by the end of its day, not its start.
+    expect(new Set(tasks.map((t) => t.due_min))).toEqual(new Set([23 * 60 + 59]));
     expect(tasks.filter((t) => t.main_push).map((t) => t.id)).toEqual([tasks[1].id]);
     // Each step waits for the one before.
     for (let i = 1; i < tasks.length; i++) expect(tasks[i].after_id).toBe(tasks[i - 1].id);

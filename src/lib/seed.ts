@@ -2,7 +2,7 @@ import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
 import { GUARDIAN_TEMPLATE, portfolioGoal, PROSPECT_TEMPLATE, SUBSTACK_TEMPLATE } from '../core/templates';
-import type { Commitment, TemplateStep } from '../core/types';
+import type { Commitment, Task, TemplateStep } from '../core/types';
 import { db, getMeta, setMeta } from './db';
 import { patch } from './repo';
 import { save } from './repo';
@@ -30,6 +30,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateMenubarMeals();
   await migrateReviews();
   await migrateThesisToSchool();
+  await migrateTemplateDueTimes();
   await migratePlans();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
@@ -84,6 +85,20 @@ async function migrateReviews(): Promise<void> {
     if (next.examPrep !== est.examPrep || next.quizPrep !== est.quizPrep) await save('settings', { ...row, data: { ...row.data!, est: next } }, true);
   }
   await setMeta('migrated:reviews-v1', true);
+}
+
+/** Dec 2026: template steps are due by the end of their day (they were due at its start). */
+async function migrateTemplateDueTimes(): Promise<void> {
+  if (await getMeta<boolean>('migrated:template-due-v1', false)) return;
+  const projects = (await db.commitments.toArray()).filter((c) => !c.deleted && c.template?.length);
+  const fixes: Task[] = [];
+  for (const t of await db.tasks.toArray()) {
+    if (t.deleted || t.status === 'done' || t.due_min != null || !t.due_date || !t.project_id) continue;
+    const p = projects.find((x) => x.id === t.project_id);
+    if (p && p.template!.some((st) => t.title.startsWith(`${p.name}: ${st.title}`))) fixes.push({ ...t, due_min: 23 * 60 + 59 });
+  }
+  if (fixes.length) await save('tasks', fixes, true);
+  await setMeta('migrated:template-due-v1', true);
 }
 
 /** Dec 2026: the thesis is school work, not personal (project kind, area, goal and tasks). */

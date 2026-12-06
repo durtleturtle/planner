@@ -104,6 +104,8 @@ export function instantiate(
         difficulty: st.difficulty,
         est_min: Math.round(st.hours * 60),
         due_date: due,
+        // A step's day means "done by the end of that day" (a date alone would mean its start).
+        due_min: 23 * 60 + 59,
         project_id: project.id,
         area_id: project.area_id ?? null,
         main_push: st.main_push ?? false,
