@@ -126,3 +126,38 @@ describe('thesis is school work', () => {
     expect((await db.commitments.get('p-thesis'))?.category).toBe('personal');
   });
 });
+
+describe('law school plan', () => {
+  beforeEach(async () => {
+    const { DEFAULT_AREAS } = await import('../src/core/defaults');
+    for (const t of [db.goals, db.areas, db.meta]) await t.clear();
+    await db.areas.bulkPut(DEFAULT_AREAS);
+  });
+
+  it('adds the seven plans in priority order, in the right areas, once', async () => {
+    const { migrateLawSchoolPlan } = await import('../src/lib/seed');
+    const { AREA_IDS } = await import('../src/core/defaults');
+    const { lawPlanId, LAW_SCHOOL_PLAN } = await import('../src/core/templates');
+    await migrateLawSchoolPlan();
+    const goals = (await db.goals.toArray()).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+    expect(goals.map((g) => g.id)).toEqual(LAW_SCHOOL_PLAN.map((p) => lawPlanId(p.key)));
+    expect((await db.goals.get(lawPlanId('gpa')))?.area_id).toBe(AREA_IDS.academics);
+    expect((await db.goals.get(lawPlanId('research-assistant')))?.area_id).toBe(AREA_IDS.career);
+    expect((await db.goals.get(lawPlanId('thesis')))?.target_date).toBe('2027-03-12');
+    // Once: delete one yourself and it stays deleted.
+    await db.goals.delete(lawPlanId('gpa'));
+    await migrateLawSchoolPlan();
+    expect(await db.goals.get(lawPlanId('gpa'))).toBeUndefined();
+  });
+
+  it('adds the thesis steps to an existing thesis goal instead of making a second one', async () => {
+    const { migrateLawSchoolPlan } = await import('../src/lib/seed');
+    const { lawPlanId } = await import('../src/core/templates');
+    await db.goals.put({ id: 'g-thesis', title: 'Finish the honors thesis', horizon: 'long', why: 'Mine', steps: [{ id: 'a', text: 'Read Hays', done: true }] });
+    await migrateLawSchoolPlan();
+    expect(await db.goals.get(lawPlanId('thesis'))).toBeUndefined();
+    const g = await db.goals.get('g-thesis');
+    expect(g?.why).toBe('Mine');
+    expect(g?.steps.map((s) => s.text)).toEqual(['Read Hays', 'Turn in the current stage (due Fri 12 Mar)', 'Pick an undergraduate journal for a condensed version of the thesis']);
+  });
+});

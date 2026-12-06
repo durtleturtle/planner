@@ -1,8 +1,8 @@
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { GUARDIAN_TEMPLATE, portfolioGoal, PROSPECT_TEMPLATE, SUBSTACK_TEMPLATE } from '../core/templates';
-import type { Commitment, Task, TemplateStep } from '../core/types';
+import { GUARDIAN_TEMPLATE, lawPlanId, lawSchoolPlans, portfolioGoal, PROSPECT_TEMPLATE, SUBSTACK_TEMPLATE } from '../core/templates';
+import type { Commitment, Goal, Task, TemplateStep } from '../core/types';
 import { db, getMeta, setMeta } from './db';
 import { patch } from './repo';
 import { save } from './repo';
@@ -32,6 +32,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateThesisToSchool();
   await migrateTemplateDueTimes();
   await migratePlans();
+  await migrateLawSchoolPlan();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -161,4 +162,32 @@ export async function migratePlans(): Promise<void> {
   }
   if (writes.length) await save('commitments', writes, true);
   await setMeta('migrated:plans-v1', true);
+}
+
+/**
+ * Dec 2026: the law school plan in Goals (GPA, thesis, paralegal job, research
+ * assistant, practice LSAT, campus writing, journal pieces). Adds only what's
+ * missing. If you already have an open thesis goal, its steps are added to that
+ * goal instead of making a second one. Runs once; never undoes your edits.
+ */
+export async function migrateLawSchoolPlan(): Promise<void> {
+  if (await getMeta<boolean>('migrated:law-plan-v1', false)) return;
+  const areas = (await db.areas.toArray()).filter((a) => !a.deleted);
+  const has = (id: string) => (areas.some((a) => a.id === id) ? id : null);
+  const plans = lawSchoolPlans({ academics: has(AREA_IDS.academics), career: has(AREA_IDS.career), writing: has(AREA_IDS.writing) });
+  const goals = (await db.goals.toArray()).filter((g) => !g.deleted);
+  const thesis = goals.find((g) => !g.done && /\bthesis\b/i.test(g.title) && !g.id.startsWith('plan-law-'));
+  const writes: Goal[] = [];
+  for (const p of plans) {
+    if (goals.some((g) => g.id === p.id)) continue;
+    if (p.id === lawPlanId('thesis') && thesis) {
+      const have = new Set(thesis.steps.map((s) => s.text.trim().toLowerCase()));
+      const extra = p.steps.filter((s) => !have.has(s.text.trim().toLowerCase()));
+      writes.push({ ...thesis, why: thesis.why?.trim() ? thesis.why : p.why, steps: [...thesis.steps, ...extra], done: false });
+      continue;
+    }
+    writes.push(p);
+  }
+  if (writes.length) await save('goals', writes, true);
+  await setMeta('migrated:law-plan-v1', true);
 }
