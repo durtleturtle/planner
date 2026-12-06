@@ -36,7 +36,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'commitments', label: 'Projects', hint: 'Thesis, writing, clubs, LSAT prep' },
   { id: 'settings', label: 'Planner rules', hint: 'Hours, limits, estimates' },
   { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
-  { id: 'notifications', label: 'Notifications', hint: '10 pm plan, morning summary' },
+  { id: 'notifications', label: 'Notifications', hint: 'Nightly plan, morning summary' },
   { id: 'menubar', label: 'Menu bar & widgets', hint: 'Mac menu bar, iPhone/iPad widgets' },
   { id: 'testdrive', label: 'Test drive', hint: 'Practice copy: watch it plan and warn' },
   { id: 'install', label: 'Install on your devices', hint: 'iPhone, iPad, Mac' },
@@ -725,6 +725,10 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
             <Seg<'Sun' | 'Mon'> value={st.weekStart} onChange={(v) => set({ weekStart: v })}
               options={[{ value: 'Sun', label: 'Sunday' }, { value: 'Mon', label: 'Monday' }]} />
           </Field>
+          <Field label="Clock" hint="Every time in the app, the notifications, widgets and menu bar">
+            <Seg<'24' | '12'> value={st.clock24 ? '24' : '12'} onChange={(v) => set({ clock24: v === '24' })}
+              options={[{ value: '24', label: '24-hour' }, { value: '12', label: '12-hour' }]} />
+          </Field>
           <Field label="Tag on class blocks" hint="Highlighted before the class name">
             <Seg<'location' | 'code'> value={st.classTag} onChange={(v) => set({ classTag: v })}
               options={[{ value: 'location', label: 'Room' }, { value: 'code', label: 'Course code' }]} />
@@ -765,7 +769,7 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
         <h3>When you're behind</h3>
         <div className="small muted">
           In order: weekend days up to your weekend limit, then weeknight evenings until your hard stop, then more weekend
-          time, but only on days you say yes to (Today asks, and the 10pm notification mentions it). Once evenings are
+          time, but only on days you say yes to (Today asks, and the nightly notification mentions it). Once evenings are
           needed, personal and club project minimums move to the weekend; if that still isn't enough, that week's minimums
           are skipped. Anything still short is shown on Today with fixes. Nothing is ever planned past {fmtTime(st.hardEnd, true)}.
         </div>
@@ -975,7 +979,7 @@ function AccountPanel() {
     <div className="col" style={{ gap: 14 }}>
       <PanelHead title="Sync & account">
         Everything is stored on this device and works offline. Connect the free cloud database to keep your phone, iPad and
-        Mac in step and to let the 10 pm plan run while your devices are off.
+        Mac in step and to let the nightly plan run while your devices are off.
       </PanelHead>
       <div className="card row">
         <span className={`sync-dot ${sync.kind === 'ok' ? 'ok' : sync.kind === 'error' ? 'err' : sync.kind === 'syncing' ? 'busy' : ''}`} />
@@ -1072,7 +1076,7 @@ function TestDrivePanel() {
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
           <li>Start from <b>a sample student</b> or <b>a copy of your planner</b> (your real classes, projects and tasks).</li>
           <li>Add a scenario: a normal week, a crunch ("Doesn't fit", "Tight week"), a weekend over 3 hours, overdue and skipped work, or a Guardian article week.</li>
-          <li>Move the practice clock: <b>Tonight 10 pm</b> plans tomorrow and shows the exact notification; <b>Next morning</b> shows that plan on Today.</li>
+          <li>Move the practice clock: <b>Tonight</b> plans tomorrow and shows the exact notification; <b>Next morning</b> shows that plan on Today.</li>
           <li>Tick blocks off (or skip them), press <b>Re-plan</b>, answer the warnings, and undo, all as usual.</li>
         </ul>
         <div className="row wrap">

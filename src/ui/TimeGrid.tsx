@@ -149,12 +149,16 @@ export function TimeGrid({
                   const w = 100 / l.of;
                   const isWork = o.calendar === 'work';
                   const idc = ids.colorOf(o);
+                  // A planned block that's over and wasn't ticked: grayed, with a red "moved"
+                  // (earlier days: the planner gave that time a new slot) or "missed" (earlier today).
+                  const missed = o.source === 'planner' && isWork && !o.done && !o.projected &&
+                    (d < today || (d === today && o.end_min! <= nowMinute));
                   // Tall blocks let the title wrap (tag on one line, name on the next) and keep a line for the time.
                   const lines = Math.max(1, Math.floor((h - 6) / 15) - (h > 32 ? 1 : 0));
                   return (
                     <div key={o.key} role="button" tabIndex={0}
                       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(o)}
-                      className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}${o.projected ? ' projected' : ''}${idClass(idc)}`}
+                      className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}${o.projected ? ' projected' : ''}${missed ? ' missed' : ''}${idClass(idc)}`}
                       style={{
                         top: top(o.start_min!) + 1,
                         height: h,
@@ -163,9 +167,10 @@ export function TimeGrid({
                         right: 'auto',
                       }}
                       onClick={() => onOpen(o)}
-                      title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}`}>
+                      title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}${missed ? (d < today ? ' · not done, moved to a new time' : ' · not done; the next plan gives it a new time') : ''}`}>
                       <div className={`t ${lines > 1 ? 'wrap' : 'ellipsis'}`}
                         style={{ paddingRight: isWork && onToggle ? 22 : 0, ['--lines' as string]: lines }}>
+                        {missed && <span className="moved-tag">{lines > 1 || h > 40 ? (d < today ? '↻ moved' : 'missed') : d < today ? '↻' : '!'}</span>}
                         <Tagged title={o.title} tag={o.tag} label={o.label} color={idc} />
                       </div>
                       {h > 32 && (

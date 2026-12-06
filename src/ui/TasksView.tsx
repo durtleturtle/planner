@@ -348,7 +348,7 @@ function QuickAddKey() {
     ['Course', 'Its code, anywhere in the line', 'ECON 100A …'],
     ['What it is', 'Whatever words are left become the title', 'problem set 3'],
     ['Due date', 'today, tomorrow, a weekday, next + weekday, 1/22, jan 22, in 5 days (“due” or “by” in front is optional)', 'due fri · next tue · 1/22'],
-    ['Due time', 'With am/pm, or “at” and a 24-hour time', '11:59pm · at 14:00'],
+    ['Due time', 'A 24-hour time, or with am/pm', '23:59 · 14:00 · 11:59pm'],
     ['Difficulty (required)', 'd1 easy … d5 very hard. Left out: your usual for this course and type, or it asks', 'd4'],
     ['Dread', 'dr1 don\'t mind … dr5 will avoid it. Higher starts it earlier, with a short first session', 'dr4'],
     ['Size', 'S M L XL (capital letters). Bigger means finished more days before the deadline', 'L'],

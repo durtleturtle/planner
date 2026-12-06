@@ -11,6 +11,7 @@ struct FeedShow: Decodable {
     var maxChars: Int?
     var showLeft: Bool?
     var doneText: String?
+    var h24: Bool?
 }
 
 struct FeedItem: Decodable {
@@ -161,7 +162,9 @@ struct Schedule {
     }
 
     func range(_ slot: Slot) -> String {
-        "\(formatter("h:mm").string(from: slot.start))–\(formatter("h:mm a").string(from: slot.end))"
+        feed.show?.h24 == false
+            ? "\(formatter("h:mm").string(from: slot.start))–\(formatter("h:mm a").string(from: slot.end))"
+            : "\(formatter("HH:mm").string(from: slot.start))–\(formatter("HH:mm").string(from: slot.end))"
     }
 
     func short(_ title: String) -> String {

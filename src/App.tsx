@@ -8,6 +8,7 @@ import { TestDriveBar } from './ui/TestDriveBar';
 import { isTestDrive } from './lib/clock';
 import { hasCloud } from './lib/config';
 import { settingsOf, useNow, useSnapshot } from './lib/data';
+import { setClock24 } from './core/dates';
 import { onLocalChange } from './lib/repo';
 import { migrateDefaults, seedIfEmpty } from './lib/seed';
 import { currentUserId } from './lib/supabase';
@@ -50,6 +51,7 @@ async function boot() {
 export default function App() {
   const snap = useSnapshot();
   const s = settingsOf(snap);
+  setClock24(s.clock24); // every time on screen follows Setup › Display
   const now = useNow(s.timezone);
   const [{ tab, section }, setRoute] = useState(readHash);
   const [evt, setEvt] = useState<EventTarget | null>(null);

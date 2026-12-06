@@ -285,6 +285,19 @@ button.item:hover { background: var(--bg-soft); }
 .ev.projected.has-id { border-left: 4px dashed var(--id); }
 .wk-bar { height: 6px; border-radius: 3px; background: var(--work, #3b82f6); opacity: .75; }
 .ev.done .t { text-decoration: line-through; }
+/* Planned, not done, and over: grayed out with a red marker (it was moved to a new time). */
+.ev.missed, .ev.missed.planner { background: repeating-linear-gradient(135deg, #f0f0ee, #f0f0ee 8px, #f7f7f5 8px, #f7f7f5 16px); color: #8e8e93; box-shadow: none; border-left: 4px solid #d93025; }
+.ev.missed.has-id { border-left: 4px solid #d93025; }
+.ev.missed :is(.tag, .chip) { filter: grayscale(1); opacity: .7; }
+.ag.ag.missed { background: #f0f0ee; color: #8e8e93; }
+.ag.missed .bar { background: #d93025 !important; }
+.ag.missed :is(.tag, .chip) { filter: grayscale(1); opacity: .7; }
+@media (prefers-color-scheme: dark) { .ag.ag.missed { background: #2a2a2c; } }
+.moved-tag { display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px; background: #fde7e7; color: #c4271e; font-size: 10px; font-weight: 700; letter-spacing: .02em; vertical-align: 1px; }
+@media (prefers-color-scheme: dark) {
+  .ev.missed, .ev.missed.planner { background: repeating-linear-gradient(135deg, #2a2a2c, #2a2a2c 8px, #232325 8px, #232325 16px); color: #8e8e93; }
+  .moved-tag { background: #4a1f1f; color: #ff8a80; }
+}
 .ev.planner { background: repeating-linear-gradient(135deg, var(--c-bg), var(--c-bg) 8px, color-mix(in srgb, var(--c-bg) 70%, #fff) 8px, color-mix(in srgb, var(--c-bg) 70%, #fff) 16px); }
 .ev .chk { position: absolute; right: 4px; top: 4px; }
 

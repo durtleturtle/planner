@@ -90,6 +90,7 @@ export const DEFAULT_SETTINGS: Settings = {
   morningNotify: true,
   morningAt: 7 * 60 + 30,
   planAt: 22 * 60,
+  clock24: true,
 };
 
 /** Fill in any settings added in a newer version of the app. */

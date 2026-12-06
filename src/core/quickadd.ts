@@ -146,7 +146,8 @@ export function parseQuickAdd(
     if (dueMin == null) return false;
     chips.push(m[1].replace(/\s/g, ''));
   });
-  if (dueMin == null) take(/\s(?:at|@)\s*(\d{1,2}:\d{2})(?=\s)/i, (m) => {
+  // 24-hour times work with or without "at": "at 14:00", "23:59".
+  if (dueMin == null) take(/\s(?:(?:at|@)\s*)?(\d{1,2}:\d{2})(?=\s)/i, (m) => {
     dueMin = parseTime(m[1]);
     if (dueMin == null) return false;
     chips.push(m[1]);

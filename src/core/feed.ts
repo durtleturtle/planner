@@ -52,7 +52,7 @@ export interface MenubarFeed {
   tz: string;
   generated: string;
   url: string | null;
-  show: { kinds: CalendarKind[]; lookahead: number; maxChars: number; showLeft: boolean; doneText: string };
+  show: { kinds: CalendarKind[]; lookahead: number; maxChars: number; showLeft: boolean; doneText: string; h24: boolean };
   items: FeedItem[];
   /** Open tasks in the order the planner will get to them (first 15). */
   tasks: FeedTask[];
@@ -114,7 +114,7 @@ export function buildFeed(
     tz: s.timezone,
     generated: opts.generated ?? new Date().toISOString(),
     url: opts.url ?? m.appUrl ?? null,
-    show: { kinds: m.kinds, lookahead: m.lookaheadMin, maxChars: m.maxChars, showLeft: m.showLeft, doneText: m.doneText },
+    show: { kinds: m.kinds, lookahead: m.lookaheadMin, maxChars: m.maxChars, showLeft: m.showLeft, doneText: m.doneText, h24: s.clock24 },
     items,
     tasks,
   };

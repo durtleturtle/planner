@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { fmtDay, fmtTime, parseTime, toHHMM } from '../core/dates';
 import { newId } from '../core/ids';
+import { examKindFromTitle, examPrepId } from '../core/examprep';
 import type { Occurrence, Snapshot } from '../core/recurrence';
-import type { CalEvent, CalendarKind, ISODate } from '../core/types';
+import type { CalEvent, CalendarKind, ISODate, Task } from '../core/types';
 import { patch, remove, save } from '../lib/repo';
 import { CAL_LABEL, calClass, Check, Field, Icon, Sheet, useToast } from './common';
 
@@ -48,6 +49,14 @@ export function EventSheet({ target, snap, onClose, onOpenTask, onGoSetup }: {
           area_id: occ!.area_id ?? null,
         };
   const [f, setF] = useState(base);
+  // Review sessions before it: auto (from the name), exam, quiz or none. Stored as the "Review:" task.
+  type Review = 'auto' | 'exam' | 'quiz' | 'none';
+  const [newEventId] = useState(() => newId());
+  const idForEvent = stored?.id ?? newEventId;
+  const reviewTask = snap.tasks.find((t) => t.id === examPrepId(idForEvent));
+  const deletedReview = !reviewTask && (snap.deletedTaskIds ?? []).includes(examPrepId(idForEvent));
+  const [review, setReview] = useState<Review>(reviewTask ? (reviewTask.type === 'quiz' ? 'quiz' : 'exam') : deletedReview ? 'none' : 'auto');
+  const autoKind = examKindFromTitle(f.title ?? '');
   const allDay = f.start_min == null;
   const set = (p: Partial<CalEvent>) => setF((x) => ({ ...x, ...p }));
 
@@ -73,20 +82,41 @@ export function EventSheet({ target, snap, onClose, onOpenTask, onGoSetup }: {
       area_id: f.area_id || null,
     };
     if (target.kind === 'new') {
-      await save('events', { id: newId(), source: 'manual', ...fields } as CalEvent);
+      await save('events', { id: idForEvent, source: 'manual', ...fields } as CalEvent);
       toast('Added');
     } else if (isSeries) {
       // Change just this occurrence.
       const key = occ!.key;
       await save('events', {
-        id: stored?.id ?? newId(), source: 'override', source_key: key, cancelled: false, ...fields,
+        id: idForEvent, source: 'override', source_key: key, cancelled: false, ...fields,
       } as CalEvent);
       toast('Changed for this day only');
     } else if (stored) {
       await patch('events', stored.id, fields);
       toast('Saved');
     }
+    await saveReview(fields);
     onClose();
+  }
+
+  /** Exam or quiz picked: make (or update) its "Review:" task. None: remove it, and the name won't bring it back. */
+  async function saveReview(fields: Pick<CalEvent, 'title' | 'date' | 'start_min' | 'course_id' | 'area_id'>) {
+    const id = examPrepId(idForEvent);
+    if (review === 'exam' || review === 'quiz') {
+      const old = snap.tasks.find((t) => t.id === id);
+      await save('tasks', {
+        ...(old ?? { status: 'todo', notes: 'Made from the calendar event. Change the estimate for more or less review time.' }),
+        id, deleted: false, title: `Review: ${fields.title}`, type: review, course_id: fields.course_id ?? null,
+        area_id: fields.area_id ?? null, due_date: fields.date, due_min: fields.start_min ?? null,
+      } as Task);
+    } else if (review === 'none' && !deletedReview) {
+      // A deleted placeholder is what tells the planner "no reviews for this one".
+      if (!reviewTask) await save('tasks', { id, title: `Review: ${fields.title}`, type: 'exam', status: 'todo', due_date: fields.date } as Task);
+      await remove('tasks', id);
+    } else if (reviewTask) {
+      // Auto: keep the review task in step with the event.
+      await patch('tasks', id, { title: `Review: ${fields.title}`, due_date: fields.date, due_min: fields.start_min ?? null });
+    }
   }
 
   async function skipThis() {
@@ -177,7 +207,7 @@ export function EventSheet({ target, snap, onClose, onOpenTask, onGoSetup }: {
             onClose();
           }} round />
           <div className="grow small">
-            Planned work block{task ? <> for <b>{task.title}</b></> : ''}. Tick it when you've done it; the 10 pm
+            Planned work block{task ? <> for <b>{task.title}</b></> : ''}. Tick it when you've done it; the nightly
             review counts the time toward the task.
           </div>
           {task && <button className="btn sm" onClick={() => onOpenTask(task.id)}>Task</button>}
@@ -240,6 +270,15 @@ export function EventSheet({ target, snap, onClose, onOpenTask, onGoSetup }: {
           <select value={f.area_id ?? ''} onChange={(e) => set({ area_id: e.target.value || null })}>
             <option value="">None</option>
             {snap.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Review sessions before it"
+          hint={review === 'auto' ? (autoKind ? `From the name: ${autoKind === 'quiz' ? 'quiz, 2 × 1 h' : 'exam, 4–5 h in 3 sessions'}` : 'From the name: none (name says exam, midterm, final, test or quiz to get them)') : review === 'exam' ? '4–5 h in 3 sessions, the last the day before' : review === 'quiz' ? '2 one-hour sessions, the last the day before' : 'No review planned'}>
+          <select value={review} onChange={(e) => setReview(e.target.value as Review)}>
+            <option value="auto">Auto (from the name)</option>
+            <option value="exam">Exam, midterm or final</option>
+            <option value="quiz">Quiz</option>
+            <option value="none">None</option>
           </select>
         </Field>
         <Field label="Notes" wide>

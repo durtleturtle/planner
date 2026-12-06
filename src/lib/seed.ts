@@ -29,6 +29,7 @@ export async function seedIfEmpty(): Promise<boolean> {
 export async function migrateDefaults(): Promise<void> {
   await migrateMenubarMeals();
   await migrateReviews();
+  await migrateThesisToSchool();
   await migratePlans();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
@@ -83,6 +84,23 @@ async function migrateReviews(): Promise<void> {
     if (next.examPrep !== est.examPrep || next.quizPrep !== est.quizPrep) await save('settings', { ...row, data: { ...row.data!, est: next } }, true);
   }
   await setMeta('migrated:reviews-v1', true);
+}
+
+/** Dec 2026: the thesis is school work, not personal (project kind, area, goal and tasks). */
+async function migrateThesisToSchool(): Promise<void> {
+  if (await getMeta<boolean>('migrated:thesis-school-v1', false)) return;
+  const areas = (await db.areas.toArray()).filter((a) => !a.deleted);
+  const academics = areas.find((a) => a.id === AREA_IDS.academics) ?? areas.find((a) => a.kind === 'school');
+  const personalAreas = new Set(areas.filter((a) => a.kind !== 'school').map((a) => a.id));
+  const isThesis = (s?: string | null) => !!s && /\bthesis\b/i.test(s);
+  const toSchool = (id?: string | null) => (academics && (!id || personalAreas.has(id)) ? academics.id : id ?? null);
+  const projects = (await db.commitments.toArray()).filter((c) => !c.deleted && isThesis(c.name));
+  if (projects.length) await save('commitments', projects.map((c) => ({ ...c, category: 'class' as const, area_id: toSchool(c.area_id) })), true);
+  const goals = (await db.goals.toArray()).filter((g) => !g.deleted && isThesis(g.title) && (!g.area_id || personalAreas.has(g.area_id)));
+  if (goals.length) await save('goals', goals.map((g) => ({ ...g, area_id: toSchool(g.area_id) })), true);
+  const tasks = (await db.tasks.toArray()).filter((t) => !t.deleted && t.status !== 'done' && isThesis(t.title) && (!t.area_id || personalAreas.has(t.area_id)) && !t.course_id);
+  if (tasks.length) await save('tasks', tasks.map((t) => ({ ...t, area_id: toSchool(t.area_id) })), true);
+  await setMeta('migrated:thesis-school-v1', true);
 }
 
 export const PORTFOLIO_GOAL_ID = 'goal-paralegal-portfolio';

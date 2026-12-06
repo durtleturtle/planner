@@ -9,7 +9,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
-import { addDays, fmtDuration, fmtTime, nowIn } from '../src/core/dates';
+import { addDays, fmtDuration, fmtTime, nowIn, setClock24 } from '../src/core/dates';
 import { buildFeed } from '../src/core/feed';
 import { nightMessage } from '../src/core/notify';
 import { outlineWeek } from '../src/core/outline';
@@ -50,8 +50,11 @@ async function loadUser(userId: string): Promise<Snapshot> {
     TABLES.map((t) => all(t, userId)),
   );
   const { data: settings } = await db.from('settings').select('id,data').eq('user_id', userId).eq('deleted', false).limit(1);
+  // Deleted "Review:" tasks, so they aren't made again.
+  const { data: gone } = await db.from('tasks').select('id').eq('user_id', userId).eq('deleted', true).like('title', 'Review:%');
   return {
     areas, terms, courses, meetings, events, tasks, routines, commitments, plans,
+    deletedTaskIds: (gone ?? []).map((r: { id: string }) => r.id),
     settings: (settings?.[0] as Snapshot['settings']) ?? null,
   } as unknown as Snapshot;
 }
@@ -92,6 +95,7 @@ async function runNight(
   userId: string, snap: Snapshot, planDate: string, now: { date: string; minute: number }, notifyNight = true,
 ) {
   const s = withDefaults(snap.settings?.data);
+  setClock24(s.clock24);
   const existing = snap.plans.find((p) => p.date === planDate);
   const result = planDay({ snap, planDate, now, generatedBy: 'cloud' });
 
@@ -128,6 +132,7 @@ async function runNight(
 
 async function runMorning(userId: string, snap: Snapshot, date: string) {
   const s = withDefaults(snap.settings?.data);
+  setClock24(s.clock24);
   const plan = snap.plans.find((p) => p.date === date);
   if (!plan || plan.notified_morning || !s.morningNotify) return;
   const occ = expand(snap, date, date).filter((o) => o.start_min != null && o.calendar !== 'meal');
@@ -148,6 +153,7 @@ async function runMorning(userId: string, snap: Snapshot, date: string) {
 /** Keep the Mac menu bar's copy of the next 7 days fresh, even when no device has the app open. */
 async function publishMenubar(userId: string, snap: Snapshot, today: string) {
   const s = withDefaults(snap.settings?.data);
+  setClock24(s.clock24);
   if (!s.menubar.enabled || !s.menubar.key) return;
   const now = nowIn(s.timezone);
   const outline = outlineWeek(snap, now, addDays(now.date, 14));

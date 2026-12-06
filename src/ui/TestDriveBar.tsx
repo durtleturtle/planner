@@ -47,8 +47,8 @@ export function TestDriveBar({ now }: { now: { date: string; minute: number } })
           <button className="btn sm" disabled={busy} onClick={() => moveClock(60)} title="Move the practice clock forward an hour">+1 hour</button>
           <button className="btn sm" disabled={busy} title="Follow today's plan: tick every work block, and tick tasks done when today finishes them"
             onClick={() => run(async () => { const r = await doTodaysBlocks(); toast(`${r.blocks} blocks ticked off${r.tasks ? `, ${r.tasks} task${r.tasks > 1 ? 's' : ''} done` : ''}`); })}>Do today's blocks</button>
-          <button className="btn sm primary" disabled={busy} title="Like the 10 pm cloud run: plan tomorrow and show the notification"
-            onClick={() => run(async () => setMsg(await tonight()))}><Icon name="clock" size={16} />Tonight 10 pm</button>
+          <button className="btn sm primary" disabled={busy} title="Like the nightly cloud run: plan tomorrow and show the notification"
+            onClick={() => run(async () => setMsg(await tonight()))}><Icon name="clock" size={16} />Tonight {fmtTime(22 * 60, true)}</button>
           <button className="btn sm" disabled={busy} onClick={() => run(nextMorning)}>Next morning</button>
           <button className="btn sm" disabled={busy || !base} title="Undo everything you've done here: back to the start of this scenario"
             onClick={() => run(async () => toast(`Reset to the start of ${await resetCurrent()}`))}>Reset</button>
@@ -57,7 +57,7 @@ export function TestDriveBar({ now }: { now: { date: string; minute: number } })
         </div>
       </div>
       {msg && (
-        <Sheet title="The 10 pm notification" onClose={() => setMsg(null)} footer={<><span className="spacer" /><button className="btn primary" onClick={() => setMsg(null)}>See tomorrow</button></>}>
+        <Sheet title="Tonight's notification" onClose={() => setMsg(null)} footer={<><span className="spacer" /><button className="btn primary" onClick={() => setMsg(null)}>See tomorrow</button></>}>
           <div className="card" style={{ background: 'var(--soft, #f4f4f2)' }}>
             <div className="small" style={{ fontWeight: 700 }}>{msg.title}</div>
             <div className="small" style={{ marginTop: 4 }}>{msg.body}</div>
@@ -100,7 +100,7 @@ export function TestDriveBar({ now }: { now: { date: string; minute: number } })
             {!base && <span className="tiny faint">Pick what to start from first.</span>}
           </div>
           <div className="card soft small">
-            <b>How to drive it:</b> <b>Tonight 10 pm</b> plans tomorrow and shows the notification · <b>Next morning</b> moves to 8 am
+            <b>How to drive it:</b> <b>Tonight</b> plans tomorrow and shows the notification · <b>Next morning</b> moves to {fmtTime(8 * 60, true)}
             with that plan on Today · tick blocks yourself or <b>Do today's blocks</b> (also ticks a task done when today finishes it; ticking
             only a block's circle doesn't finish the task) · skip some to see what happens · <b>+1 hour</b>
             moves the clock · <b>Re-plan</b> on Today works as usual (it plans from the practice clock's time) · <b>Reset</b> puts

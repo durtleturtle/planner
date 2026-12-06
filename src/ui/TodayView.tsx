@@ -151,16 +151,17 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         </button>
       ))}
       {timed.length === 0 && allDay.length === 0 && (
-        <div className="card soft muted">Nothing scheduled. {isTomorrow && !plan ? 'The plan is built at 10 pm.' : ''}</div>
+        <div className="card soft muted">Nothing scheduled. {isTomorrow && !plan ? `The plan is built at ${fmtTime(s.planAt, true)}.` : ''}</div>
       )}
       {timed.map((o, i) => {
         const prev = timed[i - 1];
         const gap = prev ? o.start_min! - prev.end_min! : 0;
-        const past = isToday && o.end_min! <= now.minute;
+        const past = (isToday && o.end_min! <= now.minute) || date < now.date;
+        const missed = past && !o.done && o.calendar === 'work' && o.source === 'planner';
         return (
           <div key={o.key}>
             {gap >= 30 && <div className="gap-note">{fmtDuration(gap)} free</div>}
-            <div className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${past && !o.done ? ' past' : ''}${idClass(ids.colorOf(o))}`}
+            <div className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${past && !o.done ? ' past' : ''}${missed ? ' missed' : ''}${idClass(ids.colorOf(o))}`}
               role="button" tabIndex={0} onClick={() => onOpenOcc(o)} onKeyDown={(e) => e.key === 'Enter' && onOpenOcc(o)}>
               <span className="bar" />
               <span className="time">
@@ -168,7 +169,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
                 <div className="tiny" style={{ fontWeight: 500 }}>{fmtDuration(o.end_min! - o.start_min!)}</div>
               </span>
               <span className="grow" style={{ minWidth: 0 }}>
-                <div className="title clamp2"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></div>
+                <div className="title clamp2">
+                  {missed && <span className="moved-tag" title="Not done: the next plan gives this time a new slot">{date < now.date ? '↻ moved' : 'missed'}</span>}
+                  <Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} />
+                </div>
                 {((o.location && o.location !== o.tag) || o.calendar === 'work') && (
                   <div className="small ellipsis" style={{ opacity: 0.8 }}>
                     {o.location && o.location !== o.tag ? o.location : blockLabel(o)}

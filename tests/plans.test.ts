@@ -100,3 +100,27 @@ describe('one-time setup of the plan', () => {
     expect((await db.commitments.get('g'))?.template).toBeNull();
   });
 });
+
+describe('thesis is school work', () => {
+  it('moves a personal Thesis project, goal and tasks to School / Academics, once', async () => {
+    const { seedIfEmpty, migrateDefaults } = await import('../src/lib/seed');
+    const { AREA_IDS } = await import('../src/core/defaults');
+    for (const t of [db.commitments, db.goals, db.tasks, db.meta]) await t.clear();
+    await seedIfEmpty();
+    await db.commitments.put(project('p-thesis', 'Thesis', { category: 'personal', area_id: AREA_IDS.writing }));
+    await db.goals.put({ id: 'g-thesis', title: 'Finish the honors thesis', horizon: 'long', area_id: AREA_IDS.writing, steps: [] });
+    await db.tasks.put({ id: 't-thesis', title: 'Thesis: chapter 2 notes', type: 'task', due_date: null, status: 'todo', area_id: AREA_IDS.writing });
+    await db.tasks.put({ id: 't-other', title: 'Substack post', type: 'task', due_date: null, status: 'todo', area_id: AREA_IDS.writing });
+    await db.meta.delete('migrated:thesis-school-v1');
+    await migrateDefaults();
+    const p = await db.commitments.get('p-thesis');
+    expect([p?.category, p?.area_id]).toEqual(['class', AREA_IDS.academics]);
+    expect((await db.goals.get('g-thesis'))?.area_id).toBe(AREA_IDS.academics);
+    expect((await db.tasks.get('t-thesis'))?.area_id).toBe(AREA_IDS.academics);
+    expect((await db.tasks.get('t-other'))?.area_id).toBe(AREA_IDS.writing);
+    // Once: change it back yourself and it stays.
+    await db.commitments.update('p-thesis', { category: 'personal' });
+    await migrateDefaults();
+    expect((await db.commitments.get('p-thesis'))?.category).toBe('personal');
+  });
+});

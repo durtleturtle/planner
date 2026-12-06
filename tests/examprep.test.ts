@@ -38,6 +38,8 @@ describe('reviews for exams and quizzes on the calendar', () => {
     const mine = task({ title: 'ECON midterm', type: 'exam', course_id: 'econ', due_date: '2027-02-03' });
     const deleted = { ...task({ id: examPrepId('b'), title: 'Review: Quiz', type: 'quiz', due_date: '2027-02-05' }), deleted: true };
     expect(examPrepTasks(snapshot([mine, deleted], { events }), '2027-01-11')).toEqual([]);
+    // The app's own snapshot leaves deleted tasks out and lists their ids instead.
+    expect(examPrepTasks({ ...snapshot([mine], { events }), deletedTaskIds: [examPrepId('b')] }, '2027-01-11')).toEqual([]);
   });
 
   it('plans the reviews: 3 sessions for a midterm, the last the day before', () => {

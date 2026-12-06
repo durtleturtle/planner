@@ -15,9 +15,16 @@ const NOT_EXAM = /\bfinal\s+(draft|paper|project|application|essay|report|presen
 
 export const examPrepId = (eventId: string) => stableId('examprep:' + eventId);
 
+/** What the name alone would make of an event: 'exam', 'quiz' or null. */
+export function examKindFromTitle(title: string): 'exam' | 'quiz' | null {
+  if (!EXAM_WORD.test(title) || NOT_EXAM.test(title)) return null;
+  return /\bquiz\b/i.test(title) && !/\b(exam|midterm|final|test)\b/i.test(title) ? 'quiz' : 'exam';
+}
+
 /** Review tasks to add for exam and quiz events from today on (none if they already exist). */
 export function examPrepTasks(snap: Snapshot, today: ISODate): Task[] {
-  const known = new Set(snap.tasks.map((t) => t.id)); // deleted ones too: you said no
+  // Deleted ones too: you said no.
+  const known = new Set([...snap.tasks.map((t) => t.id), ...(snap.deletedTaskIds ?? [])]);
   const live = snap.tasks.filter((t) => !t.deleted);
   const out: Task[] = [];
   for (const ev of snap.events) {

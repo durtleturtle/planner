@@ -31,6 +31,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
     meetings: live(meetings),
     events: live(events),
     tasks: live(tasks),
+    deletedTaskIds: tasks.filter((t) => t.deleted).map((t) => t.id),
     routines: live(routines),
     commitments: live(commitments),
     plans: live(plans),

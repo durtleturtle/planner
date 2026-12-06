@@ -82,9 +82,17 @@ export function nowIn(timeZone = 'America/Los_Angeles', at: Date = new Date()): 
 }
 
 /** 570 -> "9:30 am" */
+/** 24-hour clock (14:30) or 12-hour (2:30 pm). Set from Setup › Planner rules › Display. */
+let clock24 = true;
+export function setClock24(on: boolean): void {
+  clock24 = on;
+}
+export const isClock24 = () => clock24;
+
 export function fmtTime(min: number, short = false): string {
   const h24 = Math.floor(min / 60) % 24;
   const m = min % 60;
+  if (clock24) return `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   const ap = h24 < 12 ? 'am' : 'pm';
   const h = h24 % 12 === 0 ? 12 : h24 % 12;
   if (short) return m === 0 ? `${h}${ap}` : `${h}:${String(m).padStart(2, '0')}${ap}`;

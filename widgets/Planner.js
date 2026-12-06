@@ -72,10 +72,13 @@ function dateOf(iso) {
   return new Date(y, m - 1, d);
 }
 
-/** 570 → "9:30" (or "9:30am" with the am/pm). */
+/** 24-hour clock unless the app is set to 12-hour (Setup › Planner rules › Display). */
+let H24 = true;
+/** 570 → "09:30" (24-hour), or "9:30" / "9:30am" with the am/pm. */
 function fmtTime(min, withAmPm) {
   const h = Math.floor(min / 60) % 24;
   const m = min % 60;
+  if (H24) return `${pad2(h)}:${pad2(m)}`;
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}${m ? ':' + pad2(m) : ''}${withAmPm ? (h < 12 ? 'am' : 'pm') : ''}`;
 }
@@ -120,6 +123,7 @@ function dayModel(feed, now) {
   const nextDay = items.find((i) => i.d > today);
   const tomorrow = nextDay ? items.filter((i) => i.d === nextDay.d) : [];
   const doneText = (feed.show && String(feed.show.doneText || '').trim()) || 'Done for the day';
+  H24 = !(feed.show && feed.show.h24 === false);
   return {
     today,
     min,

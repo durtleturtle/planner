@@ -343,6 +343,8 @@ export interface Settings {
   morningNotify: boolean;
   morningAt: number;
   planAt: number; // nightly plan time (22:00)
+  /** Show times on a 24-hour clock (14:30) instead of 12-hour (2:30 pm). */
+  clock24: boolean;
   // The Mac menu bar helper ("ECON 100A in 25m")
   menubar: MenubarSettings;
 }

@@ -19,6 +19,8 @@ export interface Snapshot {
   plans: Plan[];
   goals?: Goal[];
   settings?: SettingsRow | null;
+  /** Ids of tasks you deleted (so a deleted "Review:" task isn't made again). */
+  deletedTaskIds?: string[];
 }
 
 export type OccurrenceSource = 'class' | 'routine' | 'holiday' | 'manual' | 'planner' | 'travel';
