@@ -25,7 +25,7 @@ import { appNow, isTestDrive } from '../src/lib/clock';
 import { hasCloud } from '../src/lib/config';
 import { loadSnapshot } from '../src/lib/data';
 import { db } from '../src/lib/db';
-import { doTodaysBlocks, loadScenario, nextMorning, resetTestDrive, tonight } from '../src/lib/testdrive';
+import { doTodaysBlocks, loadScenario, nextMorning, resetCurrent, resetTestDrive, tonight } from '../src/lib/testdrive';
 
 const planFor = async (date: string): Promise<Plan> => {
   const p = (await db.plans.toArray()).find((x) => x.date === date && !x.deleted);
@@ -107,6 +107,31 @@ describe('test drive', () => {
     const s = (await planFor('2027-01-13')).summary;
     expect(s.overdue.map((o) => o.title).join()).toMatch(/Discussion post/);
     expect(s.skipped?.map((o) => o.title).join()).toMatch(/Read ch\. 3/);
+  });
+
+  it('scenarios never stack, and Reset goes back to the start of the scenario', async () => {
+    await loadScenario('overdue');
+    const n = (await db.tasks.toArray()).filter((t) => !t.deleted).length;
+    await loadScenario('overdue');
+    expect((await db.tasks.toArray()).filter((t) => !t.deleted).length).toBe(n);
+    await nextMorning();
+    await doTodaysBlocks();
+    expect(await resetCurrent()).toBe('Overdue and skipped');
+    expect(appNow()).toEqual({ date: '2027-01-13', minute: 8 * 60 });
+    expect((await db.events.toArray()).filter((e) => e.done && e.source === 'planner').length).toBe(0);
+  });
+
+  it('midterm and quiz events get review sessions', async () => {
+    await loadScenario('exams');
+    let mins = 0;
+    for (let i = 0; i < 9; i++) {
+      await nextMorning();
+      mins += (await blocks(appNow().date)).filter((b) => /Review:/.test(b.title)).reduce((a, b) => a + (b.end_min ?? 0) - (b.start_min ?? 0), 0);
+      await doTodaysBlocks();
+    }
+    const reviews = (await db.tasks.toArray()).filter((t) => t.title.startsWith('Review:'));
+    expect(reviews.map((t) => t.type).sort()).toEqual(['exam', 'quiz']);
+    expect(mins).toBeGreaterThanOrEqual(240 + 120);
   });
 
   it('Guardian week: Substack and paralegal practice pause', async () => {

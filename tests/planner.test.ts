@@ -69,7 +69,8 @@ describe('estimates', () => {
     expect(mine.minutes).toBe(75);
     expect(mine.source).toBe('yours');
     const finalHeavy = estimateTotal(task({ title: 'MATH 10C Final', type: 'exam', course_id: 'math' }), S, courses);
-    expect(finalHeavy.minutes).toBe(970); // 720 x 1.25 x 1.08 (difficulty 4)
+    expect(finalHeavy.minutes).toBe(300); // a set 5 h of review for a heavy course, no padding
+    expect(estimateTotal(task({ title: 'Quiz 2', course_id: 'math' }), S, courses).minutes).toBe(120);
   });
 
   it('learns from Took ratings', () => {
@@ -210,7 +211,7 @@ describe('weekends and deadlines', () => {
     expect(r.upserts.filter((u) => u.task_id === 'big').length).toBeGreaterThan(0);
   });
 
-  it('spreads final exam studying across the study window', () => {
+  it('gives a final three review sessions in the days before', () => {
     // The weekend before the exam needs more than 3 hours a day: you've said yes to it.
     const ok = { id: 'settings', data: { ...DEFAULT_SETTINGS, weekendOk: ['2027-03-13', '2027-03-14'] } };
     const snap = snapshot([task({ id: 'fin', title: 'MATH 10C Final', type: 'exam', course_id: 'math', due_date: '2027-03-15', due_min: 8 * 60 })], { settings: ok });
@@ -225,13 +226,14 @@ describe('weekends and deadlines', () => {
       s2 = { ...s2, events: [...s2.events, ...r.upserts.map((u) => ({ ...u, done: true }))] };
     }
     console.log('Final exam study minutes, Mar 8-14:', perDay.join(', '));
-    expect(perDay.filter((m) => m > 0).length).toBeGreaterThanOrEqual(4);
-    expect(perDay.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(900 - 30);
+    // Mon exam: Wed, Fri and Sun (the day before), 5 hours in all.
+    expect(perDay.map((m) => m > 0)).toEqual([false, false, true, false, true, false, true]);
+    expect(perDay.reduce((a, b) => a + b, 0)).toBe(300);
   });
 
   it('asks before the weekend before an exam goes past 3 hours a day', () => {
-    const snap = snapshot([task({ id: 'fin', title: 'MATH 10C Final', type: 'exam', course_id: 'math', due_date: '2027-03-15', due_min: 8 * 60 })]);
-    // Nothing studied yet by Friday: the weekend would need more than 3 hours.
+    // You've set 10 hours of review and done none of it by Friday: Sunday would need more than 3 hours.
+    const snap = snapshot([task({ id: 'fin', title: 'MATH 10C Final', type: 'exam', course_id: 'math', due_date: '2027-03-15', due_min: 8 * 60, est_min: 600 })]);
     const r = run(snap, '2027-03-12');
     expect(r.plan.summary.weekendAsk!.map((a) => a.date)).toContain('2027-03-14');
   });

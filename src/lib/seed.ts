@@ -28,6 +28,7 @@ export async function seedIfEmpty(): Promise<boolean> {
  */
 export async function migrateDefaults(): Promise<void> {
   await migrateMenubarMeals();
+  await migrateReviews();
   await migratePlans();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
@@ -63,6 +64,25 @@ async function migrateMenubarMeals(): Promise<void> {
     await save('settings', { ...row, data: { ...data, menubar: { ...data.menubar!, kinds: [...data.menubar!.kinds, 'meal'] } } }, true);
   }
   await setMeta('migrated:menubar-meals', true);
+}
+
+/**
+ * Dec 2026: exam and quiz reviews became set amounts (exams 4-5 h in 2-3
+ * sessions, quizzes two 1-hour sessions). Swaps the old defaults if you never
+ * changed them.
+ */
+async function migrateReviews(): Promise<void> {
+  if (await getMeta<boolean>('migrated:reviews-v1', false)) return;
+  const row = await db.settings.get(SETTINGS_ID);
+  const est = row?.data?.est;
+  if (row && est) {
+    const ep = est.examPrep;
+    const next = { ...est };
+    if (ep && ep.Light === 300 && ep.Average === 480 && ep.Heavy === 720) next.examPrep = { ...DEFAULT_SETTINGS.est.examPrep };
+    if (est.quizPrep === 90) next.quizPrep = DEFAULT_SETTINGS.est.quizPrep;
+    if (next.examPrep !== est.examPrep || next.quizPrep !== est.quizPrep) await save('settings', { ...row, data: { ...row.data!, est: next } }, true);
+  }
+  await setMeta('migrated:reviews-v1', true);
 }
 
 export const PORTFOLIO_GOAL_ID = 'goal-paralegal-portfolio';

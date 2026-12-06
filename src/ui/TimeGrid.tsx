@@ -152,7 +152,8 @@ export function TimeGrid({
                   // Tall blocks let the title wrap (tag on one line, name on the next) and keep a line for the time.
                   const lines = Math.max(1, Math.floor((h - 6) / 15) - (h > 32 ? 1 : 0));
                   return (
-                    <button key={o.key}
+                    <div key={o.key} role="button" tabIndex={0}
+                      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(o)}
                       className={`ev ${calClass(o.calendar)}${o.source === 'planner' && isWork ? ' planner' : ''}${o.done ? ' done' : ''}${o.projected ? ' projected' : ''}${idClass(idc)}`}
                       style={{
                         top: top(o.start_min!) + 1,
@@ -176,7 +177,7 @@ export function TimeGrid({
                       {isWork && onToggle && !o.projected && h >= 26 && (
                         <span className="chk"><Check on={!!o.done} onClick={() => onToggle(o)} round /></span>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>

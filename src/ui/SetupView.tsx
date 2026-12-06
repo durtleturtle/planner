@@ -729,9 +729,9 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
             <Seg<'location' | 'code'> value={st.classTag} onChange={(v) => set({ classTag: v })}
               options={[{ value: 'location', label: 'Room' }, { value: 'code', label: 'Course code' }]} />
           </Field>
-          <Field label="Outline on the calendar reaches" hint="Faded blocks showing how the coming days would go if every plan is met. The real plan is still made one day at a time.">
+          <Field label="Outline on the calendar reaches (weeks)" hint="Faded blocks showing how the coming days would go if every plan is met. The real plan is still made one day at a time.">
             <Seg<string> value={String(st.outlineWeeks)} onChange={(v) => set({ outlineWeeks: Number(v) })}
-              options={[{ value: '1', label: '1 week' }, { value: '2', label: '2 weeks' }, { value: '4', label: '4 weeks' }, { value: '6', label: '6 weeks' }]} />
+              options={['1', '2', '3', '4', '6'].map((w) => ({ value: w, label: w }))} />
           </Field>
           <Field label="Suggest difficulty" hint="From your past tasks in the same course and type">
             <Seg<string> value={st.rememberDifficulty ? 'on' : 'off'} onChange={(v) => set({ rememberDifficulty: v === 'on' })}
@@ -854,7 +854,7 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="Reading, pages per hour">{num(st.est.pagesPerHour, (n) => setEst({ pagesPerHour: n }), 1)}</Field>
           <Field label="Reading (no page count)">{num(st.est.readingDefault, (n) => setEst({ readingDefault: n }))}</Field>
           <Field label="Problem set">{num(st.est.problemSet, (n) => setEst({ problemSet: n }), 15)}</Field>
-          <Field label="Quiz prep">{num(st.est.quizPrep, (n) => setEst({ quizPrep: n }), 15)}</Field>
+          <Field label="Quiz review (total)" hint="2 sessions if over an hour">{num(st.est.quizPrep, (n) => setEst({ quizPrep: n }), 15)}</Field>
           <Field label="Article (Guardian / Prospect)">{num(st.est.article, (n) => setEst({ article: n }), 15)}</Field>
           <Field label="Presentation / debate">{num(st.est.presentation, (n) => setEst({ presentation: n }), 15)}</Field>
           <Field label="Study session">{num(st.est.studySession, (n) => setEst({ studySession: n }), 15)}</Field>
@@ -862,13 +862,15 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="Errand">{num(st.est.errand, (n) => setEst({ errand: n }))}</Field>
           <Field label="Other assignment">{num(st.est.assignment, (n) => setEst({ assignment: n }), 15)}</Field>
         </div>
-        <h3 style={{ marginTop: 6 }}>Finals & midterms</h3>
+        <h3 style={{ marginTop: 6 }}>Exams, midterms & finals</h3>
+        <div className="small muted">
+          Total review time, in 3 sessions (2 if under 3.5 h): the day before, and about 3 and 5 days out. Quizzes get 2
+          one-hour sessions (the day before and 3 days out). Any calendar event named exam, midterm, final, test or quiz
+          gets a "Review:" task automatically; change that task's estimate for more or less.
+        </div>
         <div className="fields">
           {(['Light', 'Average', 'Heavy'] as Workload[]).map((w) => (
-            <Field key={w} label={`${w} course: study minutes`}>{num(st.est.examPrep[w], (n) => setEst({ examPrep: { ...st.est.examPrep, [w]: n } }), 30)}</Field>
-          ))}
-          {(['Light', 'Average', 'Heavy'] as Workload[]).map((w) => (
-            <Field key={w + 'd'} label={`${w}: start days before`}>{num(st.est.examStartDays[w], (n) => setEst({ examStartDays: { ...st.est.examStartDays, [w]: n } }), 1)}</Field>
+            <Field key={w} label={`${w} course: review minutes`}>{num(st.est.examPrep[w], (n) => setEst({ examPrep: { ...st.est.examPrep, [w]: n } }), 30)}</Field>
           ))}
           <Field label="Midterm vs final" hint="1 = same as a final">{num(st.est.midtermRatio, (n) => setEst({ midtermRatio: n }), 0.1)}</Field>
         </div>

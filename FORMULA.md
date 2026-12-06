@@ -72,13 +72,20 @@ is due within 2 days.
   of it is done early and the last days are slack for anything that comes up.
 - **Dread starter:** if R ≥ 3 and you haven't started, the first session is a
   30-minute "Get started" block.
-- **Exams and midterms, spaced review:** study starts 7 / 10 / 14 days out
-  (light / average / heavy course), plus 1 day per difficulty point above 3
-  and 1 per dread point above 1. Sessions go every other day, with a final
-  review the day before. Spaced study beats cramming: in Cepeda et al. (2008)
-  the best gap between reviews was roughly 20–40% of the time until a test a
-  week or so away.
-- **Quizzes:** two short sessions, 3 days before and 1 day before.
+- **Exams, midterms and finals:** a set 4 / 4.5 / 5 hours of review (light /
+  average / heavy course; no overrun or difficulty padding) in 3 sessions (2 if
+  under 3.5 h): the day before, then about 3 and 5 days out (stepping back past
+  weekends). Spaced study beats cramming: in Cepeda et al. (2008) the best gap
+  between reviews was roughly 20–40% of the time until a test a week or so away.
+- **Quizzes:** 2 hours as two 1-hour sessions, the day before and about 3 days out.
+- **Reviews come first:** they claim their days before project minimums, aren't
+  held back by the 3-big-tasks-a-day limit, and a weekend session (the Sunday
+  before a Monday exam) uses the weekend morning. Missed review time moves to the
+  free day closest to the exam within the week before. Once the exam has passed,
+  or the review time is done, nothing more is planned.
+- **Calendar events become reviews:** any event named exam, midterm, final, test
+  or quiz gets a "Review: …" task (unless you already have an exam or quiz task for
+  that class that day). Change its estimate for more time; delete it for none.
 - **Papers over 4 hours** are split into stages: Research 25% → Outline 15% →
   Draft 40% → Revise 20%. Draft starts the day after research and outline, and
   revise starts the day after the draft.

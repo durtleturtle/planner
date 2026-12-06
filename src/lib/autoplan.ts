@@ -13,9 +13,14 @@ export async function runPlanner(planDate: ISODate): Promise<PlanResult> {
   const s = withDefaults(snap.settings?.data);
   const now = appNow(s.timezone);
   const result = planDay({ snap, planDate, now, generatedBy: 'device' });
+  if (result.newTasks.length) {
+    const upd = new Map(result.taskUpdates.map((u) => [u.id, u]));
+    await save('tasks', result.newTasks.map((t) => ({ ...t, predicted_min: upd.get(t.id)?.predicted_min ?? null, do_date: upd.get(t.id)?.do_date ?? null })), true);
+  }
   await save('events', result.upserts, true);
   await remove('events', result.removeIds, true);
   for (const u of result.taskUpdates) {
+    if (result.newTasks.some((t) => t.id === u.id)) continue;
     const cur = snap.tasks.find((t) => t.id === u.id);
     if (cur && (cur.predicted_min !== u.predicted_min || (cur.do_date ?? null) !== u.do_date)) {
       await patch('tasks', u.id, { predicted_min: u.predicted_min, do_date: u.do_date }, true);

@@ -61,14 +61,16 @@ describe('formula pieces', () => {
     expect(hard.start).toBe('2027-01-15');
   });
 
-  it('spaces exam study every other day with a final review the day before', () => {
-    const w = workWindow(
-      task({ title: 'ECON 181 Midterm', type: 'exam', course_id: 'econ', due_date: '2027-02-10', difficulty: 3, dread: 1 }),
-      600, 600, S, courses, '2027-01-25',
-    );
-    // Opens 10 days out (Sun Jan 31) for an average course; reviews on every other workday.
-    expect(w.start).toBe('2027-02-01');
-    expect(w.sessions).toEqual(['2027-02-01', '2027-02-03', '2027-02-05', '2027-02-09']);
+  it('gives exams three review sessions: the day before, and about 3 and 5 days out', () => {
+    const exam = task({ title: 'ECON 181 Midterm', type: 'exam', course_id: 'econ', due_date: '2027-02-10', difficulty: 3, dread: 1 });
+    const w = workWindow(exam, 270, 270, S, courses, '2027-01-25');
+    // Wed exam: Tue (day before), then 2 days back is Sunday, so Friday, then Wednesday.
+    expect(w.start).toBe('2027-02-03');
+    expect(w.sessions).toEqual(['2027-02-03', '2027-02-05', '2027-02-09']);
+    // Under 3.5 hours: two sessions.
+    expect(workWindow(exam, 180, 180, S, courses, '2027-01-25').sessions).toEqual(['2027-02-05', '2027-02-09']);
+    // Added late: only the days left.
+    expect(workWindow(exam, 270, 270, S, courses, '2027-02-08').sessions).toEqual(['2027-02-09']);
   });
 
   it('gives quizzes two spaced sessions', () => {

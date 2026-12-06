@@ -100,15 +100,18 @@ async function runNight(
     const { error } = await db.from('events').update({ deleted: true }).in('id', result.removeIds);
     if (error) throw new Error(error.message);
   }
+  const isNew = new Set(result.newTasks.map((t) => t.id));
+  const allTasks = [...snap.tasks, ...result.newTasks];
   const changedTasks = result.taskUpdates
     .map((u) => {
-      const t = snap.tasks.find((x) => x.id === u.id)!;
-      return (t.predicted_min ?? null) !== u.predicted_min || (t.do_date ?? null) !== u.do_date
+      const t = allTasks.find((x) => x.id === u.id)!;
+      return isNew.has(u.id) || (t.predicted_min ?? null) !== u.predicted_min || (t.do_date ?? null) !== u.do_date
         ? { ...t, predicted_min: u.predicted_min, do_date: u.do_date }
         : null;
     })
     .filter(Boolean) as object[];
-  await upsert('tasks', userId, changedTasks);
+  const updated = new Set(result.taskUpdates.map((u) => u.id));
+  await upsert('tasks', userId, [...changedTasks, ...result.newTasks.filter((t) => !updated.has(t.id))]);
 
   const plan: Plan = { ...result.plan, notified_night: existing?.notified_night ?? false, notified_morning: existing?.notified_morning ?? false };
   const sum = result.plan.summary;

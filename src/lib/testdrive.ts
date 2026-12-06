@@ -13,18 +13,19 @@ import type { CalEvent, Commitment, Course, CourseMeeting, ISODate, Task } from 
 import { runPlanner } from './autoplan';
 import { appNow, setTestClock, testClock, type Clock } from './clock';
 import { loadSnapshot } from './data';
-import { db, openRealDb, setMeta, TABLES } from './db';
+import { db, getMeta, openRealDb, setMeta, TABLES } from './db';
 import { patch, save } from './repo';
 import { migratePlans, seedIfEmpty } from './seed';
 import { resetUndo } from './undo';
 
-export type Scenario = 'normal' | 'crunch' | 'weekend' | 'overdue' | 'article';
+export type Scenario = 'normal' | 'crunch' | 'weekend' | 'overdue' | 'article' | 'exams';
 
 export const SCENARIOS: { id: Scenario; title: string; shows: string }[] = [
   { id: 'normal', title: 'A normal week', shows: 'How the formula spreads a problem set, a reading, a paper, a quiz and a midterm (spaced reviews) across the week.' },
   { id: 'crunch', title: 'Crunch: too much due', shows: '"Doesn\'t fit" with its fix buttons, a "Tight week" (project minimums moved or skipped), and evenings used.' },
   { id: 'weekend', title: 'Weekend over 3 hours', shows: 'Friday night: "OK to work more on the weekend?" Answer it, then re-plan or move to Saturday.' },
   { id: 'overdue', title: 'Overdue and skipped', shows: 'The Overdue card (Done / New date) and "Keeps getting skipped".' },
+  { id: 'exams', title: 'Midterm and quiz on the calendar', shows: 'Two calendar events (a Wed midterm, a Fri quiz) turn into "Review:" tasks: 3 sessions before the midterm, two 1-hour ones before the quiz, the last each the day before.' },
   { id: 'article', title: 'Guardian article week', shows: 'A Guardian piece started Monday: the requests go first, and Substack and Paralegal practice pause.' },
 ];
 
@@ -156,6 +157,17 @@ async function scenarioTasks(sc: Scenario): Promise<{ tasks: Task[]; events: Cal
         plan: addDays(M, 2),
       };
     }
+    case 'exams': {
+      const exam = (id: string, title: string, date: ISODate, course: string | null): CalEvent => ({
+        id, title, calendar: 'key', date, start_min: t(10), end_min: t(11, 20), source: 'manual', course_id: course,
+      });
+      return {
+        tasks: [],
+        events: [exam('td-ev-midterm', `${code(0)} Midterm`, addDays(M, 9), c(0)), exam('td-ev-quiz', `${code(1)} Quiz 1`, addDays(M, 11), c(1))],
+        clock: { date: addDays(M, 1), minute: t(21, 30) },
+        plan: addDays(M, 2),
+      };
+    }
     case 'article': {
       const guardian = (await db.commitments.toArray()).find((p) => !p.deleted && /guardian/i.test(p.name));
       const pieces = guardian?.template?.length ? instantiate(guardian, guardian.template, M, { topic: 'Practice topic', idFn: tid }) : [];
@@ -164,14 +176,29 @@ async function scenarioTasks(sc: Scenario): Promise<{ tasks: Task[]; events: Cal
   }
 }
 
-/** Add a scenario's tasks, set the clock, and make the plan it's about. */
+/** Start the scenario fresh (on the planner you started from), set the clock, and make the plan it's about. */
 export async function loadScenario(sc: Scenario): Promise<void> {
+  // Scenarios never stack: wipe back to the starting planner first.
+  const base = await getMeta<'sample' | 'mine'>('testdrive:base', 'sample');
+  await resetTestDrive(base);
+  await setMeta('testdrive:scenario', sc);
   const { tasks, events, clock, plan } = await scenarioTasks(sc);
   await save('tasks', tasks, true);
   if (events.length) await save('events', events, true);
   setTestClock(clock);
   await runPlanner(plan);
   resetUndo();
+}
+
+/** Undo everything you did in the test drive: back to the start of the scenario (or the plain starting planner). */
+export async function resetCurrent(): Promise<string> {
+  const sc = await getMeta<Scenario | null>('testdrive:scenario', null);
+  if (sc) {
+    await loadScenario(sc);
+    return SCENARIOS.find((x) => x.id === sc)!.title;
+  }
+  await resetTestDrive(await getMeta<'sample' | 'mine'>('testdrive:base', 'sample'));
+  return 'the starting planner';
 }
 
 /** Like the 10 pm cloud run: move the clock to tonight at 10 and plan tomorrow. Returns the notification it would send. */

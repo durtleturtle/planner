@@ -10,7 +10,7 @@ The full formula, with the research behind it, is in [`FORMULA.md`](FORMULA.md).
 2. **Estimate.** Each task's time comes from its type, pages, size and course workload (or your own estimate). It's then raised by your usual 25% overrun, by what the app has learned from your "Took less / about right / more" ratings, and by +8% per difficulty point above 3.
 3. **Push it earlier.** Each task gets a finish-by date, 1–4 days before it's due by size, plus 1 more if difficulty is 4–5. Its start date comes before that: the sessions it needs × a runway that grows with difficulty and dread. Hard, dreaded tasks start much earlier.
 4. **Who gets time first.** Overdue and urgent tasks, then personal tasks due within a day, then school, then personal, with the least slack first. About 35 min each weekday (3 h a week) is held for personal projects unless a school task is due within 2 days.
-5. **Lay it out.** Work is front-loaded: up to 3 h a day on one easy task, 2 h on a hard one. Dreaded tasks open with a 30-minute "Get started" block. Exams get spaced reviews every other day plus a final review the day before. Big papers go research → outline → draft → revise. Tasks set to "Do after" another wait for it. If time runs short, work moves earlier, then into 8–10 pm, and weekends come last.
+5. **Lay it out.** Work is front-loaded: up to 3 h a day on one easy task, 2 h on a hard one. Dreaded tasks open with a 30-minute "Get started" block. Exams, midterms and finals get 4–5 h of review in 3 sessions (about 5 and 3 days out, and the day before); quizzes get two 1-hour sessions. Any calendar event named exam, midterm, final, test or quiz gets a "Review:" task automatically. Big papers go research → outline → draft → revise. Tasks set to "Do after" another wait for it. If time runs short, work moves earlier, then into 8–10 pm, and weekends come last.
 
 Each day's plan is built once, the night before. During the day you just tick things off; that night's run builds the next day from what you got done.
 
@@ -188,13 +188,14 @@ buy groceries tomorrow ! d1
 **Setup › Test drive › Open the test drive** (or add `?testdrive=1` to the address) opens a practice copy with an orange bar across the top. It has its own storage and its own clock, and never syncs: nothing there reaches your real planner, other devices, the cloud or notifications. **Leave** goes back.
 
 1. **Start from** a sample student (made-up classes) or **a copy of my planner** (your real classes, routines, projects and tasks; your real plans aren't copied).
-2. **Add a scenario** (dates are the first weeks of winter quarter):
+2. **Pick a scenario** (each starts fresh, so they never stack; dates are the first weeks of winter quarter):
    - *A normal week*: a problem set, reading, paper, quiz and midterm spread across the week.
    - *Crunch*: "Doesn't fit" with its fix buttons, "Tight week" (project minimums moved or skipped), evenings used.
    - *Weekend over 3 hours*: Friday night asks "OK to work more on the weekend?"
    - *Overdue and skipped*: the Overdue card and "Keeps getting skipped".
+   - *Midterm and quiz on the calendar*: two plain events become "Review:" tasks with their sessions.
    - *Guardian article week*: requests first; Substack and Paralegal practice pause.
-3. **Drive it**: **Tonight 10 pm** plans tomorrow and shows the exact notification your phone would get; **Next morning** moves to 8 am with that plan on Today; **+1 hour** moves the clock; **Do today's blocks** ticks today off (or tick/skip some yourself). **Re-plan**, Undo and every warning button work as usual, against the practice clock.
+3. **Drive it**: **Tonight 10 pm** plans tomorrow and shows the exact notification your phone would get; **Next morning** moves to 8 am with that plan on Today; **+1 hour** moves the clock; **Do today's blocks** ticks today off (or tick/skip some yourself). **Re-plan**, Undo and every warning button work as usual, against the practice clock. **Reset** puts everything back to the start of the scenario.
 
 The same scenarios run as automated tests (`tests/testdrive.test.ts`) on every change.
 

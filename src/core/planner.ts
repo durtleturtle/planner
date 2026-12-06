@@ -8,6 +8,7 @@ import {
 } from './estimate';
 import { stableId } from './ids';
 import { expand, inChosenWeeks, type Snapshot } from './recurrence';
+import { examPrepTasks } from './examprep';
 import { campusDay, campusPadding, hardRunOk, shortGaps } from './campus';
 
 /*
@@ -37,6 +38,8 @@ export interface PlanResult {
   upserts: CalEvent[]; // planner rows for planDate (work blocks + meals)
   removeIds: string[]; // old planner rows for planDate that no longer apply
   taskUpdates: { id: string; predicted_min: number | null; do_date: ISODate | null }[];
+  /** "Review: …" tasks made from exam and quiz events on the calendar (save them). */
+  newTasks: Task[];
   plan: Plan;
   debug: { demand: Record<string, number>; horizon: ISODate; capacity: Record<ISODate, number> };
 }
@@ -163,7 +166,10 @@ function routineActiveOn(r: Routine, d: ISODate, terms: Term[]): boolean {
 
 
 export function planDay(input: PlanInput): PlanResult {
-  const { snap, planDate, now } = input;
+  const { planDate, now } = input;
+  // Exams and quizzes on the calendar get a review task (and so review sessions).
+  const newTasks = examPrepTasks(input.snap, now.date);
+  const snap = newTasks.length ? { ...input.snap, tasks: [...input.snap.tasks, ...newTasks] } : input.snap;
   const s: Settings = withDefaults(snap.settings?.data);
   const courses = new Map<string, Course>(alive(snap.courses).map((c) => [c.id, c]));
   const tasks = alive(snap.tasks);
@@ -202,6 +208,10 @@ export function planDay(input: PlanInput): PlanResult {
     let remaining: number;
     if (t.progress != null && t.progress > 0) remaining = est.minutes * (1 - Math.min(100, t.progress) / 100);
     else remaining = est.minutes - doneMin;
+    // Exam and quiz reviews: once the exam has passed, or you've done the review
+    // time, there's nothing left to plan (no "Overdue", no extra time).
+    const reviewKind = est.kind === 'exam' || est.kind === 'midterm' || est.kind === 'quiz';
+    if (reviewKind && ((t.due_date && t.due_date < planDate) || remaining <= 10)) continue;
     // Planned time is used up but you didn't mark it done: assume a bit more.
     if (remaining <= 10) remaining = Math.max(15, r5(est.minutes * 0.25));
     remaining = r5(remaining);
@@ -493,14 +503,29 @@ export function planDay(input: PlanInput): PlanResult {
       if (it.sessions) {
         const sessionDays = it.sessions.filter((d) => window.includes(d));
         const per = Math.ceil(left / Math.max(1, sessionDays.length) / 15) * 15;
-        for (const d of sessionDays) tryDay(d, per);
+        for (const d of sessionDays) {
+          if (!it.floor && dayCap(d) === 0 && !daysOff.has(d)) {
+            // A review session on a weekend (the day before a Monday exam) uses your
+            // weekend morning, within the weekend limit.
+            const m = Math.min(left, per, capLeft(it, d), Math.max(0, weekendSoft[d]));
+            if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
+              weekendSoft[d] -= m;
+              capacity[d] += m;
+              hardCap[d] += m;
+              give(d, m);
+              if (d === planDate) overtime.add(it.id);
+            }
+          } else tryDay(d, per, !it.floor); // a review session isn't held back by the big-tasks-a-day limit
+        }
       }
       // b. Front-loaded: as much as the daily cap allows, earliest days first.
       //    Dreaded tasks open with a short "get started" session.
-      for (const d of window) {
+      // (Reviews that didn't fit their session days go as close to the exam as possible.)
+      const review = it.sessions && !it.floor;
+      for (const d of review ? [...window].reverse() : window) {
         if (left <= 0) break;
         const first = !firstDay.has(it.id);
-        tryDay(d, first && it.starter ? it.starter : Infinity);
+        tryDay(d, first && it.starter ? it.starter : Infinity, !!review);
       }
       // Project minimums never spill into evenings or weekends: those are for deadlines.
       if (it.floor) return;
@@ -577,9 +602,13 @@ export function planDay(input: PlanInput): PlanResult {
     const sorted = (xs: WorkItem[]) => withDepsFirst([...xs].sort(byPriority));
     const urgent = items.filter((i) => tier(i) === 0);
     const milestones = items.filter((i) => tier(i) !== 0 && isMilestone(i));
-    const rest = items.filter((i) => tier(i) !== 0 && !isMilestone(i));
+    // Exam and quiz reviews claim their session days before project minimums.
+    const isReview = (i: WorkItem) => !!i.sessions && (i.kind === 'exam' || i.kind === 'midterm' || i.kind === 'quiz');
+    const reviews = items.filter((i) => tier(i) !== 0 && !isMilestone(i) && isReview(i));
+    const rest = items.filter((i) => tier(i) !== 0 && !isMilestone(i) && !isReview(i));
     sorted(urgent).forEach(allocate);
     sorted(milestones).forEach(allocate);
+    sorted(reviews).forEach(allocate);
 
     // Weeks with an article's main push: its due week, and any week it gets time.
     const pushWeeks = new Set<ISODate>();
@@ -661,7 +690,7 @@ export function planDay(input: PlanInput): PlanResult {
       const got = Object.values(assign[f.id] ?? {}).reduce((a, m) => a + m, 0);
       if (got === 0 && f.floor!.week === weekOf(planDate) && f.project) status.set(f.project, 'dropped');
     }
-    const order = [...sorted(urgent), ...sorted(milestones), ...weekdayFloors, ...sorted(rest), ...weekendFloors];
+    const order = [...sorted(urgent), ...sorted(milestones), ...sorted(reviews), ...weekdayFloors, ...sorted(rest), ...weekendFloors];
     return { assign, firstDay, lastDay, shortfall, overtime, weekendInvaded, eveningsTaken, order, floors, status, capacity, used, extraUsed };
   }
 
@@ -1013,6 +1042,7 @@ export function planDay(input: PlanInput): PlanResult {
     upserts,
     removeIds,
     taskUpdates,
+    newTasks,
     plan,
     debug: { demand, horizon, capacity: sim.capacity },
   };

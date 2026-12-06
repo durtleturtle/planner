@@ -208,6 +208,11 @@ export function estimateTotal(
     case 'errand': base = e.errand; why = 'errand'; break;
     default: base = e.assignment; why = 'assignment';
   }
+  // Reviews are a set amount of time (exams 4-5 h, quizzes two 1-hour sessions):
+  // no overrun or difficulty padding. Set your own estimate on the task for more.
+  if (isExam(kind) || kind === 'quiz') {
+    return { minutes: round5(base), kind, source: 'predicted', breakdown: `${Math.round(base)} min ${why} (review sessions)` };
+  }
   const parts = [`${Math.round(base)} min ${why}`];
   let m = base;
   if (task.size && !usedPages) {
@@ -245,14 +250,14 @@ export function sizeOf(task: Task, totalMin: number): Size {
  * The window the planner may work on a task in (see FORMULA.md):
  *   finish-by F = due − (size lead days + 1 if difficulty ≥ 4)
  *   start S     = F − ceil(sessions × runway) workdays
- * Exams use a spaced study window instead.
+ * Exams and quizzes get review sessions on set days before instead.
  */
 export function workWindow(
   task: Task,
-  remainingMin: number,
+  _remainingMin: number,
   totalMin: number,
   s: Settings,
-  courses: Map<string, Course>,
+  _courses: Map<string, Course>,
   planDate: ISODate,
 ): { start: ISODate; target: ISODate; overdue: boolean; sessions: ISODate[] | null } {
   const kind = classify(task);
@@ -269,25 +274,24 @@ export function workWindow(
   if (due < planDate) return { start: planDate, target: planDate, overdue: true, sessions: null };
   const dayBefore = addDays(due, -1) < planDate ? planDate : addDays(due, -1);
 
-  if (isExam(kind)) {
-    // Spaced review: every other day from the start, then a final review the day before.
-    const wl = workloadOf(task, courses);
-    const days = s.est.examStartDays[wl] + Math.max(0, d - 3) + Math.max(0, r - 1);
-    const open = notBefore(floor(addDays(due, -days)));
-    // Every other workday, so there's a gap between reviews.
-    const workdays: ISODate[] = [];
-    for (let x = open; x <= addDays(due, -2); x = addDays(x, 1)) if (works(x)) workdays.push(x);
-    const sessions = workdays.filter((_, i) => i % 2 === 0);
-    if (!sessions.includes(dayBefore)) sessions.push(dayBefore);
-    return { start: sessions[0], target: dayBefore, overdue: false, sessions };
-  }
-  if (kind === 'quiz') {
-    // Two short spaced sessions: three days out and the day before.
-    let q = addDays(due, -3);
-    while (!works(q) && q > planDate) q = addDays(q, -1);
-    const start = notBefore(floor(q));
-    const sessions = remainingMin >= 60 && start < dayBefore ? [start, dayBefore] : [dayBefore];
-    return { start, target: dayBefore, overdue: false, sessions };
+  if (isExam(kind) || kind === 'quiz') {
+    // Review sessions in the few days before, always one the day before.
+    // Exams: 3 sessions (2 if under 3.5 h): the day before, ~3 and ~5 days out.
+    // Quizzes: 2 one-hour sessions (1 if an hour or less): the day before and ~3 days out.
+    const want = isExam(kind) ? (totalMin >= 210 ? 3 : totalMin >= 60 ? 2 : 1) : totalMin > 60 ? 2 : 1;
+    const sessions: ISODate[] = [dayBefore];
+    let x = dayBefore;
+    while (sessions.length < want) {
+      x = addDays(x, -2);
+      while (!works(x) && x >= planDate) x = addDays(x, -1);
+      if (x < planDate || x < floor(x) || x >= sessions[sessions.length - 1]) break;
+      sessions.push(x);
+    }
+    sessions.reverse();
+    // Session days already behind you drop off; what's left shares the time.
+    // If those can't hold it (you missed one), free days in the week before catch the rest.
+    const catchUp = notBefore(floor(addDays(due, -7)));
+    return { start: catchUp < sessions[0] ? catchUp : sessions[0], target: dayBefore, overdue: false, sessions };
   }
 
   const lead = s.leadDays[sizeOf(task, totalMin)] + (d >= 4 ? s.formula.hardExtraLeadDays : 0);
