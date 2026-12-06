@@ -33,6 +33,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateTemplateDueTimes();
   await migratePlans();
   await migrateLawSchoolPlan();
+  await migrateSubstackOff();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -190,4 +191,16 @@ export async function migrateLawSchoolPlan(): Promise<void> {
   }
   if (writes.length) await save('goals', writes, true);
   await setMeta('migrated:law-plan-v1', true);
+}
+
+/**
+ * Dec 2026: Substack is off for now (GPA and the thesis come first). Turns the
+ * Substack project off so it gets no weekly time; turn it back on in Setup ›
+ * Projects. Runs once.
+ */
+export async function migrateSubstackOff(): Promise<void> {
+  if (await getMeta<boolean>('migrated:substack-off-v1', false)) return;
+  const subs = (await db.commitments.toArray()).filter((p) => !p.deleted && p.active && /substack/i.test(p.name));
+  if (subs.length) await save('commitments', subs.map((p) => ({ ...p, active: false })), true);
+  await setMeta('migrated:substack-off-v1', true);
 }

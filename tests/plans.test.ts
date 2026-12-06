@@ -161,3 +161,18 @@ describe('law school plan', () => {
     expect(g?.steps.map((s) => s.text)).toEqual(['Read Hays', 'Turn in the current stage (due Fri 12 Mar)', 'Pick an undergraduate journal for a condensed version of the thesis']);
   });
 });
+
+describe('Substack off for now', () => {
+  it('turns the Substack project off once, leaving other projects alone', async () => {
+    const { migrateSubstackOff } = await import('../src/lib/seed');
+    for (const t of [db.commitments, db.meta]) await t.clear();
+    await db.commitments.bulkPut([project('s', 'Substack', { category: 'personal', hours_per_week: 2.5 }), project('g', 'Guardian')] as never);
+    await migrateSubstackOff();
+    expect((await db.commitments.get('s'))?.active).toBe(false);
+    expect((await db.commitments.get('g'))?.active).toBe(true);
+    // Once: turn it back on yourself and it stays on.
+    await db.commitments.update('s', { active: true } as never);
+    await migrateSubstackOff();
+    expect((await db.commitments.get('s'))?.active).toBe(true);
+  });
+});

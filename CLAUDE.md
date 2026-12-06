@@ -30,8 +30,10 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   `src/core/templates.ts`, added once by `migrateLawSchoolPlan`): GPA, thesis (merged into an existing thesis
   goal if he had one), paralegal job, research assistant, one practice LSAT in 2027, Guardian/Prospect kept light,
   1–2 journal pieces a year. He wants *plans he can carry out*, not goals: next step is breaking each one into
-  concrete steps with him. Open question: the Substack project still schedules 2.5 h/week, but the plan keeps
-  Substack loose (shorter pieces when he feels like it).
+  concrete steps with him.
+- Substack: turned off 2026-12-06 (`migrateSubstackOff`, project `active: false`) so GPA and the thesis come first;
+  he can turn it back on in Setup › Projects. Offered: fold the "1–2 journal pieces" plan into the thesis
+  (a condensed thesis as the journal submission) — waiting on his answer.
 - When he says he's done changing things: one tutorial PDF organized by task (adding events, tasks, routines,
   planner rules, warnings and fixes, test drive, menu bar and widgets).
 - Mac menu bar app needs a rebuild (`mac/build.sh`) to show 24-hour times.
