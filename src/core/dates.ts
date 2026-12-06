@@ -148,6 +148,17 @@ export function fmtDay(d: ISODate, opts: { long?: boolean; year?: boolean } = {}
 }
 
 /** Relative label: Today / Tomorrow / Yesterday / weekday / date. */
+/** For due dates: "Tomorrow (Mon, Jan 11)", "Today (Sun, Jan 10)"; other days as relDay. */
+export function dueDay(d: ISODate, today: ISODate): string {
+  const r = relDay(d, today);
+  return r === 'Today' || r === 'Tomorrow' || r === 'Yesterday' ? `${r} (${fmtDay(d)})` : r;
+}
+
+/** A task's due date and time, e.g. "Tomorrow (Mon, Jan 11) 23:59". */
+export function fmtDue(date: ISODate, dueMin: number | null | undefined, today: ISODate, defaultMin = 23 * 60 + 59): string {
+  return `${dueDay(date, today)} ${fmtTime(dueMin ?? defaultMin, true)}`;
+}
+
 export function relDay(d: ISODate, today: ISODate): string {
   const n = daysBetween(today, d);
   if (n === 0) return 'Today';

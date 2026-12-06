@@ -142,7 +142,13 @@ function dayModel(feed, now) {
 function taskMeta(t, today) {
   const parts = [];
   if (t.code) parts.push(t.code);
-  if (t.due) parts.push(`due ${relDay(t.due, today).replace('Today', 'today').replace('Tomorrow', 'tomorrow')}`);
+  if (t.due) {
+    // Today and tomorrow get the date too, so there's no doubt which day.
+    const r = relDay(t.due, today);
+    const d = dateOf(t.due);
+    const dated = r === 'Today' || r === 'Tomorrow' ? `${r.toLowerCase()} (${MONTHS[d.getMonth()]} ${d.getDate()})` : r;
+    parts.push(`due ${dated}${t.dueMin != null ? ' ' + fmtTime(t.dueMin, true) : ''}`);
+  }
   if (t.n) parts.push(`${t.n.p ? '≈ ' : ''}${relDay(t.n.d, today)} ${fmtTime(t.n.s, true)}`);
   else if (t.start && t.start > today) parts.push(`starts ${relDay(t.start, today)}`);
   return parts.join(' · ');

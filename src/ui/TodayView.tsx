@@ -1,6 +1,6 @@
 import { isTestDrive } from '../lib/clock';
 import { useMemo, useState } from 'react';
-import { addDays, fmtDay, fmtDuration, fmtTime, relDay, weekday } from '../core/dates';
+import { addDays, fmtDay, fmtDue, fmtDuration, fmtTime, relDay, weekday } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
 import type { ISODate, Settings, Task } from '../core/types';
 import { runPlanner } from '../lib/autoplan';
@@ -49,7 +49,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   // Everything due the next day, straight from your tasks (not the plan), so nothing hides if a plan goes wrong.
   const dueNext = snap.tasks
     .filter((t) => t.due_date === addDays(date, 1))
-    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.due_min ?? 1440) - (b.due_min ?? 1440));
+    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.due_min ?? s.defaultDueMin) - (b.due_min ?? s.defaultDueMin));
   const workBlocks = timed.filter((o) => o.calendar === 'work');
   const workMin = workBlocks.reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
   const doneMin = workBlocks.filter((o) => o.done).reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
@@ -91,7 +91,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     if (o.notes) return o.notes;
     const t = o.task_id ? snap.tasks.find((x) => x.id === o.task_id) : undefined;
     if (!t) return 'Work block';
-    const due = t.due_date ? ` · due ${relDay(t.due_date, now.date).toLowerCase()}` : '';
+    const due = t.due_date ? ` · due ${fmtDue(t.due_date, t.due_min, now.date, s.defaultDueMin)}` : '';
     return `${TYPE_LABEL[t.type]}${due}`;
   };
 
@@ -190,8 +190,16 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     </div>
   );
 
+  const alertCount = [
+    plan && plan.summary.atRisk.length > 0,
+    isToday && weekendAsk.length > 0,
+    plan && (plan.summary.projects ?? []).some((p) => p.status === 'paused'),
+    plan && (plan.summary.projects ?? []).some((p) => p.status === 'weekend' || p.status === 'dropped'),
+    overdue.length > 0 && isToday,
+    plan && (plan.summary.skipped ?? []).length > 0,
+  ].filter(Boolean).length + (plan?.summary.notes.length ?? 0);
   const side = (
-    <div className="col" style={{ gap: 12 }}>
+    <div className="col today-side" style={{ gap: 12 }}>
       <div className="summary-grid">
         <div className="stat"><div className="v">{fmtDuration(workMin)}</div><div className="k">planned work</div></div>
         <div className="stat"><div className="v">{fmtDuration(doneMin)}</div><div className="k">done</div></div>
@@ -241,6 +249,9 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           <button className="btn sm" disabled={busy} onClick={() => setDayOff(false)}>Undo</button>
         </div>
       )}
+      {/* Warnings and alerts scroll inside their own box, so they never push the page longer than the day. */}
+      {alertCount > 1 && <div className="tiny muted" style={{ marginBottom: -6 }}>{alertCount} alerts · scroll the box to see them all</div>}
+      <div className="alerts">
       {plan && plan.summary.atRisk.length > 0 && (
         <div className="callout danger">
           <Icon name="warn" size={18} />
@@ -330,6 +341,8 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           </div>
         </div>
       )}
+        {plan?.summary.notes.map((n) => <div key={n} className="callout info small">{n}</div>)}
+      </div>
       {plan && (plan.summary.projects ?? []).length > 0 && (
         <div className="card">
           <h3 style={{ marginBottom: 6 }}>Projects this week</h3>
@@ -344,11 +357,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           ))}
         </div>
       )}
-      {plan?.summary.notes.map((n) => <div key={n} className="callout info small">{n}</div>)}
 
       <div className="card">
         <div className="row" style={{ marginBottom: 6 }}>
-          <h3 className="grow">{isToday ? 'Check off today' : `Due ${relDay(date, now.date).toLowerCase()}`}</h3>
+          <h3 className="grow">{isToday ? 'Check off today' : `On ${relDay(date, now.date).toLowerCase()}'s plan`}{!isToday && <span className="muted" style={{ fontWeight: 500 }}> · {fmtDay(date)}</span>}</h3>
         </div>
         {isToday && (
           <div className="small muted" style={{ marginBottom: 8 }}>
@@ -369,7 +381,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
                   {[
                     courseLabel(snap.courses, t.course_id),
                     t.due_date
-                      ? `due ${relDay(t.due_date, now.date).toLowerCase()}${t.due_min != null ? ` ${fmtTime(t.due_min, true)}` : ''}`
+                      ? `due ${fmtDue(t.due_date, t.due_min, now.date, s.defaultDueMin)}`
                       : null,
                   ].filter(Boolean).join(' · ')}
                 </div>
@@ -392,7 +404,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
 
       {isToday && (
         <div className="card">
-          <h3 style={{ marginBottom: 6 }}>Due tomorrow</h3>
+          <h3 style={{ marginBottom: 6 }}>Due tomorrow <span className="muted" style={{ fontWeight: 500 }}>· {fmtDay(addDays(date, 1))}</span></h3>
           {dueNext.length === 0 && <div className="small muted">Nothing due tomorrow.</div>}
           <div className="list">
             {dueNext.map((t) => (
@@ -404,7 +416,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
                     {TYPE_EMOJI[t.type]} <Tagged title={t.title} color={ids.colorOf({ course_id: t.course_id })} />
                   </div>
                   <div className="tiny muted">
-                    {[courseLabel(snap.courses, t.course_id), t.due_min != null ? `due ${fmtTime(t.due_min, true)}` : 'due tomorrow',
+                    {[courseLabel(snap.courses, t.course_id), `due ${fmtTime(t.due_min ?? s.defaultDueMin, true)}`,
                       t.status !== 'done' && t.progress ? `${t.progress}% done` : null].filter(Boolean).join(' · ')}
                   </div>
                 </div>
@@ -436,7 +448,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
 
       {plan && plan.summary.tasks.length > 0 && (
         <div className="card">
-          <h3 style={{ marginBottom: 6 }}>Where the time goes</h3>
+          <h3 style={{ marginBottom: 2 }}>Where the time goes</h3>
+          <div className="tiny muted" style={{ marginBottom: 6 }}>
+            This day's work time by task, and how much of each is still left after it (planned for later days).
+          </div>
           <div className="list">
             {plan.summary.tasks.map((x) => (
               <div key={x.id} className="item small">

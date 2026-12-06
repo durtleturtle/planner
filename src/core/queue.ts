@@ -53,14 +53,15 @@ export function taskQueue(snap: Snapshot, now: { date: ISODate; minute: number }
   }
 
   // The last day work can happen: the due day itself only if it's due in the afternoon or later.
+  const dueMin = (t: Task) => t.due_min ?? s.defaultDueMin;
   const lastDay = (t: Task) =>
-    t.due_date ? (t.due_min != null && t.due_min >= s.lightMorningUntil ? t.due_date : addDays(t.due_date, -1)) : null;
+    t.due_date ? (dueMin(t) >= s.lightMorningUntil ? t.due_date : addDays(t.due_date, -1)) : null;
 
   const entries: QueueEntry[] = open.map((t) => {
     const n = next.get(t.id) ?? null;
     const last = lastDay(t);
     if (n) {
-      const late = !!last && (n.date > last || (n.date === t.due_date && t.due_min != null && n.start_min >= t.due_min));
+      const late = !!last && (n.date > last || (n.date === t.due_date && n.start_min >= dueMin(t)));
       return { task: t, group: n.date === now.date ? 'today' : 'next', next: n, startBy: null, late };
     }
     if (!t.due_date) return { task: t, group: 'undated', next: null, startBy: null, late: false };

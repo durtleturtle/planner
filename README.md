@@ -14,6 +14,8 @@ The full formula, with the research behind it, is in [`FORMULA.md`](FORMULA.md).
 
 Each day's plan is built once, the night before. During the day you just tick things off; that night's run builds the next day from what you got done. A block that's over and wasn't ticked turns gray with a red **↻ moved** (the next plan gives that time a new slot), so it doesn't look like a repeat. When a task gets several blocks, they're numbered 1, 2, 3… in order (carrying on into the outline); weekly project time (thesis, Substack…) is numbered within each week.
 
+A task with a due date but no time is due at **23:59** that day (Setup › Planner rules › Your day › "Tasks with no due time are due at"); give it a time like 09:00 when it's due before class. Due dates of today and tomorrow show the date too, e.g. "Tomorrow (Mon, Jan 11) 23:59".
+
 Times show on a 24-hour clock (Setup › Planner rules › Display › Clock switches to 12-hour); the notifications, widgets and menu bar follow it. Time fields on forms use your device's own clock setting.
 
 Every number lives in **Setup › Planner rules** (including the **Scheduling formula** card), not in the code.

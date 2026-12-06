@@ -345,6 +345,8 @@ export interface Settings {
   planAt: number; // nightly plan time (22:00)
   /** Show times on a 24-hour clock (14:30) instead of 12-hour (2:30 pm). */
   clock24: boolean;
+  /** When a task has a due date but no time, it's due at this time that day (23:59 = midnight). */
+  defaultDueMin: number;
   // The Mac menu bar helper ("ECON 100A in 25m")
   menubar: MenubarSettings;
 }

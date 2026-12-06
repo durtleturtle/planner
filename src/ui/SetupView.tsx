@@ -148,7 +148,7 @@ function DayPicker({ value, onChange }: { value: Day[]; onChange: (d: Day[]) => 
 
 function TimeInput({ value, onChange }: { value: number; onChange: (m: number) => void }) {
   return (
-    <input type="time" step={300} value={toHHMM(value)} onChange={(e) => {
+    <input type="time" step={60} value={toHHMM(value)} onChange={(e) => {
       const m = parseTime(e.target.value);
       if (m != null) onChange(m);
     }} />
@@ -845,6 +845,9 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="Big tasks per day">{num(st.maxBigTasksPerDay, (n) => set({ maxBigTasksPerDay: n }), 1)}</Field>
           <Field label="“Quick” task is up to (min)" hint="Quick tasks don't count toward the limit">{num(st.smallTaskMin, (n) => set({ smallTaskMin: n }))}</Field>
           <Field label="Plan tomorrow at"><TimeInput value={st.planAt} onChange={(v) => set({ planAt: v })} /></Field>
+          <Field label="Tasks with no due time are due at" hint="23:59 = midnight. A task's own due time always wins.">
+            <TimeInput value={st.defaultDueMin} onChange={(v) => set({ defaultDueMin: v })} />
+          </Field>
         </div>
       </div>
 

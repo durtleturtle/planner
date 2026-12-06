@@ -91,6 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   morningAt: 7 * 60 + 30,
   planAt: 22 * 60,
   clock24: true,
+  defaultDueMin: 23 * 60 + 59,
 };
 
 /** Fill in any settings added in a newer version of the app. */

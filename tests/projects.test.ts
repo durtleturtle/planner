@@ -31,7 +31,7 @@ const snap = (tasks = [] as ReturnType<typeof task>[], extra: Partial<Snapshot> 
 const run = (s: Snapshot, d: string) =>
   planDay({ snap: s, planDate: d, now: { date: addDays(d, -1), minute: 22 * 60 }, generatedBy: 'cloud', generatedAt: 'x' });
 const bigLoad = (total: number) => [1, 2, 3, 4].map((i) => task({
-  id: 'x' + i, title: 'Big set ' + i, course_id: 'e100', due_date: '2027-01-18', est_min: total / 4 / 1.4 / 1.25, difficulty: 3, size: 'S',
+  id: 'x' + i, title: 'Big set ' + i, course_id: 'e100', due_date: '2027-01-18', due_min: 8 * 60, est_min: total / 4 / 1.4 / 1.25, difficulty: 3, size: 'S',
 }));
 
 /** Plan each night through the week, doing every block. */

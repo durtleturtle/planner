@@ -238,7 +238,7 @@ export function planDay(input: PlanInput): PlanResult {
       start: win.start,
       target: win.target,
       due: t.due_date,
-      dueMin: t.due_min ?? null,
+      dueMin: t.due_min ?? s.defaultDueMin,
       overdue: win.overdue,
       urgent: !!t.urgent,
       light: isLight(t, kind),

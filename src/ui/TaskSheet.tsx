@@ -114,7 +114,7 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
         <Field label="Due date">
           <input type="date" value={t.due_date ?? ''} onChange={(e) => set({ due_date: (e.target.value || null) as ISODate | null })} />
         </Field>
-        <Field label="Due time (optional)">
+        <Field label="Due time (optional)" hint={`Blank = ${fmtTime(s.defaultDueMin, true)} that day`}>
           <input type="time" value={t.due_min != null ? toHHMM(t.due_min) : ''}
             onChange={(e) => set({ due_min: e.target.value ? parseTime(e.target.value) : null })} />
         </Field>

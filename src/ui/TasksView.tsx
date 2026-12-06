@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { addDays, daysBetween, fmtDay, fmtDuration, fmtTime, relDay } from '../core/dates';
+import { addDays, daysBetween, fmtDay, fmtDuration, fmtTime, relDay, fmtDue } from '../core/dates';
 import { withDefaults } from '../core/defaults';
 import { estimateTotal, learnedMultipliers, suggestDifficulty } from '../core/estimate';
 import { newId } from '../core/ids';
@@ -57,7 +57,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
     }
     await save('tasks', parsedToTask(parsed, newId()));
     setText('');
-    toast(`Added: ${parsed.title}${parsed.due_date ? ` · due ${relDay(parsed.due_date, now.date).toLowerCase()}` : ''}`);
+    toast(`Added: ${parsed.title}${parsed.due_date ? ` · due ${fmtDue(parsed.due_date, parsed.due_min, now.date, s.defaultDueMin)}` : ''}`);
   }
 
   const visible = snap.tasks.filter((t) => pass(filter, t));
@@ -108,7 +108,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
     ];
   if (sort === 'due') {
     for (const g of groups) {
-      g.tasks.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9') || (a.due_min ?? 0) - (b.due_min ?? 0));
+      g.tasks.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9') || (a.due_min ?? s.defaultDueMin) - (b.due_min ?? s.defaultDueMin));
     }
   }
   const done = visible
@@ -136,7 +136,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
             {course && <span className={`chip${idc ? ` id id-${idc}` : ''}`}>{idc && <span className="cdot" />}{course}</span>}
             {t.due_date && (
               <span className={`due ${dueCls}`}>
-                {relDay(t.due_date, now.date)}{t.due_min != null ? ` ${fmtTime(t.due_min, true)}` : ''}
+                {fmtDue(t.due_date, t.due_min, now.date, s.defaultDueMin)}
               </span>
             )}
             {t.status !== 'done' && <span className="faint">· {fmtDuration(est.minutes)}{est.source === 'yours' ? '' : ' est.'}</span>}
@@ -348,7 +348,7 @@ function QuickAddKey() {
     ['Course', 'Its code, anywhere in the line', 'ECON 100A …'],
     ['What it is', 'Whatever words are left become the title', 'problem set 3'],
     ['Due date', 'today, tomorrow, a weekday, next + weekday, 1/22, jan 22, in 5 days (“due” or “by” in front is optional)', 'due fri · next tue · 1/22'],
-    ['Due time', 'A 24-hour time, or with am/pm', '23:59 · 14:00 · 11:59pm'],
+    ['Due time', 'A 24-hour time, or with am/pm. None = 23:59 (Setup)', '09:00 · 14:00 · 11:59pm'],
     ['Difficulty (required)', 'd1 easy … d5 very hard. Left out: your usual for this course and type, or it asks', 'd4'],
     ['Dread', 'dr1 don\'t mind … dr5 will avoid it. Higher starts it earlier, with a short first session', 'dr4'],
     ['Size', 'S M L XL (capital letters). Bigger means finished more days before the deadline', 'L'],

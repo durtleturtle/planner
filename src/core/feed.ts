@@ -101,7 +101,7 @@ export function buildFeed(
       const ft: FeedTask = { t: t.title, c: course ? ID_HEX[course] : CAL_HEX.work, g: q.group };
       if (code) ft.code = code;
       if (t.due_date) ft.due = t.due_date;
-      if (t.due_min != null) ft.dueMin = t.due_min;
+      ft.dueMin = t.due_min ?? s.defaultDueMin;
       if (q.next) ft.n = q.next.projected ? { d: q.next.date, s: q.next.start_min, p: true } : { d: q.next.date, s: q.next.start_min };
       if (q.startBy) ft.start = q.startBy;
       if (q.late) ft.late = true;

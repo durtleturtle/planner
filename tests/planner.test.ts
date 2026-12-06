@@ -277,3 +277,15 @@ describe('two things to finish today', () => {
     for (const u of r.upserts) expect(u.end_min!).toBeLessThanOrEqual(S.hardEnd);
   });
 });
+
+describe('default due time', () => {
+  it('a due date with no time means 23:59 that day, so the day itself can still be used', () => {
+    // Due Tuesday, no time; planning Tuesday: it gets time that day.
+    const r = run(snapshot([task({ id: 'ps', title: 'Problem set 2', course_id: 'math', due_date: '2027-01-12', difficulty: 2, est_min: 60 })]), '2027-01-12');
+    expect(r.upserts.some((u) => u.task_id === 'ps')).toBe(true);
+    expect(r.plan.summary.atRisk).toEqual([]);
+    // With a morning due time instead, Tuesday afternoon is too late.
+    const early = run(snapshot([task({ id: 'ps', title: 'Problem set 2', course_id: 'math', due_date: '2027-01-12', due_min: 9 * 60, difficulty: 2, est_min: 60 })]), '2027-01-12');
+    expect(early.upserts.filter((u) => u.task_id === 'ps').every((u) => (u.end_min ?? 0) <= 9 * 60)).toBe(true);
+  });
+});

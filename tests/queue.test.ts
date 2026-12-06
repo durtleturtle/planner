@@ -58,7 +58,7 @@ describe('Tasks page priority order', () => {
 describe('due before it would get time', () => {
   it('flags work added after today\'s plan that is due first thing tomorrow', () => {
     const snap = setup();
-    const added = task({ id: 'new', title: 'Problem set 2', course_id: 'math', due_date: '2027-01-12', difficulty: 3, est_min: 60 });
+    const added = task({ id: 'new', title: 'Problem set 2', course_id: 'math', due_date: '2027-01-12', due_min: 8 * 60, difficulty: 3, est_min: 60 });
     const s2 = { ...snap, tasks: [...snap.tasks, added] };
     const q = taskQueue(s2, now, outlineWeek(s2, now, '2027-01-20'));
     expect(q.find((e) => e.task.id === 'new')!.late).toBe(true);
