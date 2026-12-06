@@ -13,6 +13,7 @@ import { setDone } from './TaskSheet';
 import { nextSteps, toggleStep } from './GoalsView';
 import { outlineWeek } from '../core/outline';
 import { planDay } from '../core/planner';
+import { classify } from '../core/estimate';
 import { TimeGrid } from './TimeGrid';
 
 interface Props {
@@ -41,7 +42,12 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const allDay = occ.filter((o) => o.start_min == null);
   const plan = snap.plans.find((p) => p.date === date);
   const dueThatDay = snap.tasks.filter((t) => t.due_date === date);
-  const overdue = snap.tasks.filter((t) => t.status !== 'done' && t.due_date && t.due_date < now.date);
+  // (A past exam or quiz isn't overdue work: there's nothing left to do for it.)
+  const overdue = snap.tasks.filter((t) => t.status !== 'done' && t.due_date && t.due_date < now.date && !['exam', 'midterm', 'quiz'].includes(classify(t)));
+  // Everything due the next day, straight from your tasks (not the plan), so nothing hides if a plan goes wrong.
+  const dueNext = snap.tasks
+    .filter((t) => t.due_date === addDays(date, 1))
+    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.due_min ?? 1440) - (b.due_min ?? 1440));
   const workBlocks = timed.filter((o) => o.calendar === 'work');
   const workMin = workBlocks.reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
   const doneMin = workBlocks.filter((o) => o.done).reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
@@ -376,6 +382,30 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           ))}
         </div>
       </div>
+
+      {isToday && (
+        <div className="card">
+          <h3 style={{ marginBottom: 6 }}>Due tomorrow</h3>
+          {dueNext.length === 0 && <div className="small muted">Nothing due tomorrow.</div>}
+          <div className="list">
+            {dueNext.map((t) => (
+              <div key={t.id} className="item" style={{ alignItems: 'flex-start' }}>
+                <Check on={t.status === 'done'} onClick={() => setDone(t, t.status !== 'done')} />
+                <div className="grow" role="button" tabIndex={0} style={{ cursor: 'pointer', minWidth: 0 }}
+                  onClick={() => onOpenTask(t)} onKeyDown={(e) => e.key === 'Enter' && onOpenTask(t)}>
+                  <div style={{ fontWeight: 560 }} className={t.status === 'done' ? 'faint' : ''}>
+                    {TYPE_EMOJI[t.type]} <Tagged title={t.title} color={ids.colorOf({ course_id: t.course_id })} />
+                  </div>
+                  <div className="tiny muted">
+                    {[courseLabel(snap.courses, t.course_id), t.due_min != null ? `due ${fmtTime(t.due_min, true)}` : 'due tomorrow',
+                      t.status !== 'done' && t.progress ? `${t.progress}% done` : null].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {steps.length > 0 && (
         <div className="card">
