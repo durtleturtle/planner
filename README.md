@@ -10,7 +10,7 @@ The full formula, with the research behind it, is in [`FORMULA.md`](FORMULA.md).
 2. **Estimate.** Each task's time comes from its type, pages, size and course workload (or your own estimate). It's then raised by your usual 25% overrun, by what the app has learned from your "Took less / about right / more" ratings, and by +8% per difficulty point above 3.
 3. **Push it earlier.** Each task gets a finish-by date, 1–4 days before it's due by size, plus 1 more if difficulty is 4–5. Its start date comes before that: the sessions it needs × a runway that grows with difficulty and dread. Hard, dreaded tasks start much earlier.
 4. **Who gets time first.** Overdue and urgent tasks, then personal tasks due within a day, then school, then personal, with the least slack first. About 35 min each weekday (3 h a week) is held for personal projects unless a school task is due within 2 days.
-5. **Lay it out.** Work is front-loaded: up to 3 h a day on one easy task, 2 h on a hard one. Dreaded tasks open with a 30-minute "Get started" block. Exams, midterms and finals get 4–5 h of review in 3 sessions (about 5 and 3 days out, and the day before); quizzes get two 1-hour sessions. Any calendar event named exam, midterm, final, test or quiz gets a "Review:" task automatically, or pick it in the event's **Review sessions before it** (Exam / Quiz / None) whatever its name. Big papers go research → outline → draft → revise. Tasks set to "Do after" another wait for it. If time runs short, work moves earlier, then into 20:00–22:00, and weekends come last.
+5. **Lay it out.** Work is front-loaded: up to 3 h a day on one easy task, 2 h on a hard one. Dreaded tasks open with a 30-minute "Get started" block. Exams, midterms and finals get 4–5 h of review in 3 sessions (about 5 and 3 days out, and the day before, or Saturday for a Monday exam when Sunday is kept free); quizzes get two 1-hour sessions. Any calendar event named exam, midterm, final, test or quiz gets a "Review:" task automatically, or pick it in the event's **Review sessions before it** (Exam / Quiz / None) whatever its name. Big papers go research → outline → draft → revise. Tasks set to "Do after" another wait for it. If time runs short, work moves earlier, then into 20:00–22:00, and weekends come last.
 
 Each day's plan is built once, the night before. During the day you just tick things off; that night's run builds the next day from what you got done. A block that wasn't ticked turns gray with a red **↻ moved** once tonight's plan runs (22:00) and gives that time a new slot, so it doesn't look like a repeat. Until then it looks normal: you can still do it later that day. When a task gets several blocks, they're numbered 1, 2, 3… in order (carrying on into the outline); weekly project time (thesis, paralegal practice…) is numbered within each week.
 
@@ -42,7 +42,7 @@ Everything is changed inside the app; nothing needs code or AI.
   tasks toward it, and can raise its pace if you set the hours left and a due date. "Like class work" projects (thesis,
   Guardian, Prospect) rank with classes; personal and club projects move to the weekend first in a tight week.
   A project set to specific days is a **daily habit**: it gets one session on each of those days, weekends included
-  (weekend sessions come out of the 3-hour weekend limit). **LSAT** is set up this way: 30 minutes a day, session type
+  (weekend sessions don't count against the weekend limits). **LSAT** is set up this way: 30 minutes a day, session type
   **Practice** (light, so mornings are fine), from the day it was added.
 - **When you're behind**: evenings, then open weekends; then personal/club minimums move to the weekend; then that week's
   minimums are skipped; anything still short appears on Today with fixes. Nothing is ever planned past the hard stop.
@@ -58,9 +58,11 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Task order** (Tasks › Order): **Priority** lists tasks in the order the planner will get to them (today's plan,
   then the outline's next few weeks, then later work with its start day); **Due date** lists them by deadline. A red
   "after it's due" means the task was added after today's plan was made: **Re-plan rest of today** fits it in.
-- **Weekend limit** (Planner rules › When you're behind): overflow uses up to 3 h on a weekend day (to the real due date)
-  before weeknight evenings; past that, Today asks "OK to work more on the weekend?" (and the 10 pm notification
-  mentions it). Until you say yes, the day stays at the limit; answers are listed there and can be removed.
+- **Weekend limit** (Planner rules › When you're behind): overflow uses up to 3 h on **Saturday** (to the real due date)
+  before weeknight evenings. **Sunday** has its own limit, **0** by default (your chore/reset day): Saturday always fills
+  first, and Sunday only gets work after evenings, with your OK. Past a limit, Today asks "OK to work more on the
+  weekend?" (and the 22:00 notification mentions it). A Monday exam's last review goes on Saturday. Habit days (LSAT)
+  don't count against either limit. Until you say yes, the day stays at the limit; answers are listed there and can be removed.
   Weekend work starts at **9 am** (same page, "Weekend work starts at") and fills the morning first, hard work included:
   3 hours with the 15-minute break runs 9–11, 11:15–12:15, then lunch. Anything you OK beyond the limit goes after lunch.
 - **Start a piece** (Tasks): a project's template (Setup › Projects › the project) turns into dated tasks, each due by 23:59 on its day. Defaults:

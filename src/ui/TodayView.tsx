@@ -1,5 +1,6 @@
 import { isTestDrive } from '../lib/clock';
 import { useMemo, useState } from 'react';
+import { weekendLimit } from '../core/defaults';
 import { addDays, fmtDay, fmtDue, fmtDuration, fmtTime, relDay, weekday } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
 import type { ISODate, Settings, Task } from '../core/types';
@@ -77,8 +78,8 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     const no = new Set((s.weekendNo ?? []).filter((d) => d >= now.date));
     (yes ? ok : no).add(day);
     (yes ? no : ok).delete(day);
-    const limit = fmtDuration(s.weekendSoftMin);
-    await undoable(yes ? `Allowed more than ${limit} on ${fmtDay(day)}` : `Kept ${fmtDay(day)} to ${limit}`, async () => {
+    const limit = weekendLimit(s, day);
+    await undoable(yes ? `Allowed more than ${fmtDuration(limit)} on ${fmtDay(day)}` : limit ? `Kept ${fmtDay(day)} to ${fmtDuration(limit)}` : `Kept ${fmtDay(day)} free`, async () => {
       await save('settings', { id: SETTINGS_ID, data: { ...s, weekendOk: [...ok].sort(), weekendNo: [...no].sort() } });
       // Tomorrow's plan was made without your answer: rebuild it.
       const tomorrow = addDays(now.date, 1);
@@ -287,11 +288,11 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           <Icon name="calendar" size={18} />
           <div className="grow">
             <b>OK to work more on the weekend?</b>
-            <div className="small muted">Your limit is {fmtDuration(s.weekendSoftMin)} a weekend day before evenings. Until you say yes, it stays at the limit.</div>
+            <div className="small muted">Your limit is {fmtDuration(s.weekendSoftMin)} on Saturday{s.sundaySoftMin ? ` and ${fmtDuration(s.sundaySoftMin)} on Sunday` : ', Sunday free'}. Until you say yes, it stays at the limit.</div>
             {weekendAsk.map((a) => (
               <div key={a.date} className="row wrap small" style={{ gap: 6, marginTop: 6 }}>
                 <span className="grow"><b>{fmtDay(a.date)}</b> would need about {fmtDuration(a.minutes)} of work.</span>
-                <button className="btn sm" onClick={() => void decideWeekend(a.date, false)}>Keep it to {fmtDuration(s.weekendSoftMin)}</button>
+                <button className="btn sm" onClick={() => void decideWeekend(a.date, false)}>{weekendLimit(s, a.date) ? `Keep it to ${fmtDuration(weekendLimit(s, a.date))}` : 'Keep it free'}</button>
                 <button className="btn sm primary" onClick={() => void decideWeekend(a.date, true)}>Yes, allow it</button>
               </div>
             ))}

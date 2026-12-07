@@ -1,5 +1,6 @@
 import type { Area, CalEvent, Routine, Settings, Term } from './types';
 import { stableId } from './ids';
+import { weekday } from './dates';
 
 export const DEFAULT_SETTINGS: Settings = {
   timezone: 'America/Los_Angeles',
@@ -17,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weekdayCapMin: 330,
   weekendMode: 'deadline-only',
   weekendSoftMin: 180,
+  sundaySoftMin: 0,
   weekendStartMin: 9 * 60,
   weekendOk: [],
   weekendNo: [],
@@ -285,3 +287,8 @@ export const DEFAULT_ROUTINES: Routine[] = [
     skip_holidays: true,
   },
 ];
+
+/** Weekend work a day may get before asking: Saturday uses the weekend limit, Sunday its own. */
+export function weekendLimit(s: Settings, d: string): number {
+  return weekday(d) === 'Sun' ? (s.sundaySoftMin ?? 0) : s.weekendSoftMin;
+}

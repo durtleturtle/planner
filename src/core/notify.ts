@@ -16,7 +16,7 @@ export function nightMessage(sum: PlanSummary, snap: Snapshot, planDate: ISODate
   if (sum.atRisk.length) parts.push(`⚠️ Doesn't fit: ${sum.atRisk.map((a) => a.title).join(', ')}. Open the app to choose a fix.`);
   if (sum.weekendAsk?.length) {
     const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-    parts.push(`🗓️ OK to work more on the weekend? ${sum.weekendAsk.map((a) => `${day(a.date)} would need ~${fmtDuration(a.minutes)}`).join(', ')} (limit ${fmtDuration(s.weekendSoftMin)}). Open Today to answer.`);
+    parts.push(`🗓️ OK to work more on the weekend? ${sum.weekendAsk.map((a) => `${day(a.date)} would need ~${fmtDuration(a.minutes)}`).join(', ')} (limit: Sat ${fmtDuration(s.weekendSoftMin)}, Sun ${s.sundaySoftMin ? fmtDuration(s.sundaySoftMin) : 'free'}). Open Today to answer.`);
   }
   const moved = (sum.projects ?? []).filter((p) => p.status === 'weekend' || p.status === 'dropped');
   if (moved.length) parts.push(`Tight week: ${moved.map((p) => `${p.name} ${p.status === 'weekend' ? 'moved to the weekend' : 'skipped'}`).join(', ')}.`);

@@ -226,8 +226,8 @@ describe('weekends and deadlines', () => {
       s2 = { ...s2, events: [...s2.events, ...r.upserts.map((u) => ({ ...u, done: true }))] };
     }
     console.log('Final exam study minutes, Mar 8-14:', perDay.join(', '));
-    // Mon exam: Wed, Fri and Sun (the day before), 5 hours in all.
-    expect(perDay.map((m) => m > 0)).toEqual([false, false, true, false, true, false, true]);
+    // Mon exam, Sunday kept free: Tue, Thu and Sat, 5 hours in all.
+    expect(perDay.map((m) => m > 0)).toEqual([false, true, false, true, false, true, false]);
     expect(perDay.reduce((a, b) => a + b, 0)).toBe(300);
   });
 

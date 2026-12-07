@@ -40,6 +40,11 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 - History honors thesis finishes winter 2027; he hopes to do econ honors in fall 2027.
 - When he says he's done changing things: one tutorial PDF organized by task (adding events, tasks, routines,
   planner rules, warnings and fixes, test drive, menu bar and widgets).
+- Weekends (2026-12-07): Saturday limit `weekendSoftMin` 3 h from 09:00; Sunday its own `sundaySoftMin` (default 0, his
+  chore/reset day). Weekend overflow fills Saturday before Sunday (`satFirst`); Sunday gets work only after evenings and
+  with his OK. A Monday exam's last review moves to Saturday when Sunday's limit is 0 (`workWindow`). Habit days (LSAT)
+  don't count against either limit. He said not to change weekday plans. Offered, not built: capping pull-forward so
+  light days end before 20:00.
 - Mac menu bar app needs a rebuild (`mac/build.sh`) to show 24-hour times.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,

@@ -70,7 +70,8 @@ describe('test drive', () => {
     await loadScenario('weekend');
     const s = (await planFor('2027-01-16')).summary;
     expect(s.weekendAsk?.length).toBeGreaterThan(0);
-    const sat = (await blocks('2027-01-16')).reduce((a, b) => a + (b.end_min ?? 0) - (b.start_min ?? 0), 0);
+    // The LSAT habit's 30 minutes don't count against the limit.
+    const sat = (await blocks('2027-01-16')).filter((b) => !/LSAT/.test(b.title)).reduce((a, b) => a + (b.end_min ?? 0) - (b.start_min ?? 0), 0);
     expect(sat).toBeLessThanOrEqual(180);
     const msg = nightMessage(s, await loadSnapshot(), '2027-01-16');
     expect(msg.body).toMatch(/weekend/i);
@@ -87,9 +88,9 @@ describe('test drive', () => {
     let { work, lunch } = await day();
     const mins = (xs: typeof work) => xs.reduce((a, b) => a + b.end_min! - b.start_min!, 0);
     expect(work[0].start_min).toBe(9 * 60);
-    expect(mins(work)).toBe(180);
+    expect(mins(work.filter((w) => !/LSAT/.test(w.title)))).toBe(180);
     expect(Math.max(...work.map((w) => w.end_min!))).toBeLessThanOrEqual(lunch.start_min!);
-    expect(lunch.start_min).toBeLessThanOrEqual(12 * 60 + 30);
+    expect(lunch.start_min).toBeLessThanOrEqual(13 * 60); // 3 h plus the 30-min LSAT habit from 9
     // OK more: the extra goes after lunch, the morning stays the same.
     const set = (await db.settings.toArray())[0];
     await db.settings.put({ ...set, data: { ...set.data, weekendOk: ['2027-01-16', '2027-01-17'] } });
@@ -100,7 +101,7 @@ describe('test drive', () => {
     const after = work.filter((w) => w.start_min! >= lunch.end_min!);
     // About 3 hours before lunch (a little more fits in the breaks' slack), the rest after.
     expect(mins(before)).toBeGreaterThanOrEqual(180);
-    expect(mins(before)).toBeLessThanOrEqual(200);
+    expect(mins(before)).toBeLessThanOrEqual(230);
     expect(mins(after)).toBeGreaterThan(0);
   });
 

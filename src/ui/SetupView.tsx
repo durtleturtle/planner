@@ -769,14 +769,17 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
       <div className="card col">
         <h3>When you're behind</h3>
         <div className="small muted">
-          In order: weekend days up to your weekend limit, then weeknight evenings until your hard stop, then more weekend
+          In order: weekend days up to your limits (Saturday first, then Sunday), then weeknight evenings until your hard stop, then more weekend
           time, but only on days you say yes to (Today asks, and the nightly notification mentions it). Once evenings are
           needed, personal and club project minimums move to the weekend; if that still isn't enough, that week's minimums
           are skipped. Anything still short is shown on Today with fixes. Nothing is ever planned past {fmtTime(st.hardEnd, true)}.
         </div>
         <div className="fields">
-          <Field label="Weekend work before asking (hours a day)" hint="Used before evenings; more needs your OK">
+          <Field label="Saturday work before asking (hours)" hint="Used before evenings; more needs your OK">
             {num(st.weekendSoftMin / 60, (n) => set({ weekendSoftMin: Math.round(n * 60) }), 0.5)}
+          </Field>
+          <Field label="Sunday work before asking (hours)" hint="0 keeps Sunday free; Saturday always fills first. Habit days (LSAT) don't count">
+            {num((st.sundaySoftMin ?? 0) / 60, (n) => set({ sundaySoftMin: Math.round(n * 60) }), 0.5)}
           </Field>
           <Field label="Weekend work starts at" hint="Fills the morning first (hard work too), lunch after; extra goes after lunch">
             <TimeInput value={st.weekendStartMin} onChange={(v) => set({ weekendStartMin: v })} />

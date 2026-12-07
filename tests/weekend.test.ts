@@ -14,11 +14,36 @@ const evening = (r: ReturnType<typeof run>) => work(r).filter((u) => u.end_min! 
 const load = (hours: number) => [1, 2, 3].map((i) =>
   task({ id: 'w' + i, title: 'Paper ' + i, course_id: 'econ', due_date: '2027-01-18', est_min: (hours * 60) / 3, difficulty: 3 }));
 
-describe('weekend overflow: up to 3 hours, then evenings, then more weekend only with your OK', () => {
-  it('a little overflow goes to the weekend (up to 3h) before any evening', () => {
-    const r = run(snapshot(load(8)), '2027-01-15'); // Friday
-    expect(evening(r)).toHaveLength(0);
-    expect(r.plan.summary.weekendAsk).toEqual([]);
+describe('weekend overflow: Saturday up to 3 hours, then evenings, then more weekend only with your OK', () => {
+  it('a little overflow goes to Saturday (up to 3h) before any evening; Sunday stays free', () => {
+    const s = snapshot(load(6));
+    const fri = run(s, '2027-01-15'); // Friday
+    expect(evening(fri)).toHaveLength(0);
+    expect(fri.plan.summary.weekendAsk).toEqual([]);
+    expect(minutes(run(s, '2027-01-16'))).toBeGreaterThan(0);
+    expect(minutes(run(s, '2027-01-17'))).toBe(0);
+  });
+
+  it('more than Saturday holds goes to a weeknight evening before Sunday', () => {
+    const s = snapshot(load(8));
+    const fri = run(s, '2027-01-15');
+    expect(evening(fri).length).toBeGreaterThan(0);
+    expect(fri.plan.summary.weekendAsk).toEqual([]);
+    expect(minutes(run(s, '2027-01-17'))).toBe(0);
+  });
+
+  it('Sunday has its own limit (a setting)', () => {
+    const s = snapshot(load(8), { settings: withSettings({ sundaySoftMin: 180 }) });
+    expect(evening(run(s, '2027-01-15'))).toHaveLength(0);
+    expect(minutes(run(s, '2027-01-17'))).toBeGreaterThan(0);
+  });
+
+  it('a Monday exam gets its last review on Saturday, not Sunday', () => {
+    const s = snapshot([task({ id: 'ex', title: 'ECON 120 Midterm', type: 'exam', course_id: 'econ', due_date: '2027-01-18', due_min: 10 * 60 })]);
+    const sat = run(s, '2027-01-16');
+    const sun = run(s, '2027-01-17');
+    expect(work(sat).some((u) => u.task_id === 'ex')).toBe(true);
+    expect(work(sun).some((u) => u.task_id === 'ex')).toBe(false);
   });
 
   it('asks before a weekend day goes past 3 hours, and keeps it at 3 until you say yes', () => {

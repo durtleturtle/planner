@@ -1,5 +1,6 @@
 import type { Course, ISODate, Settings, Size, Task, Workload } from './types';
-import { addDays, isWeekend } from './dates';
+import { addDays, isWeekend, weekday } from './dates';
+import { weekendLimit } from './defaults';
 
 /** What kind of work a task is, read from its type, title, size and pages. */
 export type Kind =
@@ -279,8 +280,12 @@ export function workWindow(
     // Exams: 3 sessions (2 if under 3.5 h): the day before, ~3 and ~5 days out.
     // Quizzes: 2 one-hour sessions (1 if an hour or less): the day before and ~3 days out.
     const want = isExam(kind) ? (totalMin >= 210 ? 3 : totalMin >= 60 ? 2 : 1) : totalMin > 60 ? 2 : 1;
-    const sessions: ISODate[] = [dayBefore];
-    let x = dayBefore;
+    // A Monday exam: the last session goes on Saturday when Sunday is kept free
+    // (Sunday limit 0); Sunday only takes catch-up time, and only with your OK.
+    let last = dayBefore;
+    if (!works(last) && weekday(last) === 'Sun' && weekendLimit(s, last) === 0 && addDays(last, -1) >= planDate) last = addDays(last, -1);
+    const sessions: ISODate[] = [last];
+    let x = last;
     while (sessions.length < want) {
       x = addDays(x, -2);
       while (!works(x) && x >= planDate) x = addDays(x, -1);

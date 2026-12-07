@@ -79,8 +79,8 @@ is due within 2 days.
   between reviews was roughly 20–40% of the time until a test a week or so away.
 - **Quizzes:** 2 hours as two 1-hour sessions, the day before and about 3 days out.
 - **Reviews come first:** they claim their days before project minimums, aren't
-  held back by the 3-big-tasks-a-day limit, and a weekend session (the Sunday
-  before a Monday exam) uses the weekend morning. Missed review time moves to the
+  held back by the 3-big-tasks-a-day limit, and a weekend session uses the weekend
+  morning. With Sunday's limit at 0, a Monday exam's last session moves to Saturday. Missed review time moves to the
   free day closest to the exam within the week before. Once the exam has passed,
   or the review time is done, nothing more is planned.
 - **Calendar events become reviews:** any event named exam, midterm, final, test
@@ -96,6 +96,8 @@ is due within 2 days.
   1.5× past its estimate) gets nothing more and waits in "Check off today"; a
   longer one gets 25% more time.
 - **If the time doesn't fit:** work is pulled earlier than S where there's room,
-  then 8–10 pm evenings are used, and weekends come last.
+  then Saturday up to its limit (3 h), then 20:00–22:00 evenings, then more
+  weekend time only on days you OK, Saturday before Sunday. Sunday's own limit
+  is 0 by default, so it gets work only after evenings and with your OK.
 
 Each day's plan is built once at 10 pm for the next day only.

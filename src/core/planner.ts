@@ -2,7 +2,7 @@ import type {
   Area, CalEvent, Commitment, Course, ISODate, Plan, PlanSummary, ProjectFocus, Routine, Settings, Task, Term,
 } from './types';
 import { addDays, dateRange, daysBetween, isWeekend, startOfWeek, weekday } from './dates';
-import { withDefaults } from './defaults';
+import { weekendLimit, withDefaults } from './defaults';
 import {
   difficultyOf, dreadOf, estimateTotal, isLight, learnedMultipliers, perTaskDayCap, workWindow, type Kind,
 } from './estimate';
@@ -341,6 +341,8 @@ export function planDay(input: PlanInput): PlanResult {
     return 0;
   };
   const isWorkday = (d: ISODate) => dayCap(d) > 0;
+  // Weekend overflow tries Saturdays before Sundays (Sunday is your chore/reset day).
+  const satFirst = (ds: ISODate[]) => [...ds.filter((d) => weekday(d) !== 'Sun'), ...ds.filter((d) => weekday(d) === 'Sun')];
   const weekOf = (d: ISODate) => startOfWeek(d, s.weekStart);
 
   // Protected personal time: a share of each workday that school can't take,
@@ -401,7 +403,7 @@ export function planDay(input: PlanInput): PlanResult {
       const weekendDay = isWeekend(d) && s.weekendMode !== 'normal';
       eveningCap[d] = daysOff.has(d) || weekendDay ? 0 : freeMinutes(busy, s.softEnd, s.hardEnd);
       const reserve = isWeekend(d) && s.weekendMode !== 'normal' && !daysOff.has(d) ? Math.max(0, Math.min(s.weekdayCapMin, free) - capacity[d]) : 0;
-      weekendSoft[d] = Math.min(reserve, Math.max(0, s.weekendSoftMin - capacity[d]));
+      weekendSoft[d] = Math.min(reserve, Math.max(0, weekendLimit(s, d) - capacity[d]));
       weekendExtra[d] = reserve - weekendSoft[d];
     }
     const extraUsed: Record<ISODate, number> = {};
@@ -515,11 +517,13 @@ export function planDay(input: PlanInput): PlanResult {
         const per = Math.ceil(left / Math.max(1, sessionDays.length) / 15) * 15;
         for (const d of sessionDays) {
           if ((!it.floor || !it.floor.weekend) && dayCap(d) === 0 && !daysOff.has(d)) {
-            // A review session on a weekend (the day before a Monday exam), or a daily
-            // habit's weekend session, uses your weekend morning, within the weekend limit.
-            const m = Math.min(left, per, capLeft(it, d), Math.max(0, weekendSoft[d]));
+            // A review session on a weekend (the day before a Monday exam) uses your
+            // weekend morning, within that day's limit. A habit's session on a day you
+            // picked for it (LSAT every day) doesn't count against the limit.
+            const habit = !!it.floor;
+            const m = Math.min(left, per, capLeft(it, d), habit ? Infinity : Math.max(0, weekendSoft[d]));
             if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
-              weekendSoft[d] -= m;
+              if (!habit) weekendSoft[d] -= m;
               capacity[d] += m;
               hardCap[d] += m;
               give(d, m);
@@ -573,7 +577,7 @@ export function planDay(input: PlanInput): PlanResult {
             }
           }
         };
-        useWeekend(weekendSoft, false, weekendFirst);
+        useWeekend(weekendSoft, false, satFirst(weekendFirst));
         for (const d of win) {
           if (left <= 0) break;
           const m = Math.min(left, eveningCap[d]);
@@ -587,7 +591,8 @@ export function planDay(input: PlanInput): PlanResult {
             if (it.school) eveningsTaken.add(weekOf(d));
           }
         }
-        useWeekend(weekendExtra, true);
+        // Saturday before Sunday (your chore/reset day).
+        useWeekend(weekendExtra, true, satFirst(win));
       };
       squeeze(window, [...window, ...extDays]);
       // e. Missing the finish-by date isn't missing the deadline: use the days
@@ -787,7 +792,9 @@ export function planDay(input: PlanInput): PlanResult {
   let morningEnd = -1;
   if (weekendMorning) {
     const total = Object.values(demand).reduce((a, m) => a + m, 0);
-    const work = Math.min(total, s.weekendSoftMin);
+    // A habit's session (LSAT) doesn't count against the limit, so the morning holds it too.
+    const habit = order.filter((it) => it.floor && !it.floor.weekend).reduce((a, it) => a + (demand[it.id] ?? 0), 0);
+    const work = Math.min(total, Math.max(s.weekendSoftMin, weekendLimit(s, planDate)) + habit);
     if (work > 0) {
       // The work, the long break every 2 hours, and a short break between different items.
       const runs = Math.ceil(work / s.focus.longBreakAfterMin);
