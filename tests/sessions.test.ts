@@ -28,3 +28,13 @@ describe('session numbers', () => {
     expect(Object.fromEntries(seq)).toEqual({ m: 1, w: 2 });
   });
 });
+
+describe('when a block counts as moved', () => {
+  it("today's unticked block keeps its number until tonight's plan (22:00)", () => {
+    const events = [blk('a', '2027-01-14', 8), blk('b', '2027-01-15', 8)];
+    // 09:00: the 08:00 block is over but still numbered (you can come back to it).
+    expect(Object.fromEntries(sessionNumbers(events, { date: '2027-01-14', minute: 9 * 60 }))).toEqual({ a: 1, b: 2 });
+    // 22:00: tonight's plan has run, so it's moved and loses its number.
+    expect(Object.fromEntries(sessionNumbers(events, { date: '2027-01-14', minute: 22 * 60 }))).toEqual({});
+  });
+});

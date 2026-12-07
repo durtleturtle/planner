@@ -289,3 +289,12 @@ describe('default due time', () => {
     expect(early.upserts.filter((u) => u.task_id === 'ps').every((u) => (u.end_min ?? 0) <= 9 * 60)).toBe(true);
   });
 });
+
+describe('the 4-week look-ahead', () => {
+  it("doesn't flag work that can't start until after it, or is due after it", () => {
+    const later = task({ id: 'later', title: 'Follow up with firms', due_date: '2027-02-26', start_date: '2027-02-24', est_min: 60, difficulty: 2 });
+    const longOne = task({ id: 'long', title: 'Big research memo', due_date: '2027-03-05', est_min: 40 * 60, difficulty: 3 });
+    const r = run(snapshot([later, longOne]), '2027-01-12');
+    expect(r.plan.summary.atRisk).toEqual([]);
+  });
+});

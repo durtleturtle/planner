@@ -476,6 +476,8 @@ export function planDay(input: PlanInput): PlanResult {
       const target = it.target >= earliest ? it.target : earliest;
       const window = it.floor ? it.floor.days : days.filter((d) => d >= earliest && d <= target);
       if (!window.length) {
+        // Can't start until after the look-ahead (4 weeks): not in view yet, not short.
+        if (earliest > horizon) return;
         shortfall.set(it.id, it.remaining);
         return;
       }
@@ -597,7 +599,9 @@ export function planDay(input: PlanInput): PlanResult {
         }
         squeeze(extDays);
       }
-      if (left > 0) {
+      // Only short if the last day it could be worked on is within the look-ahead;
+      // days past it aren't modelled yet, so what's left simply comes later.
+      if (left > 0 && (dueLast ?? target) <= horizon) {
         shortfall.set(it.id, left);
         if (it.school) weekendInvaded.add(weekOf(target));
       }

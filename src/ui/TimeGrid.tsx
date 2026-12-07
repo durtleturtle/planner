@@ -29,6 +29,8 @@ interface Props {
   onEmpty?: (date: ISODate, minute: number) => void;
   /** Session numbers for work blocks (event id, or the outline key), when a task has several. */
   seq?: Map<string, number>;
+  /** Today's unticked blocks show as moved only from this time (the nightly plan, 22:00): until then you can still do them. */
+  missedAfter?: number;
 }
 
 /** Lay out overlapping events side by side. */
@@ -64,7 +66,7 @@ function lanes(items: Occurrence[]) {
 
 export function TimeGrid({
   days, items, allDay, today, nowMinute, startHour: wantStart = 6, endHour = 23, hourHeight = 48, showHeader = true,
-  noClass, onOpen, onToggle, onEmpty, seq,
+  noClass, onOpen, onToggle, onEmpty, seq, missedAfter = 22 * 60,
 }: Props) {
   // Start early enough to show the earliest block (a 5:30 workout), so nothing is drawn above the grid.
   const earliest = Math.min(...items.filter((o) => o.start_min != null).map((o) => o.start_min!), wantStart * 60);
@@ -151,10 +153,10 @@ export function TimeGrid({
                   const w = 100 / l.of;
                   const isWork = o.calendar === 'work';
                   const idc = ids.colorOf(o);
-                  // A planned block that's over and wasn't ticked: grayed, with a red "moved"
-                  // (earlier days: the planner gave that time a new slot) or "missed" (earlier today).
+                  // A planned block that wasn't ticked, once its day is over (or tonight's plan has
+                  // run): grayed, with a red "moved", since the planner gave that time a new slot.
                   const missed = o.source === 'planner' && isWork && !o.done && !o.projected &&
-                    (d < today || (d === today && o.end_min! <= nowMinute));
+                    (d < today || (d === today && (nowMinute ?? 0) >= missedAfter));
                   // Tall blocks let the title wrap (tag on one line, name on the next) and keep a line for the time.
                   const lines = Math.max(1, Math.floor((h - 6) / 15) - (h > 32 ? 1 : 0));
                   return (
@@ -169,13 +171,13 @@ export function TimeGrid({
                         right: 'auto',
                       }}
                       onClick={() => onOpen(o)}
-                      title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}${missed ? (d < today ? ' · not done, moved to a new time' : ' · not done; the next plan gives it a new time') : ''}`}>
+                      title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}${missed ? ' · not done, moved to a new time' : ''}`}>
                       <div className={`t ${lines > 1 ? 'wrap' : 'ellipsis'}`}
                         style={{ paddingRight: isWork && onToggle ? 22 : 0, ['--lines' as string]: lines }}>
                         {!missed && seq?.get(o.projected ? o.key : o.eventId ?? '') && (
                           <span className="seq" title="Session number for this task">{seq.get(o.projected ? o.key : o.eventId ?? '')}</span>
                         )}
-                        {missed && <span className="moved-tag">{lines > 1 || h > 40 ? (d < today ? '↻ moved' : 'missed') : d < today ? '↻' : '!'}</span>}
+                        {missed && <span className="moved-tag">{lines > 1 || h > 40 ? '↻ moved' : '↻'}</span>}
                         <Tagged title={o.title} tag={o.tag} label={o.label} color={idc} />
                       </div>
                       {h > 32 && (

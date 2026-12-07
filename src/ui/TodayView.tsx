@@ -37,7 +37,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const wide = useMedia('(min-width: 1021px)');
   const date = addDays(now.date, offset);
   const occ = useMemo(() => expand(snap, date, date), [snap, date]);
-  const seq = useMemo(() => sessionNumbers(snap.events, now, [], s.weekStart), [snap.events, now.date, now.minute, s.weekStart]);
+  const seq = useMemo(() => sessionNumbers(snap.events, now, [], s.weekStart, s.planAt), [snap.events, now.date, now.minute, s.weekStart, s.planAt]);
   const steps = nextSteps(snap.goals ?? []);
   const noClass = useMemo(() => noClassDays(snap, date, date).get(date), [snap, date]);
   const timed = occ.filter((o) => o.start_min != null);
@@ -159,7 +159,8 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         const prev = timed[i - 1];
         const gap = prev ? o.start_min! - prev.end_min! : 0;
         const past = (isToday && o.end_min! <= now.minute) || date < now.date;
-        const missed = past && !o.done && o.calendar === 'work' && o.source === 'planner';
+        // Moved only once the day is over or tonight's plan has run; until then you can still do it.
+        const missed = !o.done && o.calendar === 'work' && o.source === 'planner' && (date < now.date || (isToday && now.minute >= s.planAt));
         return (
           <div key={o.key}>
             {gap >= 30 && <div className="gap-note">{fmtDuration(gap)} free</div>}
@@ -173,7 +174,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               <span className="grow" style={{ minWidth: 0 }}>
                 <div className="title clamp2">
                   {!missed && o.eventId && seq.get(o.eventId) && <span className="seq" title="Session number for this task">{seq.get(o.eventId)}</span>}
-                  {missed && <span className="moved-tag" title="Not done: the next plan gives this time a new slot">{date < now.date ? '↻ moved' : 'missed'}</span>}
+                  {missed && <span className="moved-tag" title="Not done: the plan gave this time a new slot">↻ moved</span>}
                   <Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} />
                 </div>
                 {((o.location && o.location !== o.tag) || o.calendar === 'work') && (
@@ -511,7 +512,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         <div>
           {mode === 'list' ? agenda : (
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <TimeGrid days={[date]} items={timed} today={now.date} nowMinute={now.minute} showHeader={false} seq={seq}
+              <TimeGrid days={[date]} items={timed} today={now.date} nowMinute={now.minute} showHeader={false} seq={seq} missedAfter={s.planAt}
                 allDay={{ [date]: allDay.map((o) => ({ key: o.key, label: o.title, cls: calClass(o.calendar), onClick: () => onOpenOcc(o) })) }}
                 onOpen={onOpenOcc} onToggle={toggleBlock} onEmpty={(d, m) => onNewEvent(d, m)}
                 startHour={6} endHour={23} hourHeight={wide ? 52 : 46} />

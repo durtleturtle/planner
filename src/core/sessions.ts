@@ -23,8 +23,11 @@ export function sessionNumbers(
   now: { date: ISODate; minute: number },
   outline: SessionBlock[] = [],
   weekStart: 'Sun' | 'Mon' = 'Sun',
+  /** When today's unticked blocks count as missed: the nightly plan time (22:00). */
+  missedAfter = 22 * 60,
 ): Map<string, number> {
-  const missed = (b: SessionBlock) => !b.done && (b.date < now.date || (b.date === now.date && b.end_min <= now.minute));
+  // Not done and the day is over (or tonight's plan has run): it was moved.
+  const missed = (b: SessionBlock) => !b.done && (b.date < now.date || (b.date === now.date && now.minute >= missedAfter));
   const real: SessionBlock[] = events
     .filter((e) => !e.deleted && e.source === 'planner' && e.calendar === 'work' && e.start_min != null)
     .map((e) => ({ key: e.id, task_id: e.task_id, title: e.title, date: e.date, start_min: e.start_min!, end_min: e.end_min ?? e.start_min!, done: e.done }));
