@@ -24,11 +24,23 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 ## Open items (as of 2026-12-06)
 - Club/activity meetings for winter quarter (from Jan 4): waiting on his list (name, days, time, location, weeks).
   Guardian (Mon 15:30–16:00) and Prospect Journal (Mon 18:15–19:15) are already routines.
-- Goals: on hold. He wants long-term + short-term goals (career, academics, writing, piano, singing, others)
+- Goals: he wants long-term + short-term goals (career, academics, writing, piano, singing, others)
   broken into checkable steps; possible "part of" link from short-term to long-term goals (offered, not built).
+- Law school plan (2026-12-06, v2): entries in Goals, ids `plan-law-*` (`LAW_SCHOOL_PLAN` in
+  `src/core/templates.ts`; `migrateLawSchoolPlan` then `migrateLawPlanV2`). Priority order: GPA, history honors
+  thesis (due 12 Mar 2027; may be merged into his own thesis goal; last step = submit it to history journals),
+  Econ honors from fall 2027 (Business Economics: two honors sections + Econ 191A/B by application + 3.5 upper-div
+  major GPA; confirm with VAC), research assistant (spring/summer 2027, ideally a future 191 advisor), then
+  paralegal job, one practice LSAT in 2027, Guardian/Prospect kept light. He wants *plans he can carry out*, not
+  goals: next step is breaking each one into concrete steps with him. He was unsure about keeping the last three.
+- Paralegal job (2026-12-06, `migrateParalegalJobPlan`): plan steps `PARALEGAL_JOB_STEPS` + dated tasks
+  `task-para-*` (`PARALEGAL_OUTREACH_TASKS`): SDPA check by 18 Dec; samples, firm list, email/cover letter by 3 Jan;
+  send the main batch 4–8 Jan; follow up 13–15 Jan. He writes the email and cover letter himself.
+- Substack: removed entirely 2026-12-06 (project, tasks, template, docs). Don't bring it back unless he asks.
+- History honors thesis finishes winter 2027; he hopes to do econ honors in fall 2027.
 - When he says he's done changing things: one tutorial PDF organized by task (adding events, tasks, routines,
   planner rules, warnings and fixes, test drive, menu bar and widgets).
 - Mac menu bar app needs a rebuild (`mac/build.sh`) to show 24-hour times.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
-  test by mid-2027) vs the regular route (LSAT in the 2028 gap year). Substack was removed from his planner.
+  test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

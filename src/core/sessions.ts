@@ -2,7 +2,7 @@
 // with the same title read as sessions of one task, not repeats. Blocks you
 // missed don't get a number (they show "moved"); the outline's guesses carry on
 // the count after the real plan. A task with a single block gets no number.
-// Weekly project time (thesis, Substack…) is numbered within each week.
+// Weekly project time (thesis, paralegal practice…) is numbered within each week.
 
 import { startOfWeek } from './dates';
 import type { CalEvent, ISODate } from './types';

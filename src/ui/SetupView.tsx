@@ -494,7 +494,7 @@ function RoutineSheet({ snap, routine, onClose }: { snap: Snapshot; routine: Rou
 const CATEGORY_LABEL: Record<ProjectCategory, string> = { class: 'Like class work', personal: 'Personal', club: 'Club' };
 const CATEGORY_HINT: Record<ProjectCategory, string> = {
   class: 'Its tasks rank with class work and stay on weekdays in a crunch (thesis, Guardian, Prospect).',
-  personal: 'Moves to the weekend first when a week gets tight (Substack, side writing).',
+  personal: 'Moves to the weekend first when a week gets tight (side projects, practice).',
   club: 'Like personal: moves to the weekend first when a week gets tight.',
 };
 

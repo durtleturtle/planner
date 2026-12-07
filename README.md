@@ -12,7 +12,7 @@ The full formula, with the research behind it, is in [`FORMULA.md`](FORMULA.md).
 4. **Who gets time first.** Overdue and urgent tasks, then personal tasks due within a day, then school, then personal, with the least slack first. About 35 min each weekday (3 h a week) is held for personal projects unless a school task is due within 2 days.
 5. **Lay it out.** Work is front-loaded: up to 3 h a day on one easy task, 2 h on a hard one. Dreaded tasks open with a 30-minute "Get started" block. Exams, midterms and finals get 4–5 h of review in 3 sessions (about 5 and 3 days out, and the day before); quizzes get two 1-hour sessions. Any calendar event named exam, midterm, final, test or quiz gets a "Review:" task automatically, or pick it in the event's **Review sessions before it** (Exam / Quiz / None) whatever its name. Big papers go research → outline → draft → revise. Tasks set to "Do after" another wait for it. If time runs short, work moves earlier, then into 20:00–22:00, and weekends come last.
 
-Each day's plan is built once, the night before. During the day you just tick things off; that night's run builds the next day from what you got done. A block that's over and wasn't ticked turns gray with a red **↻ moved** (the next plan gives that time a new slot), so it doesn't look like a repeat. When a task gets several blocks, they're numbered 1, 2, 3… in order (carrying on into the outline); weekly project time (thesis, Substack…) is numbered within each week.
+Each day's plan is built once, the night before. During the day you just tick things off; that night's run builds the next day from what you got done. A block that's over and wasn't ticked turns gray with a red **↻ moved** (the next plan gives that time a new slot), so it doesn't look like a repeat. When a task gets several blocks, they're numbered 1, 2, 3… in order (carrying on into the outline); weekly project time (thesis, paralegal practice…) is numbered within each week.
 
 A task with a due date but no time is due at **23:59** that day (Setup › Planner rules › Your day › "Tasks with no due time are due at"); give it a time like 09:00 when it's due before class. Due dates of today and tomorrow show the date too, e.g. "Tomorrow (Mon, Jan 11) 23:59".
 
@@ -65,9 +65,9 @@ Everything is changed inside the app; nothing needs code or AI.
   3 hours with the 15-minute break runs 9–11, 11:15–12:15, then lunch. Anything you OK beyond the limit goes after lunch.
 - **Start a piece** (Tasks): a project's template (Setup › Projects › the project) turns into dated tasks, each due by 23:59 on its day. Defaults:
   Guardian (requests Monday right away, draft by Friday, three short edits in week 2), Prospect (~12 h the first week,
-  then weekly edits until the publish date), Substack (~2,000 words over about 3 weeks). Every step is editable.
+  then weekly edits until the publish date). Every step is editable.
 - **Article weeks**: a task marked **Main push** (the drafting steps) pauses projects set to "Pause in article weeks"
-  (Substack, Paralegal practice) that week.
+  (e.g. Paralegal practice) that week.
 - **Paralegal practice**: 2.5 h/week from the first day of classes; its sessions are named after the next unchecked step
   of the "Paralegal portfolio (litigation)" goal. Check steps off in Goals.
 - **Goals filter** (Goals): Everything, Academic, Personal or Career, set by each goal's Area (Academics → Academic,
@@ -201,7 +201,7 @@ buy groceries tomorrow ! d1
    - *Weekend over 3 hours*: Friday night asks "OK to work more on the weekend?"
    - *Overdue and skipped*: the Overdue card and "Keeps getting skipped".
    - *Midterm and quiz on the calendar*: two plain events become "Review:" tasks with their sessions.
-   - *Guardian article week*: requests first; Substack and Paralegal practice pause.
+   - *Guardian article week*: requests first; the side project and Paralegal practice pause.
 3. **Drive it**: **Tonight 10 pm** plans tomorrow and shows the exact notification your phone would get; **Next morning** moves to 8 am with that plan on Today; **+1 hour** moves the clock; **Do today's blocks** ticks today off (or tick/skip some yourself). **Re-plan**, Undo and every warning button work as usual, against the practice clock. **Reset** puts everything back to the start of the scenario.
 
 The same scenarios run as automated tests (`tests/testdrive.test.ts`) on every change.

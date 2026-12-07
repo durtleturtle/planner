@@ -26,7 +26,7 @@ export const SCENARIOS: { id: Scenario; title: string; shows: string }[] = [
   { id: 'weekend', title: 'Weekend over 3 hours', shows: 'Friday night: "OK to work more on the weekend?" Answer it, then re-plan or move to Saturday.' },
   { id: 'overdue', title: 'Overdue and skipped', shows: 'The Overdue card (Done / New date) and "Keeps getting skipped".' },
   { id: 'exams', title: 'Midterm and quiz on the calendar', shows: 'Two calendar events (a Wed midterm, a Fri quiz) turn into "Review:" tasks: 3 sessions before the midterm, two 1-hour ones before the quiz, the last each the day before.' },
-  { id: 'article', title: 'Guardian article week', shows: 'A Guardian piece started Monday: the requests go first, and Substack and Paralegal practice pause.' },
+  { id: 'article', title: 'Guardian article week', shows: 'A Guardian piece started Monday: the requests go first, and the side project and Paralegal practice pause.' },
 ];
 
 /** The Monday of the first full week of winter classes (a fixed date, so scenarios always line up). */
@@ -55,7 +55,7 @@ const SAMPLE_PROJECTS: Commitment[] = [
   proj('td-thesis', 'Thesis', { category: 'class', focus: 'drafting', hours_per_week: 4, end_date: '2027-03-12' }),
   proj('td-lsat', 'LSAT', { focus: 'practice', hours_per_week: 3.5, max_per_day_min: 30, preferred: 'morning',
     days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] }),
-  proj('td-substack', 'Substack', { focus: 'drafting', hours_per_week: 2, preferred: 'any' }),
+  proj('td-side', 'Side project', { focus: 'drafting', hours_per_week: 2, preferred: 'any', pause_for_articles: true }),
   proj('td-guardian', 'Guardian', { category: 'class', focus: 'drafting', preferred: 'any' }),
   proj('td-prospect', 'Prospect Journal', { category: 'class', focus: 'editing', preferred: 'any' }),
 ];

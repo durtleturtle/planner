@@ -155,11 +155,11 @@ describe('test drive', () => {
     expect((await planFor('2027-01-15')).summary.atRisk).toEqual([]);
   });
 
-  it('Guardian week: Substack and paralegal practice pause', async () => {
+  it('Guardian week: the side project and paralegal practice pause', async () => {
     await loadScenario('article');
     const s = (await planFor('2027-01-11')).summary;
     const paused = (s.projects ?? []).filter((p) => p.status === 'paused').map((p) => p.name);
-    expect(paused.join()).toMatch(/Substack/);
+    expect(paused.join()).toMatch(/Side project/);
     expect((await blocks('2027-01-11')).some((b) => /Guardian/.test(b.title))).toBe(true);
   });
 

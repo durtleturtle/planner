@@ -2,11 +2,10 @@ import { nowIn } from '../core/dates';
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { GUARDIAN_TEMPLATE, portfolioGoal, PROSPECT_TEMPLATE, SUBSTACK_TEMPLATE } from '../core/templates';
-import type { Commitment, Task, TemplateStep } from '../core/types';
+import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, lawPlanId, lawSchoolPlans, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
+import type { Commitment, Goal, Task, TemplateStep } from '../core/types';
 import { db, getMeta, setMeta } from './db';
-import { patch } from './repo';
-import { save } from './repo';
+import { patch, remove, save } from './repo';
 
 export const SETTINGS_ID = 'settings';
 
@@ -34,6 +33,9 @@ export async function migrateDefaults(): Promise<void> {
   await migrateTemplateDueTimes();
   await addLsatPractice();
   await migratePlans();
+  await migrateLawSchoolPlan();
+  await migrateLawPlanV2();
+  await migrateParalegalJobPlan();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -141,11 +143,11 @@ export const PORTFOLIO_GOAL_ID = 'goal-paralegal-portfolio';
 export const PARALEGAL_PROJECT_ID = 'project-paralegal-practice';
 
 /**
- * Dec 2026: the plan for writing and paralegal practice. Guardian, Prospect and
- * Substack get step templates; Substack is 2.5 h/week from the first day of
- * winter classes and pauses in article weeks; a Paralegal practice project
- * (2.5 h/week, also pausing) names its sessions after the next unchecked step of
- * a litigation portfolio goal. Only fills in what's missing; never undoes your edits.
+ * Dec 2026: the plan for writing and paralegal practice. Guardian and Prospect
+ * get step templates; a Paralegal practice project (2.5 h/week from the first day
+ * of winter classes, pausing in article weeks) names its sessions after the next
+ * unchecked step of a litigation portfolio goal. Only fills in what's missing;
+ * never undoes your edits.
  */
 export async function migratePlans(): Promise<void> {
   if (await getMeta<boolean>('migrated:plans-v1', false)) return;
@@ -157,16 +159,6 @@ export async function migratePlans(): Promise<void> {
   for (const [re, tpl] of [[/guardian/i, GUARDIAN_TEMPLATE], [/prospect/i, PROSPECT_TEMPLATE]] as [RegExp, TemplateStep[]][]) {
     const p = find(re);
     if (p && !p.template?.length) writes.push({ ...p, template: tpl });
-  }
-  const sub = find(/substack/i);
-  if (sub) {
-    writes.push({
-      ...sub,
-      template: sub.template?.length ? sub.template : SUBSTACK_TEMPLATE,
-      pause_for_articles: true,
-      hours_per_week: sub.hours_per_week === 2 ? 2.5 : sub.hours_per_week,
-      start_date: !sub.start_date || sub.start_date < classesStart ? classesStart : sub.start_date,
-    });
   }
   const career = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
   if (!(await db.goals.get(PORTFOLIO_GOAL_ID))) await save('goals', portfolioGoal(PORTFOLIO_GOAL_ID, career), true);
@@ -180,4 +172,126 @@ export async function migratePlans(): Promise<void> {
   }
   if (writes.length) await save('commitments', writes, true);
   await setMeta('migrated:plans-v1', true);
+}
+
+/**
+ * Dec 2026: the law school plan in Goals (GPA, thesis, paralegal job, research
+ * assistant, practice LSAT, campus writing, journal pieces). Adds only what's
+ * missing. If you already have an open thesis goal, its steps are added to that
+ * goal instead of making a second one. Runs once; never undoes your edits.
+ */
+export async function migrateLawSchoolPlan(): Promise<void> {
+  if (await getMeta<boolean>('migrated:law-plan-v1', false)) return;
+  const areas = (await db.areas.toArray()).filter((a) => !a.deleted);
+  const has = (id: string) => (areas.some((a) => a.id === id) ? id : null);
+  const plans = lawSchoolPlans({ academics: has(AREA_IDS.academics), career: has(AREA_IDS.career), writing: has(AREA_IDS.writing) });
+  const goals = (await db.goals.toArray()).filter((g) => !g.deleted);
+  const thesis = goals.find((g) => !g.done && /\bthesis\b/i.test(g.title) && !g.id.startsWith('plan-law-'));
+  const writes: Goal[] = [];
+  for (const p of plans) {
+    if (goals.some((g) => g.id === p.id)) continue;
+    if (p.id === lawPlanId('thesis') && thesis) {
+      const have = new Set(thesis.steps.map((s) => s.text.trim().toLowerCase()));
+      const extra = p.steps.filter((s) => !have.has(s.text.trim().toLowerCase()));
+      writes.push({ ...thesis, why: thesis.why?.trim() ? thesis.why : p.why, steps: [...thesis.steps, ...extra], done: false });
+      continue;
+    }
+    writes.push(p);
+  }
+  if (writes.length) await save('goals', writes, true);
+  await setMeta('migrated:law-plan-v1', true);
+}
+
+/**
+ * Dec 2026, second version of the law school plan: the Substack project and its
+ * tasks are removed; the separate "journal pieces" plan becomes a thesis step
+ * (submit the finished thesis to history journals); Econ honors (fall 2027) is
+ * added; the research assistant plan aims at a future 191 advisor; plans are
+ * re-ordered (GPA, history thesis, econ honors, research assistant, then the rest).
+ * Only text you haven't edited is changed. Runs once.
+ */
+export async function migrateLawPlanV2(): Promise<void> {
+  if (await getMeta<boolean>('migrated:law-plan-v2', false)) return;
+  // Substack: gone entirely (project and its tasks).
+  const subs = (await db.commitments.toArray()).filter((p) => !p.deleted && /substack/i.test(p.name));
+  const subIds = new Set(subs.map((p) => p.id));
+  const subTasks = (await db.tasks.toArray()).filter((t) => !t.deleted && ((t.project_id && subIds.has(t.project_id)) || /^substack\b/i.test(t.title)));
+  if (subTasks.length) await remove('tasks', subTasks.map((t) => t.id), true);
+  if (subs.length) await remove('commitments', [...subIds], true);
+
+  const goals = (await db.goals.toArray()).filter((g) => !g.deleted);
+  const byId = new Map(goals.map((g) => [g.id, g]));
+  const areas = (await db.areas.toArray()).filter((a) => !a.deleted);
+  const has = (id: string) => (areas.some((a) => a.id === id) ? id : null);
+  const fresh = new Map(lawSchoolPlans({ academics: has(AREA_IDS.academics), career: has(AREA_IDS.career), writing: has(AREA_IDS.writing) }).map((g) => [g.id, g]));
+  const writes = new Map<string, Goal>();
+  const put = (g: Goal) => writes.set(g.id, g);
+
+  // The separate journal-pieces plan is folded into the thesis.
+  const journal = byId.get(lawPlanId('research-writing'));
+  if (journal) await remove('goals', journal.id, true);
+
+  // Thesis: the plan's own entry, or the thesis goal it was merged into.
+  const thesis = byId.get(lawPlanId('thesis'))
+    ?? goals.find((g) => !g.done && /\bthesis\b/i.test(g.title) && g.steps.some((s) => s.text === LAW_PLAN_V1.thesisJournalStep))
+    ?? goals.find((g) => !g.done && /\bthesis\b/i.test(g.title) && !g.id.startsWith('plan-law-'));
+  const submitStep = fresh.get(lawPlanId('thesis'))!.steps[1].text;
+  if (thesis) {
+    let steps = thesis.steps;
+    if (!steps.some((s) => s.text === submitStep)) {
+      const old = steps.findIndex((s) => s.text === LAW_PLAN_V1.thesisJournalStep && !s.done);
+      steps = old >= 0 ? steps.map((s, i) => (i === old ? { ...s, text: submitStep } : s)) : [...steps, { id: `${thesis.id}:submit`, text: submitStep, done: false }];
+    }
+    const title = thesis.title === LAW_PLAN_V1.thesisTitle ? fresh.get(lawPlanId('thesis'))!.title : thesis.title;
+    put({ ...thesis, steps, title });
+  }
+
+  // GPA wording.
+  const gpa = byId.get(lawPlanId('gpa'));
+  if (gpa && gpa.why === LAW_PLAN_V1.gpaWhy) put({ ...gpa, why: fresh.get(gpa.id)!.why });
+
+  // Research assistant: aim at a future econ honors advisor.
+  const ra = byId.get(lawPlanId('research-assistant'));
+  if (ra) {
+    const want = fresh.get(ra.id)!;
+    const aim = want.steps[2].text;
+    const steps = ra.steps.some((s) => s.text === aim) ? ra.steps : [...ra.steps.slice(0, 2), { id: `${ra.id}:econ`, text: aim, done: false }, ...ra.steps.slice(2)];
+    put({ ...ra, steps, why: ra.why === LAW_PLAN_V1.raWhy ? want.why : ra.why });
+  }
+
+  // Econ honors: new.
+  const econ = fresh.get(lawPlanId('econ-honors'))!;
+  if (!byId.has(econ.id)) put(econ);
+
+  // Priority order.
+  [...fresh.keys()].forEach((id, i) => {
+    const g = writes.get(id) ?? byId.get(id);
+    if (g && g.sort !== i + 1) put({ ...g, sort: i + 1 });
+  });
+  if (thesis && !thesis.id.startsWith('plan-law-')) put({ ...(writes.get(thesis.id) ?? thesis), sort: 2 });
+
+  if (writes.size) await save('goals', [...writes.values()], true);
+  await setMeta('migrated:law-plan-v2', true);
+}
+
+/**
+ * Dec 2026: the paralegal job search. Steps for the plan in Goals (cold outreach
+ * to small firms, plus Handshake, staffing agencies, the San Diego Paralegal
+ * Association and legal aid) and dated tasks for the January push. Adds only
+ * what's missing. Runs once.
+ */
+export async function migrateParalegalJobPlan(): Promise<void> {
+  if (await getMeta<boolean>('migrated:paralegal-job-v1', false)) return;
+  const career = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+  const plan = await db.goals.get(lawPlanId('paralegal-job'));
+  if (plan && !plan.deleted) {
+    const have = new Set(plan.steps.map((s) => s.text));
+    const extra = PARALEGAL_JOB_STEPS.filter((t) => !have.has(t)).map((text, i) => ({ id: `${plan.id}:j${i + 1}`, text, done: false }));
+    const fresh = lawSchoolPlans({ academics: null, career, writing: null }).find((g) => g.id === plan.id)!;
+    await save('goals', { ...plan, steps: [...plan.steps, ...extra], done: false, why: plan.why === LAW_PLAN_V1.paralegalWhy ? fresh.why : plan.why }, true);
+  }
+  const tasks: Task[] = [];
+  for (const t of paralegalOutreachTasks(career)) if (!(await db.tasks.get(t.id))) tasks.push(t);
+  if (tasks.length) await save('tasks', tasks, true);
+  await setMeta('migrated:paralegal-job-v1', true);
 }
