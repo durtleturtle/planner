@@ -1,3 +1,4 @@
+import { nowIn } from '../core/dates';
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
@@ -31,6 +32,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateReviews();
   await migrateThesisToSchool();
   await migrateTemplateDueTimes();
+  await addLsatPractice();
   await migratePlans();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
@@ -85,6 +87,23 @@ async function migrateReviews(): Promise<void> {
     if (next.examPrep !== est.examPrep || next.quizPrep !== est.quizPrep) await save('settings', { ...row, data: { ...row.data!, est: next } }, true);
   }
   await setMeta('migrated:reviews-v1', true);
+}
+
+export const LSAT_PROJECT_ID = 'project-lsat-practice';
+/** Dec 2026: LSAT practice, 30 light minutes every day (mornings), from the day it's added. */
+async function addLsatPractice(): Promise<void> {
+  if (await getMeta<boolean>('migrated:lsat-practice-v1', false)) return;
+  const have = (await db.commitments.toArray()).some((c) => !c.deleted && /\blsat\b/i.test(c.name));
+  if (!have) {
+    const area = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+    await save('commitments', {
+      id: LSAT_PROJECT_ID, name: 'LSAT', category: 'personal', focus: 'practice',
+      hours_per_week: 3.5, max_per_day_min: 30, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      preferred: 'morning', active: true, start_date: nowIn('America/Los_Angeles').date, area_id: area,
+      notes: 'Consistency first: 30 minutes a day, light, in the morning.',
+    } as Commitment, true);
+  }
+  await setMeta('migrated:lsat-practice-v1', true);
 }
 
 /** Dec 2026: template steps are due by the end of their day (they were due at its start). */

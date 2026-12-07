@@ -179,3 +179,20 @@ describe('article weeks', () => {
     expect(minutes('Substack')).toBeGreaterThan(0);
   });
 });
+
+describe('a daily habit (LSAT practice)', () => {
+  it('gets one 30-minute light session every day, weekends included, in the morning', () => {
+    const lsat: Commitment = {
+      id: 'lsat', name: 'LSAT', category: 'personal', focus: 'practice', hours_per_week: 3.5, max_per_day_min: 30,
+      days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], preferred: 'morning', active: true,
+    };
+    const blocks = week(snap([], { commitments: [...projects, lsat] }), '2027-01-10', '2027-01-16')
+      .blocks.filter((b) => b.title.startsWith('LSAT'));
+    const byDay = new Map<string, number>();
+    for (const b of blocks) byDay.set(b.date, (byDay.get(b.date) ?? 0) + (b.end_min! - b.start_min!));
+    expect([...byDay.keys()].sort()).toEqual(['2027-01-10', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16']);
+    expect([...byDay.values()].every((m) => m === 30)).toBe(true);
+    // Mornings: before noon every day (between classes on Tue/Thu).
+    expect(blocks.every((b) => b.start_min! < 12 * 60)).toBe(true);
+  });
+});

@@ -84,7 +84,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const outline = useOutline(snap, now, showOutline && weeks && rangeEnd > now.date ? limit : null);
   // Session numbers: a task's blocks in order, carrying on into the outline.
   const seq = useMemo(() => sessionNumbers(snap.events, now, (outline?.days ?? []).filter((d) => !d.real).flatMap((d) => d.blocks)
-    .filter((b) => b.start_min != null)
+    .filter((b) => b.start_min != null && b.calendar === 'work')
     .map((b) => ({ key: 'outline:' + b.id, task_id: b.task_id, title: b.title, date: b.date, start_min: b.start_min!, end_min: b.end_min ?? b.start_min! })),
     withDefaults(snap.settings?.data).weekStart),
   [snap.events, now.date, now.minute, outline, snap.settings]);

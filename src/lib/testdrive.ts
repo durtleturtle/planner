@@ -53,6 +53,8 @@ const proj = (id: string, name: string, extra: Partial<Commitment>): Commitment 
 });
 const SAMPLE_PROJECTS: Commitment[] = [
   proj('td-thesis', 'Thesis', { category: 'class', focus: 'drafting', hours_per_week: 4, end_date: '2027-03-12' }),
+  proj('td-lsat', 'LSAT', { focus: 'practice', hours_per_week: 3.5, max_per_day_min: 30, preferred: 'morning',
+    days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] }),
   proj('td-substack', 'Substack', { focus: 'drafting', hours_per_week: 2, preferred: 'any' }),
   proj('td-guardian', 'Guardian', { category: 'class', focus: 'drafting', preferred: 'any' }),
   proj('td-prospect', 'Prospect Journal', { category: 'class', focus: 'editing', preferred: 'any' }),

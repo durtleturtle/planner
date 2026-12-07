@@ -21,7 +21,7 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 - One-time data migrations: `src/lib/seed.ts` (`migrateDefaults`). Test drive: `src/lib/testdrive.ts`, `src/ui/TestDriveBar.tsx`.
 - Formula write-up: `FORMULA.md`. Setup guide: `README.md`. Mac menu bar app: `mac/` (he rebuilds with `mac/build.sh`).
 
-## Open items (as of 2026-12-05)
+## Open items (as of 2026-12-06)
 - Club/activity meetings for winter quarter (from Jan 4): waiting on his list (name, days, time, location, weeks).
   Guardian (Mon 15:30–16:00) and Prospect Journal (Mon 18:15–19:15) are already routines.
 - Goals: on hold. He wants long-term + short-term goals (career, academics, writing, piano, singing, others)
@@ -29,3 +29,6 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 - When he says he's done changing things: one tutorial PDF organized by task (adding events, tasks, routines,
   planner rules, warnings and fixes, test drive, menu bar and widgets).
 - Mac menu bar app needs a rebuild (`mac/build.sh`) to show 24-hour times.
+- LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
+  First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
+  test by mid-2027) vs the regular route (LSAT in the 2028 gap year). Substack was removed from his planner.

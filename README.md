@@ -41,6 +41,9 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Projects** (Setup › Projects): thesis, writing, clubs. Each gets a protected weekly minimum, counts its milestone
   tasks toward it, and can raise its pace if you set the hours left and a due date. "Like class work" projects (thesis,
   Guardian, Prospect) rank with classes; personal and club projects move to the weekend first in a tight week.
+  A project set to specific days is a **daily habit**: it gets one session on each of those days, weekends included
+  (weekend sessions come out of the 3-hour weekend limit). **LSAT** is set up this way: 30 minutes a day, session type
+  **Practice** (light, so mornings are fine), from the day it was added.
 - **When you're behind**: evenings, then open weekends; then personal/club minimums move to the weekend; then that week's
   minimums are skipped; anything still short appears on Today with fixes. Nothing is ever planned past the hard stop.
 - **Week outline**: on Sundays, Today shows the week ahead (Mon–Sat), and the calendar shows faded outline blocks for

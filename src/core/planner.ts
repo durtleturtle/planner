@@ -73,10 +73,10 @@ interface WorkItem {
 }
 
 export const FOCUS_LABEL: Record<ProjectFocus, string> = {
-  research: 'Research', drafting: 'Drafting', editing: 'Editing', mixed: 'Work session',
+  research: 'Research', drafting: 'Drafting', editing: 'Editing', mixed: 'Work session', practice: 'Practice',
 };
 /** Session type sets difficulty: drafting is hard, research medium, editing light. */
-export const FOCUS_DIFFICULTY: Record<ProjectFocus, number> = { research: 3, drafting: 4, editing: 2, mixed: 3 };
+export const FOCUS_DIFFICULTY: Record<ProjectFocus, number> = { research: 3, drafting: 4, editing: 2, mixed: 3, practice: 2 };
 
 const PAPER_STAGES: { name: string; share: number; nextDay: boolean }[] = [
   { name: 'Research', share: 0.25, nextDay: false },
@@ -512,9 +512,9 @@ export function planDay(input: PlanInput): PlanResult {
         const sessionDays = it.sessions.filter((d) => window.includes(d));
         const per = Math.ceil(left / Math.max(1, sessionDays.length) / 15) * 15;
         for (const d of sessionDays) {
-          if (!it.floor && dayCap(d) === 0 && !daysOff.has(d)) {
-            // A review session on a weekend (the day before a Monday exam) uses your
-            // weekend morning, within the weekend limit.
+          if ((!it.floor || !it.floor.weekend) && dayCap(d) === 0 && !daysOff.has(d)) {
+            // A review session on a weekend (the day before a Monday exam), or a daily
+            // habit's weekend session, uses your weekend morning, within the weekend limit.
             const m = Math.min(left, per, capLeft(it, d), Math.max(0, weekendSoft[d]));
             if (m > 0 && m >= Math.min(left, s.minBlockMin)) {
               weekendSoft[d] -= m;
@@ -640,9 +640,12 @@ export function planDay(input: PlanInput): PlanResult {
         const weekend = (p.category ?? 'personal') !== 'class' && level === 1;
         if (wk === weekOf(planDate)) status.set(p.id, level >= 2 ? 'dropped' : weekend ? 'weekend' : 'normal');
         if (level >= 2) continue;
+        // A project set to specific days (a daily habit) uses exactly those, weekends included;
+        // otherwise its sessions go on weekdays.
+        const explicitDays = p.days.length > 0;
         const candidates = weekend
           ? inWeek.filter((d) => isWeekend(d))
-          : inWeek.filter((d) => !isWeekend(d) && (!p.days.length || p.days.includes(weekday(d))) && isWorkday(d));
+          : inWeek.filter((d) => (explicitDays ? p.days.includes(weekday(d)) && (isWeekend(d) || isWorkday(d)) : !isWeekend(d) && isWorkday(d)));
         if (!candidates.length) continue;
         // Article weeks: while an article's main push is due or being worked on, this project waits.
         if (p.pause_for_articles && pushWeeks.has(wk)) {
@@ -656,8 +659,9 @@ export function planDay(input: PlanInput): PlanResult {
         const need = r5(Math.max(0, weekly - doneThisWeek - milestoneMin));
         if (need < s.minBlockMin) continue;
         const cap = p.max_per_day_min ?? 120;
-        // A few real sessions (an hour or more each), spread across the week.
-        const sessionLen = Math.min(cap, Math.max(60, need / candidates.length));
+        // A few real sessions (an hour or more each), spread across the week;
+        // a short daily cap (a 30-minute habit) means one short session a day.
+        const sessionLen = Math.min(cap, Math.max(Math.min(60, cap), need / candidates.length));
         const k = Math.max(1, Math.min(candidates.length, Math.round(need / sessionLen)));
         const picks = Array.from({ length: k }, (_, i) => candidates[Math.floor((i * candidates.length) / k)]);
         floors.push({
@@ -781,8 +785,10 @@ export function planDay(input: PlanInput): PlanResult {
     const total = Object.values(demand).reduce((a, m) => a + m, 0);
     const work = Math.min(total, s.weekendSoftMin);
     if (work > 0) {
+      // The work, the long break every 2 hours, and a short break between different items.
       const runs = Math.ceil(work / s.focus.longBreakAfterMin);
-      morningEnd = s.weekendStartMin + work + (runs - 1) * s.focus.longBreakMin;
+      const items = Object.values(demand).filter((m) => m > 0).length;
+      morningEnd = s.weekendStartMin + work + (runs - 1) * s.focus.longBreakMin + Math.max(0, items - 1) * s.breakMin;
     }
   }
   const mealBusy = (): Interval[] => (morningEnd > 0 ? [...busy, [s.weekendStartMin, morningEnd]] : busy);

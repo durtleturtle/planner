@@ -154,7 +154,7 @@ export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'any';
 /** What kind of project: class-level work stays on weekdays in a crunch; personal and club work moves to the weekend. */
 export type ProjectCategory = 'class' | 'personal' | 'club';
 /** What a project's sessions mostly are right now; sets how hard they count as. */
-export type ProjectFocus = 'research' | 'drafting' | 'editing' | 'mixed';
+export type ProjectFocus = 'research' | 'drafting' | 'editing' | 'mixed' | 'practice';
 
 /** A project (thesis, writing, club) or standing commitment with a weekly minimum. */
 export interface Commitment extends Row {

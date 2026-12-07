@@ -571,9 +571,10 @@ function ProjectSheet({ snap, c: init, onClose }: { snap: Snapshot; c: Commitmen
       <div className="col" style={{ gap: 4 }}>
         <span className="small muted" style={{ fontWeight: 600 }}>Sessions right now are mostly</span>
         <Seg<ProjectFocus> value={c.focus ?? 'mixed'} onChange={(v) => set({ focus: v })}
-          options={(['research', 'drafting', 'editing', 'mixed'] as ProjectFocus[]).map((k) => ({ value: k, label: FOCUS_LABEL[k] }))} />
+          options={(['research', 'drafting', 'editing', 'mixed', 'practice'] as ProjectFocus[]).map((k) => ({ value: k, label: FOCUS_LABEL[k] }))} />
         <span className="tiny faint">
-          Sets how hard sessions count: drafting is hard work (afternoons), research is medium, editing is light (mornings are fine).
+          Sets how hard sessions count: drafting is hard work (afternoons), research is medium, editing and practice are light (mornings are fine).
+          Pick days (weekends too) for a daily habit; with a short "most per day", it gets one short session each of those days.
           Switch it as the project moves along.
         </span>
       </div>
