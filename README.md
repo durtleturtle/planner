@@ -39,10 +39,13 @@ Everything is changed inside the app; nothing needs code or AI.
   and type (turn off in **Planner rules › Display**). Time estimates learn from your "took less / about right / more"
   ratings.
 - **Projects** (Setup › Projects): thesis, writing, clubs. Each gets a protected weekly minimum, counts its milestone
-  tasks toward it, and can raise its pace if you set the hours left and a due date. "Like class work" projects (thesis,
-  Guardian, Prospect, LSAT, Paralegal practice) rank with classes and stay on weekdays in a tight week; personal and club
-  projects move to the weekend first. In a very tight week (class work needs more weekend than your limit) every
-  project's weekly minimum is skipped; tasks with due dates are always planned. **Spanish** is set up paused as a Personal
+  tasks toward it, and can raise its pace if you set the hours left and a due date. The list is your **priority order**
+  (↑ ↓ to change it; classes always come first): thesis, paralegal practice (with the job-search tasks), research
+  position, LSAT, Guardian, Prospect, then the rest. Deadlines come first; when two things have the same room, the
+  higher one goes first. In a tight week, minimums give way **from the bottom up, one at a time, only until the week
+  fits**: personal and club ones move to Saturday first, "Like class work" ones (thesis, LSAT, paralegal, Guardian,
+  Prospect) stay on weekdays until they're skipped. Tasks with due dates are always planned. New projects go to the
+  bottom. Needs the `priority` column (see `supabase/schema.sql`). **Spanish** is set up paused as a Personal
   habit (30 min a day): tick Active when there's room.
   A project set to specific days is a **daily habit**: it gets one session on each of those days, weekends included
   (weekend sessions don't count against the weekend limits). **LSAT** is set up this way: 30 minutes a day, session type

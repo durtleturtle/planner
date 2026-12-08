@@ -264,6 +264,10 @@ alter table public.commitments add column if not exists pause_for_articles boole
 alter table public.commitments add column if not exists template jsonb;
 alter table public.commitments add column if not exists goal_id text;
 
+-- Dec 2026: your priority order for projects (1 = most important; classes always first).
+alter table public.commitments add column if not exists priority integer;
+notify pgrst, 'reload schema';
+
 -- Let signed-in users (and the cloud job) use these tables. Newer Supabase
 -- projects no longer do this automatically; row-level security above still
 -- limits everyone to their own rows.

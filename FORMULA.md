@@ -60,7 +60,12 @@ ones that slip, so they get the longest runway.
 
 "Most squeezed" uses the critical ratio from production scheduling:
 `CR = workdays left until F ÷ sessions still needed`. A lower ratio means less
-slack, so that task goes first.
+slack, so that task goes first. **Your priority order** (Setup › Projects:
+classes, then thesis, paralegal, research, LSAT, Guardian, Prospect, then the
+rest) breaks ties: when two have the same room (within "Priority decides when
+deadlines are this close", 0 by default), the higher one goes first. A winter
+simulation found that letting priority beat tighter deadlines only added
+"may not fit" warnings, so deadlines stay first.
 
 **Protected personal time:** about 35 minutes each weekday (3 hours a week)
 are held for personal projects. School can't take them unless a school task
@@ -99,5 +104,12 @@ is due within 2 days.
   then Saturday up to its limit (3 h), then 20:00–22:00 evenings, then more
   weekend time only on days you OK, Saturday before Sunday. Sunday's own limit
   is 0 by default, so it gets work only after evenings and with your OK.
+- **The crunch ladder, by priority:** in a week where class work takes the
+  evenings, the lowest-priority personal or club minimum moves to Saturday; if
+  class work still needs more weekend than your limit, the lowest minimum still
+  standing is skipped. One step at a time, from the bottom of your order up,
+  only until the week fits. "Like class work" minimums never move to the
+  weekend; they're skipped when their turn comes. Tasks with due dates are
+  never skipped.
 
 Each day's plan is built once at 10 pm for the next day only.

@@ -54,6 +54,14 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   academics). Spanish: paused Personal habit (`project-spanish`, 30 min/day), not this winter; he sees it as more serious
   than singing (hobby, unscheduled) but below academics. A winter simulation (scratch, not in the repo) showed Personal
   habits get dropped most days in tight weeks and that sessions under 30 min (minBlockMin) never get planned.
+- Priority order (2026-12-07): `Commitment.priority` (1 = top; classes always 0), set by `migratePriorityOrder`
+  (`PRIORITY_ORDER`): thesis, paralegal (job-search `task-para-*` linked to Paralegal practice), research position,
+  LSAT, Guardian, Prospect, rest. Setup › Projects ↑↓ reorders. Planner: `rank` on WorkItems; `byPriority` uses it as
+  a tie-break within `formula.priorityTieRoom` (default 0: a winter sim showed letting priority beat tighter deadlines
+  only added warnings); crunch ladder (`runLadder`) works per week per project from `lowestFirst(projects)`, one step
+  per pass until the week fits. Needs SQL `priority integer` (in schema.sql). He wants the planner to keep getting
+  better over the coming weeks: a scratch winter simulation lives in /home/claude/sim (sim.test.ts.txt; copy into
+  tests/ to run, never commit; uses his real class times).
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

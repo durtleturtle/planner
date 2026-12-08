@@ -9,7 +9,7 @@ import {
   DAYS, type Commitment, type Course, type CourseMeeting, type Day, type MeetingKind, type ProjectCategory,
   type ProjectFocus, type Routine, type RoutineCalendar, type Settings, type Size, type Term, type TimeOfDay, type Workload,
 } from '../core/types';
-import { FOCUS_LABEL } from '../core/planner';
+import { FOCUS_LABEL, lowestFirst } from '../core/planner';
 import { getConnection, hasCloud, saveConnection } from '../lib/config';
 import { db, getMeta, TABLES, tableOf } from '../lib/db';
 import { enablePush, pushEnabledHere, pushSupport } from '../lib/push';
@@ -488,32 +488,45 @@ function RoutineSheet({ snap, routine, onClose }: { snap: Snapshot; routine: Rou
 /* ---------------- Projects ---------------- */
 const CATEGORY_LABEL: Record<ProjectCategory, string> = { class: 'Like class work', personal: 'Personal', club: 'Club' };
 const CATEGORY_HINT: Record<ProjectCategory, string> = {
-  class: 'Its tasks rank with class work and stay on weekdays in a crunch (thesis, Guardian, Prospect).',
-  personal: 'Moves to the weekend first when a week gets tight (side projects, practice).',
-  club: 'Like personal: moves to the weekend first when a week gets tight.',
+  class: 'Counts as school work and stays on weekdays in a tight week; skipped only when its turn in your order comes.',
+  personal: 'In a tight week, can move to Saturday before it is skipped (side projects, practice).',
+  club: 'Like personal: can move to Saturday in a tight week.',
 };
 
 function ProjectsPanel({ snap }: { snap: Snapshot }) {
   const [edit, setEdit] = useState<Commitment | null>(null);
-  const list = [...snap.commitments].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  // Your priority order: classes always come first, then these, top to bottom.
+  const list = [...lowestFirst(snap.commitments)].reverse();
+  const move = async (i: number, by: -1 | 1) => {
+    const j = i + by;
+    if (j < 0 || j >= list.length) return;
+    const next = [...list];
+    [next[i], next[j]] = [next[j], next[i]];
+    const changed = next.map((c, k) => ({ ...c, priority: k + 1 })).filter((_c, k) => next[k].priority !== k + 1);
+    await save('commitments', changed);
+  };
   return (
     <div>
       <PanelHead title="Projects" action={
         <button className="btn primary sm" onClick={() => setEdit({
           id: newId(), name: '', category: 'personal', focus: 'mixed', hours_per_week: 2, max_per_day_min: 120, days: [],
-          preferred: 'afternoon', active: true,
+          preferred: 'afternoon', active: true, priority: list.length + 1,
         })}><Icon name="plus" size={16} />Project</button>
       }>
         Ongoing work with a weekly minimum: your thesis, writing, club work, LSAT prep. The planner protects the minimum
-        on weekdays, counts any of the project's tasks toward it, and raises it if you're behind a total you set. In a tight
-        week, personal and club minimums move to the weekend; in an overloaded week they're skipped and you're told.
+        on weekdays, counts any of the project's tasks toward it, and raises it if you're behind a total you set.
+        <b> The list is your priority order</b> (classes always come first): deadlines still come first, but when two
+        things have the same room before their deadlines, the higher one goes first; in a tight week, minimums give way
+        from the bottom up (personal and club ones move to Saturday first), only until the week fits, and you're told.
         Projects with a 0-hour minimum (like Guardian) only get time for their tasks.
       </PanelHead>
       {list.length === 0 && <div className="card soft muted small">None yet.</div>}
       <div className="list card" style={{ padding: '2px 12px', display: list.length ? undefined : 'none' }}>
-        {list.map((c) => (
-          <button key={c.id} className="item" onClick={() => setEdit(c)} style={{ opacity: c.active ? 1 : 0.5 }}>
-            <div className="grow">
+        {list.map((c, i) => (
+          <div key={c.id} className="item" style={{ opacity: c.active ? 1 : 0.5 }}>
+            <span className="chip" title="Priority (classes are above everything)">{i + 1}</span>
+            <button className="grow" onClick={() => setEdit(c)}
+              style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
               <div style={{ fontWeight: 600 }}>{c.name}</div>
               <div className="tiny muted">
                 {CATEGORY_LABEL[c.category ?? 'personal']}
@@ -525,8 +538,10 @@ function ProjectsPanel({ snap }: { snap: Snapshot }) {
                 {c.goal_id ? ' · sessions follow a goal' : ''}
                 {c.active ? '' : ' · paused'}
               </div>
-            </div>
-          </button>
+            </button>
+            <button className="btn ghost sm" aria-label={`Move ${c.name} up`} disabled={i === 0} onClick={() => void move(i, -1)}><Icon name="up" size={16} /></button>
+            <button className="btn ghost sm" aria-label={`Move ${c.name} down`} disabled={i === list.length - 1} onClick={() => void move(i, 1)}><Icon name="down" size={16} /></button>
+          </div>
         ))}
       </div>
       {edit && <ProjectSheet snap={snap} c={edit} onClose={() => setEdit(null)} />}
@@ -915,6 +930,7 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="“Get started” block length (min)">{fnum(st.formula.starterMin, (n) => setF({ starterMin: n }), 5)}</Field>
           <Field label="Protected personal time per week (min)" hint={fmtDuration(st.formula.personalMinPerWeek)}>{fnum(st.formula.personalMinPerWeek, (n) => setF({ personalMinPerWeek: n }), 30)}</Field>
           <Field label="School takes it if due within (days)">{fnum(st.formula.personalYieldDays, (n) => setF({ personalYieldDays: n }), 1)}</Field>
+          <Field label="Priority decides when deadlines are this close" hint="Room = days left ÷ days of work needed. 0 = only when they have the same room; higher lets your project order beat a slightly tighter deadline (a winter test found that adds warnings)">{fnum(st.formula.priorityTieRoom, (n) => setF({ priorityTieRoom: n }), 0.25)}</Field>
           <Field label="Split papers into stages above (min)">{fnum(st.formula.splitPapersOverMin, (n) => setF({ splitPapersOverMin: n }), 30)}</Field>
         </div>
       </div>

@@ -62,6 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
     starterMin: 30,
     personalMinPerWeek: 180,
     personalYieldDays: 2,
+    priorityTieRoom: 0,
     splitPapersOverMin: 240,
   },
   nightNotify: true,

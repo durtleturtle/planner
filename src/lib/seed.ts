@@ -39,6 +39,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateParalegalJobPlan();
   await migrateGuardianWinter();
   await migrateCareerPriority();
+  await migratePriorityOrder();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -109,6 +110,29 @@ async function addLsatPractice(): Promise<void> {
     } as Commitment, true);
   }
   await setMeta('migrated:lsat-practice-v1', true);
+}
+
+/**
+ * Dec 2026: your priority order. Classes always come first; then honors thesis,
+ * paralegal (practice and job tasks), research position, LSAT, Guardian,
+ * Prospect, then everything else. The job-search tasks join Paralegal practice
+ * so they share its place. Reorder any time in Setup › Projects.
+ */
+export const PRIORITY_ORDER: RegExp[] = [/thesis/i, /paralegal/i, /research (assistant|position)/i, /\blsat\b/i, /guardian/i, /prospect/i];
+export async function migratePriorityOrder(): Promise<void> {
+  if (await getMeta<boolean>('migrated:priority-order-v1', false)) return;
+  const all = (await db.commitments.toArray()).filter((c) => !c.deleted);
+  const ranked: Commitment[] = [];
+  for (const re of PRIORITY_ORDER) for (const c of all.filter((x) => re.test(x.name) && !ranked.includes(x))) ranked.push(c);
+  const rest = all.filter((c) => !ranked.includes(c)).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  const order = [...ranked, ...rest];
+  await save('commitments', order.map((c, i) => ({ ...c, priority: i + 1 })), true);
+  const para = all.find((c) => c.id === PARALEGAL_PROJECT_ID);
+  if (para) {
+    const job = (await db.tasks.toArray()).filter((t) => !t.deleted && t.id.startsWith('task-para-') && !t.project_id);
+    if (job.length) await save('tasks', job.map((t) => ({ ...t, project_id: para.id })), true);
+  }
+  await setMeta('migrated:priority-order-v1', true);
 }
 
 /**

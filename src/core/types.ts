@@ -180,6 +180,8 @@ export interface Commitment extends Row {
   template?: TemplateStep[] | null;
   /** The goal whose next unchecked step names this project's practice blocks. */
   goal_id?: string | null;
+  /** Your priority order (1 = most important; classes always come first). Unset = after the ranked ones. */
+  priority?: number | null;
 }
 
 /** One step of a project template: a task due `day` days after the start. */
@@ -321,6 +323,7 @@ export interface Settings {
     personalMinPerWeek: number; // protected weekday time for personal projects
     personalYieldDays: number; // give it up when a school task is due within this many days
     splitPapersOverMin: number; // papers bigger than this are split into stages
+    priorityTieRoom: number; // deadlines this close in room (days left per day of work needed) count as a tie: priority decides
   };
   // Notifications
   nightNotify: boolean;

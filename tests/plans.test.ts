@@ -254,3 +254,26 @@ describe('LSAT and Paralegal practice rank with class work; Spanish waits, pause
     expect((await db.commitments.get(LSAT_PROJECT_ID))?.category).toBe('personal');
   });
 });
+
+describe('priority order', () => {
+  it('ranks projects in your order and links the job-search tasks to Paralegal practice, once', async () => {
+    const { migrateDefaults } = await import('../src/lib/seed');
+    await db.commitments.clear();
+    await db.tasks.clear();
+    await db.meta.delete('migrated:priority-order-v1');
+    await db.commitments.bulkPut([
+      project('g', 'Guardian'), project('p', 'Prospect Journal'), project('club', 'Chess club'),
+      project('l', 'LSAT'), project(PARALEGAL_PROJECT_ID, 'Paralegal practice'), project('t', 'Thesis'),
+    ]);
+    await db.tasks.put({ id: 'task-para-send', title: 'Paralegal job: send', type: 'task', due_date: '2027-01-08', status: 'todo' });
+    await migrateDefaults();
+    const rank = async (id: string) => (await db.commitments.get(id))?.priority;
+    expect([await rank('t'), await rank(PARALEGAL_PROJECT_ID), await rank('l'), await rank('g'), await rank('p')]).toEqual([1, 2, 3, 4, 5]);
+    expect(await rank('club')).toBeGreaterThan(5);
+    expect((await db.tasks.get('task-para-send'))?.project_id).toBe(PARALEGAL_PROJECT_ID);
+    // Your own reordering stays.
+    await db.commitments.update('g', { priority: 1 });
+    await migrateDefaults();
+    expect(await rank('g')).toBe(1);
+  });
+});

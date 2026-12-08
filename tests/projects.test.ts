@@ -91,8 +91,18 @@ describe('the crunch ladder', () => {
   const midweek = (load: number) =>
     Object.fromEntries(run(snap(bigLoad(load).map((x) => ({ ...x, due_date: '2027-01-15' }))), '2027-01-12')
       .plan.summary.projects!.map((p) => [p.name, p.status]));
-  it('a tight week moves personal and club minimums to the weekend; class-level work stays', () => {
-    expect(midweek(900)).toMatchObject({ Thesis: 'normal', 'Side project': 'weekend', 'Club work': 'weekend' });
+  it('a tight week gives way from the bottom of the order up; class-level work stays', () => {
+    // Unranked, so personal and club go before class-level, alphabetically: Club work first.
+    expect(midweek(900)).toMatchObject({ Thesis: 'normal', 'Side project': 'weekend', 'Club work': 'dropped' });
+  });
+  it('your priority order decides which minimum gives way first', () => {
+    const ranked = (order: Record<string, number>) => Object.fromEntries(
+      run(snap(bigLoad(900).map((x) => ({ ...x, due_date: '2027-01-15' })), {
+        commitments: projects.map((p) => ({ ...p, priority: order[p.id] ?? null })),
+      }), '2027-01-12').plan.summary.projects!.map((p) => [p.name, p.status]));
+    expect(ranked({ thesis: 1, club: 2, sub: 3 })).toMatchObject({ Thesis: 'normal', 'Club work': 'weekend', 'Side project': 'dropped' });
+    // Thesis last in the order: it gives way first (it can't move to the weekend, so it's skipped).
+    expect(ranked({ sub: 1, club: 2, thesis: 3 })).toMatchObject({ Thesis: 'dropped' });
   });
   it('an overloaded week drops the minimums', () => {
     expect(midweek(1500)).toMatchObject({ Thesis: 'dropped', 'Side project': 'dropped', 'Club work': 'dropped' });
@@ -194,5 +204,32 @@ describe('a daily habit (LSAT practice)', () => {
     expect([...byDay.values()].every((m) => m === 30)).toBe(true);
     // Mornings: before noon every day (between classes on Tue/Thu).
     expect(blocks.every((b) => b.start_min! < 12 * 60)).toBe(true);
+  });
+});
+
+describe('priority order between projects', () => {
+  const P = (id: string, name: string, priority: number): Commitment => ({ id, name, category: 'class', focus: 'mixed', hours_per_week: 0, days: [], preferred: 'afternoon', active: true, priority });
+  const today = (a: number, b: number) => {
+    const s = snapshot([
+      task({ id: 'a', title: 'Task A', type: 'assignment', project_id: 'pa', due_date: '2027-01-29', est_min: 900, difficulty: 3 }),
+      task({ id: 'b', title: 'Task B', type: 'assignment', project_id: 'pb', due_date: '2027-01-29', est_min: 900, difficulty: 3 }),
+    ], { commitments: [P('pa', 'A', a), P('pb', 'B', b)] });
+    const r = run(s, '2027-01-13');
+    return Object.fromEntries(r.plan.summary.tasks.map((x) => [x.title, x.minutes]));
+  };
+  it('with the same deadline, the higher-priority project gets more of today', () => {
+    const up = today(1, 4);
+    expect(up['Task A']).toBeGreaterThan(up['Task B']);
+    const down = today(4, 1);
+    expect(down['Task B']).toBeGreaterThan(down['Task A']);
+  });
+  it('a tight deadline still beats priority', () => {
+    const s = snapshot([
+      task({ id: 'a', title: 'Task A', type: 'assignment', project_id: 'pa', due_date: '2027-01-29', est_min: 600, difficulty: 3 }),
+      task({ id: 'b', title: 'Task B', type: 'assignment', project_id: 'pb', due_date: '2027-01-14', est_min: 300, difficulty: 3 }),
+    ], { commitments: [P('pa', 'A', 1), P('pb', 'B', 5)] });
+    const r = run(s, '2027-01-13');
+    const m = Object.fromEntries(r.plan.summary.tasks.map((x) => [x.title, x.minutes]));
+    expect(m['Task B']).toBeGreaterThan(m['Task A'] ?? 0);
   });
 });

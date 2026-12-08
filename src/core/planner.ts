@@ -63,6 +63,8 @@ interface WorkItem {
   courseId?: string | null;
   areaId?: string | null;
   school: boolean;
+  /** Your priority: 0 = classes, then projects in your order, then everything else. Lower goes first. */
+  rank: number;
   cap: number; // most minutes per day on this task
   starter: number; // short first session for dreaded tasks (0 = none)
   sessions: ISODate[] | null; // spaced study days (exams, quizzes)
@@ -97,6 +99,29 @@ export function isSchoolTask(
   if (t.course_id) return true;
   if (t.project_id && projects.get(t.project_id)?.category === 'class') return true;
   return !!t.area_id && areas.get(t.area_id)?.kind === 'school';
+}
+
+/** Where a project sits in your priority order (classes are 0). Unranked projects come after the ranked ones. */
+export function projectRank(p: Pick<Commitment, 'priority'> | undefined): number {
+  return p?.priority != null && p.priority > 0 ? p.priority : RANK_UNRANKED;
+}
+const RANK_UNRANKED = 500;
+const RANK_OTHER = 1000;
+/** A task's priority: classes first, then its project's place in your order, then everything else. */
+export function taskRank(
+  t: Pick<Task, 'course_id' | 'area_id' | 'project_id'>,
+  areas: Map<string, Area>,
+  projects: Map<string, Commitment> = new Map(),
+): number {
+  if (t.course_id) return 0;
+  if (t.project_id && projects.has(t.project_id)) return projectRank(projects.get(t.project_id));
+  return !!t.area_id && areas.get(t.area_id)?.kind === 'school' ? 0 : RANK_OTHER;
+}
+/** Projects from the bottom of your priority order up: the first to give way in a tight week. */
+export function lowestFirst<P extends Pick<Commitment, 'priority' | 'name' | 'category'>>(ps: P[]): P[] {
+  // Same place in the order: personal and club give way before "Like class work".
+  const cls = (p: P) => ((p.category ?? 'personal') === 'class' ? 1 : 0);
+  return [...ps].sort((a, b) => projectRank(b) - projectRank(a) || cls(a) - cls(b) || a.name.localeCompare(b.name));
 }
 
 /** Order items so anything they depend on comes first, otherwise keeping the given order. */
@@ -246,6 +271,7 @@ export function planDay(input: PlanInput): PlanResult {
       courseId: t.course_id,
       areaId: t.area_id,
       school: isSchoolTask(t, areas, allProjects),
+      rank: taskRank(t, areas, allProjects),
       project: t.project_id ?? undefined,
       cap: perTaskDayCap(difficulty, s),
       starter:
@@ -379,11 +405,11 @@ export function planDay(input: PlanInput): PlanResult {
   const isMilestone = (i: WorkItem) => !!i.project && projects.some((p) => p.id === i.project) && !i.floor;
 
   /**
-   * One run of the look-ahead. `levels` says, per week, how hard a crunch it
-   * is: 0 normal, 1 personal and club minimums moved to the weekend, 2 this
-   * week's project minimums dropped.
+   * One run of the look-ahead. `levels` says, per week and project (key
+   * "week|project"), how far a crunch has pushed it: 0 normal, 1 its minimum
+   * moved to the weekend, 2 its minimum dropped this week.
    */
-  function simulate(levels: Map<ISODate, number>, extraOk: (d: ISODate) => boolean) {
+  function simulate(levels: Map<string, number>, extraOk: (d: ISODate) => boolean) {
     const capacity: Record<ISODate, number> = {};
     const hardCap: Record<ISODate, number> = {}; // hard work can't use the light-only morning
     const eveningCap: Record<ISODate, number> = {};
@@ -644,9 +670,9 @@ export function planDay(input: PlanInput): PlanResult {
       // Session type sets difficulty; older commitments may have their own rating.
       const difficulty = p.focus ? FOCUS_DIFFICULTY[focus] : p.difficulty ?? FOCUS_DIFFICULTY.mixed;
       for (const wk of [...new Set(days.map(weekOf))]) {
-        const level = levels.get(wk) ?? 0;
+        const level = levels.get(`${wk}|${p.id}`) ?? 0;
         const inWeek = days.filter((d) => weekOf(d) === wk && projectOn(p, d) && !daysOff.has(d));
-        const weekend = (p.category ?? 'personal') !== 'class' && level === 1;
+        const weekend = level === 1;
         if (wk === weekOf(planDate)) status.set(p.id, level >= 2 ? 'dropped' : weekend ? 'weekend' : 'normal');
         if (level >= 2) continue;
         // A project set to specific days (a daily habit) uses exactly those, weekends included;
@@ -691,6 +717,7 @@ export function planDay(input: PlanInput): PlanResult {
           preferred: p.preferred,
           areaId: p.area_id,
           school: (p.category ?? 'personal') === 'class',
+          rank: projectRank(p),
           cap,
           starter: 0,
           sessions: picks,
@@ -730,7 +757,11 @@ export function planDay(input: PlanInput): PlanResult {
     if (ta !== tb) return ta - tb;
     const ra = ratio(a);
     const rb = ratio(b);
+    // Deadlines first: the one with less room goes first. When two have about
+    // the same room (within your tolerance), your priority order decides.
+    if (a.rank !== b.rank && Math.abs(ra - rb) <= s.formula.priorityTieRoom) return a.rank - b.rank;
     if (ra !== rb) return ra - rb;
+    if (a.rank !== b.rank) return a.rank - b.rank;
     if ((a.due ?? '9') !== (b.due ?? '9')) return (a.due ?? '9').localeCompare(b.due ?? '9');
     return (a.stage ?? 0) - (b.stage ?? 0) || b.remaining - a.remaining;
   };
@@ -740,20 +771,28 @@ export function planDay(input: PlanInput): PlanResult {
   // that week's project minimums are dropped (and you're told).
   const ok = new Set(s.weekendOk ?? []);
   const no = new Set(s.weekendNo ?? []);
+  // Projects from the bottom of your priority order up. Personal and club
+  // minimums (not daily habits) can move to Saturday; "Like class work" ones
+  // stay on weekdays until they're skipped.
+  const giveWay = lowestFirst(projects);
+  const movable = (p: Commitment) => (p.category ?? 'personal') !== 'class' && !p.days.length;
   const runLadder = (extraOk: (d: ISODate) => boolean) => {
-    const levels = new Map<ISODate, number>();
+    const levels = new Map<string, number>();
     let run = simulate(levels, extraOk);
-    // Once 8-10 pm is taken, personal and club minimums move to the weekend;
-    // if class work still needs more weekend than your limit, that week's
-    // minimums are dropped.
-    for (let pass = 0; pass < 2 && projects.length; pass++) {
+    // One step per tight week per pass, from the bottom of your order up, until
+    // the week fits: once 20:00-22:00 is taken by class work, the lowest
+    // movable minimum moves to the weekend; if class work still needs more
+    // weekend than your limit, the lowest minimum still standing is skipped.
+    for (let pass = 0; pass < 2 * giveWay.length + 1 && giveWay.length; pass++) {
       let changed = false;
       for (const wk of new Set([...run.eveningsTaken, ...run.weekendInvaded])) {
-        const lv = levels.get(wk) ?? 0;
-        const want = run.weekendInvaded.has(wk) ? lv + 1 : 1;
-        if (want > lv && want <= 2) {
-          levels.set(wk, want);
-          changed = true;
+        const lv = (p: Commitment) => levels.get(`${wk}|${p.id}`) ?? 0;
+        if (run.weekendInvaded.has(wk)) {
+          const p = giveWay.find((x) => lv(x) < 2);
+          if (p) { levels.set(`${wk}|${p.id}`, 2); changed = true; }
+        } else {
+          const p = giveWay.find((x) => lv(x) === 0 && movable(x));
+          if (p) { levels.set(`${wk}|${p.id}`, 1); changed = true; }
         }
       }
       if (!changed) break;

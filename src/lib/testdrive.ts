@@ -15,7 +15,7 @@ import { appNow, setTestClock, testClock, type Clock } from './clock';
 import { loadSnapshot } from './data';
 import { db, getMeta, openRealDb, setMeta, TABLES } from './db';
 import { patch, save } from './repo';
-import { migratePlans, seedIfEmpty } from './seed';
+import { migratePlans, migratePriorityOrder, seedIfEmpty } from './seed';
 import { resetUndo } from './undo';
 
 export type Scenario = 'normal' | 'crunch' | 'weekend' | 'overdue' | 'article' | 'exams';
@@ -89,6 +89,8 @@ export async function resetTestDrive(base: 'sample' | 'mine'): Promise<void> {
   // Templates, article-week pauses and the paralegal portfolio, as in your real planner.
   await setMeta('migrated:plans-v1', false);
   await migratePlans();
+  // The sample student gets your priority order; a copy of yours keeps your own.
+  if (base === 'sample') await migratePriorityOrder();
   await setMeta('testdrive:base', base);
   resetUndo();
   setTestClock({ date: addDays(WEEK1, -1), minute: 21 * 60 });
