@@ -23,7 +23,9 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 
 ## Open items (as of 2026-12-06)
 - Club/activity meetings for winter quarter (from Jan 4): waiting on his list (name, days, time, location, weeks).
-  Guardian (Mon 15:30–16:00) and Prospect Journal (Mon 18:15–19:15) are already routines.
+  Guardian and Prospect Journal (Mon 18:15–19:15; may change, keep for now) are already routines. Guardian moves to
+  Mon 15:00–15:30 from 4 Jan 2027 (`migrateGuardianWinter`: old routine ends 3 Jan, copy starts 4 Jan); it clashes with
+  a class and he likely won't go, but wants it listed.
 - Goals: he wants long-term + short-term goals (career, academics, writing, piano, singing, others)
   broken into checkable steps; possible "part of" link from short-term to long-term goals (offered, not built).
 - Law school plan (2026-12-06, v2): entries in Goals, ids `plan-law-*` (`LAW_SCHOOL_PLAN` in
@@ -45,6 +47,8 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   with his OK. A Monday exam's last review moves to Saturday when Sunday's limit is 0 (`workWindow`). Habit days (LSAT)
   don't count against either limit. He said not to change weekday plans. Offered, not built: capping pull-forward so
   light days end before 20:00.
+- Time fields: `ClockInput` (src/ui/common.tsx) is a typed HH:MM field on the 24-hour clock (native pickers follow the
+  device's 12/24-hour setting), native picker on the 12-hour clock.
 - Mac menu bar app needs a rebuild (`mac/build.sh`) to show 24-hour times.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,

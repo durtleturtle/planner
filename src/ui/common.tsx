@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { courseColors, splitTag } from '../core/tags';
+import { isClock24, parseTime, toHHMM } from '../core/dates';
 import type { CalendarKind, ColorName, Course, Task, TaskType } from '../core/types';
 
 /* ---------- Icons (inline, 20px) ---------- */
@@ -228,3 +229,42 @@ export const COLOR_LABEL: Record<ColorName, string> = {
   red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal', blue: 'Blue',
   purple: 'Purple', pink: 'Pink', gray: 'Gray', brown: 'Brown',
 };
+
+/**
+ * A time field that follows your clock setting. The browser's own time picker
+ * uses the device's 12/24-hour format, so on the 24-hour clock this is a text
+ * field: type 15:30, 1530 or 3pm; it's read when you leave the field.
+ */
+export function ClockInput({ value, onChange, allowEmpty, placeholder }: {
+  value: number | null; onChange: (m: number | null) => void; allowEmpty?: boolean; placeholder?: string;
+}) {
+  const shown = value != null ? toHHMM(value) : '';
+  const [text, setText] = useState(shown);
+  const editing = useRef(false);
+  // Follow outside changes (start moved → end moves), but never while you're typing in it.
+  useEffect(() => { if (!editing.current) setText(shown); }, [shown]);
+  if (!isClock24()) {
+    return (
+      <input type="time" step={60} value={shown} placeholder={placeholder} onChange={(e) => {
+        if (!e.target.value) { if (allowEmpty) onChange(null); return; }
+        const m = parseTime(e.target.value);
+        if (m != null) onChange(m);
+      }} />
+    );
+  }
+  const commit = () => {
+    editing.current = false;
+    const raw = text.trim();
+    if (!raw) { if (allowEmpty) onChange(null); else setText(shown); return; }
+    const digits = raw.match(/^(\d{1,2})(\d{2})$/); // 1530, 930
+    const m = digits ? parseTime(`${digits[1]}:${digits[2]}`) : parseTime(raw.replace('.', ':'));
+    if (m == null) { setText(shown); return; }
+    setText(toHHMM(m));
+    if (m !== value) onChange(m);
+  };
+  return (
+    <input type="text" inputMode="numeric" className="clock-input" value={text} placeholder={placeholder ?? 'HH:MM'} maxLength={8}
+      onFocus={() => { editing.current = true; }} onChange={(e) => { editing.current = true; setText(e.target.value); }} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
+  );
+}

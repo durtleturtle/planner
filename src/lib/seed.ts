@@ -3,7 +3,8 @@ import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
 import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, lawPlanId, lawSchoolPlans, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
-import type { Commitment, Goal, Task, TemplateStep } from '../core/types';
+import type { Commitment, Goal, Routine, Task, TemplateStep } from '../core/types';
+import { stableId } from '../core/ids';
 import { db, getMeta, setMeta } from './db';
 import { patch, remove, save } from './repo';
 
@@ -36,6 +37,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateLawSchoolPlan();
   await migrateLawPlanV2();
   await migrateParalegalJobPlan();
+  await migrateGuardianWinter();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -106,6 +108,28 @@ async function addLsatPractice(): Promise<void> {
     } as Commitment, true);
   }
   await setMeta('migrated:lsat-practice-v1', true);
+}
+
+/**
+ * Dec 2026: from winter quarter (4 Jan 2027) the Guardian news meeting is Mon
+ * 15:00–15:30. Fall keeps its old time: the old routine ends 3 Jan, a copy at
+ * the new time starts 4 Jan. Both stay editable in Setup › Routines.
+ */
+export const GUARDIAN_WINTER_FROM = '2027-01-04';
+async function migrateGuardianWinter(): Promise<void> {
+  if (await getMeta<boolean>('migrated:guardian-winter27', false)) return;
+  const newId = stableId('routine:guardian:winter27');
+  const old = (await db.routines.toArray()).find(
+    (r) => !r.deleted && r.id !== newId && /guardian/i.test(r.name) && r.days.includes('Mon') && !r.flexible,
+  );
+  if (old && !(await db.routines.get(newId))) {
+    const until = old.active_until ?? null;
+    if (!until || until >= GUARDIAN_WINTER_FROM) {
+      const next: Routine = { ...old, id: newId, start_min: 15 * 60, end_min: 15 * 60 + 30, active_from: GUARDIAN_WINTER_FROM, active_until: until };
+      await save('routines', [{ ...old, active_until: '2027-01-03' }, next], true);
+    }
+  }
+  await setMeta('migrated:guardian-winter27', true);
 }
 
 /** Dec 2026: template steps are due by the end of their day (they were due at its start). */

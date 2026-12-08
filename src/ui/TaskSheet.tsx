@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { fmtDay, fmtDuration, fmtTime, parseTime, toHHMM } from '../core/dates';
+import { fmtDay, fmtDuration, fmtTime, toHHMM } from '../core/dates';
 import { withDefaults } from '../core/defaults';
 import { estimateTotal, KIND_LABEL, learnedMultipliers, sizeOf, suggestDifficulty } from '../core/estimate';
 import { newId } from '../core/ids';
 import type { Snapshot } from '../core/recurrence';
 import type { ISODate, Size, Task, TaskType, Took } from '../core/types';
 import { patch, remove, save } from '../lib/repo';
-import { Check, Field, Icon, Seg, Sheet, TYPE_EMOJI, TYPE_LABEL, useToast } from './common';
+import { Check, ClockInput, Field, Icon, Seg, Sheet, TYPE_EMOJI, TYPE_LABEL, useToast } from './common';
 
 export function blankTask(p: Partial<Task> = {}): Task {
   return { id: newId(), title: '', type: 'assignment', due_date: null, status: 'todo', ...p };
@@ -115,8 +115,8 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
           <input type="date" value={t.due_date ?? ''} onChange={(e) => set({ due_date: (e.target.value || null) as ISODate | null })} />
         </Field>
         <Field label="Due time (optional)" hint={`Blank = ${fmtTime(s.defaultDueMin, true)} that day`}>
-          <input type="time" value={t.due_min != null ? toHHMM(t.due_min) : ''}
-            onChange={(e) => set({ due_min: e.target.value ? parseTime(e.target.value) : null })} />
+          <ClockInput value={t.due_min ?? null} allowEmpty placeholder={`${toHHMM(s.defaultDueMin)} (blank)`}
+            onChange={(m) => set({ due_min: m })} />
         </Field>
         <Field label="Don't start before" hint="Optional">
           <input type="date" value={t.start_date ?? ''} onChange={(e) => set({ start_date: e.target.value || null })} />

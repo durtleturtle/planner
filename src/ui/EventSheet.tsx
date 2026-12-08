@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { fmtDay, fmtTime, parseTime, toHHMM } from '../core/dates';
+import { fmtDay, fmtTime } from '../core/dates';
 import { newId } from '../core/ids';
 import { examKindFromTitle, examPrepId } from '../core/examprep';
 import type { Occurrence, Snapshot } from '../core/recurrence';
 import type { CalEvent, CalendarKind, ISODate, Task } from '../core/types';
 import { patch, remove, save } from '../lib/repo';
-import { CAL_LABEL, calClass, Check, Field, Icon, Sheet, useToast } from './common';
+import { CAL_LABEL, calClass, Check, ClockInput, Field, Icon, Sheet, useToast } from './common';
 
 export type EventTarget =
   | { kind: 'occurrence'; occ: Occurrence }
@@ -240,18 +240,16 @@ export function EventSheet({ target, snap, onClose, onOpenTask, onGoSetup }: {
         ) : (
           <>
             <Field label="Starts">
-              <input type="time" value={toHHMM(f.start_min ?? 540)} step={300}
-                onChange={(e) => {
-                  const st = parseTime(e.target.value);
+              <ClockInput value={f.start_min ?? 540}
+                onChange={(st) => {
                   if (st == null) return;
                   const dur = (f.end_min ?? 0) - (f.start_min ?? 0);
                   set({ start_min: st, end_min: st + (dur > 0 ? dur : 60) });
                 }} />
             </Field>
             <Field label="Ends">
-              <input type="time" value={toHHMM(f.end_min ?? 600)} step={300}
-                onChange={(e) => {
-                  const en = parseTime(e.target.value);
+              <ClockInput value={f.end_min ?? 600}
+                onChange={(en) => {
                   if (en != null) set({ end_min: en });
                 }} />
             </Field>

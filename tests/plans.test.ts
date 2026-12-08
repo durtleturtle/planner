@@ -218,3 +218,19 @@ describe('paralegal job plan', () => {
     expect(await db.tasks.get('task-para-sdpa')).toBeUndefined();
   });
 });
+
+describe('Guardian meeting time from winter quarter', () => {
+  it('ends the old routine before 4 Jan and adds one at 15:00-15:30 from then, once', async () => {
+    const { migrateDefaults, GUARDIAN_WINTER_FROM } = await import('../src/lib/seed');
+    await db.routines.clear();
+    await db.meta.delete('migrated:guardian-winter27');
+    await db.routines.put({ id: 'r-g', name: 'Guardian: News Meeting', days: ['Mon'], start_min: 600, end_min: 630, calendar: 'club', active: true });
+    await migrateDefaults();
+    const all = (await db.routines.toArray()).filter((r) => /Guardian/.test(r.name));
+    expect(all).toHaveLength(2);
+    expect(all.find((r) => r.id === 'r-g')).toMatchObject({ start_min: 600, active_until: '2027-01-03' });
+    expect(all.find((r) => r.id !== 'r-g')).toMatchObject({ start_min: 900, end_min: 930, active_from: GUARDIAN_WINTER_FROM, days: ['Mon'] });
+    await migrateDefaults();
+    expect((await db.routines.toArray()).filter((r) => /Guardian/.test(r.name))).toHaveLength(2);
+  });
+});

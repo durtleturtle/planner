@@ -16,7 +16,7 @@ Each day's plan is built once, the night before. During the day you just tick th
 
 A task with a due date but no time is due at **23:59** that day (Setup › Planner rules › Your day › "Tasks with no due time are due at"); give it a time like 09:00 when it's due before class. Due dates of today and tomorrow show the date too, e.g. "Tomorrow (Mon, Jan 11) 23:59".
 
-Times show on a 24-hour clock (Setup › Planner rules › Display › Clock switches to 12-hour); the notifications, widgets and menu bar follow it. Time fields on forms use your device's own clock setting.
+Times show on a 24-hour clock (Setup › Planner rules › Display › Clock switches to 12-hour); the notifications, widgets and menu bar follow it. Time fields on forms follow it too: on the 24-hour clock you type the time (15:30, 1530 or 3pm all work; it's read when you leave the field or press Enter). On the 12-hour clock they use your device's own time picker.
 
 Every number lives in **Setup › Planner rules** (including the **Scheduling formula** card), not in the code.
 
@@ -121,7 +121,7 @@ In this repository, open **Settings › Secrets and variables › Actions › Ne
 ### 5. Set up the quarter
 1. **Setup › Courses:** add each class with its meeting times, room and workload (Light / Average / Heavy).
 2. **Setup › Quarter dates:** Winter and Spring 2027 (UC San Diego) are already in.
-3. **Setup › Routines:** workouts, breakfast, flexible lunch and dinner, and Guardian / Prospect Journal are pre-filled. Adjust as needed.
+3. **Setup › Routines:** workouts, breakfast, flexible lunch and dinner, and Guardian (Mon 15:00–15:30) / Prospect Journal (Mon 18:15–19:15) are pre-filled. Adjust as needed.
 4. **Tasks › From syllabus:** pick a course and a difficulty, then paste one deadline per line (add `d1`–`d5` to a line to rate it differently).
 
 ### 6. Mac menu bar helper (optional, about 3 minutes) — Setup › Menu bar & widgets

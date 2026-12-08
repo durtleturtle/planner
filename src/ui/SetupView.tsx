@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { fmtDay, fmtDuration, fmtTime, orderedDays, parseTime, toHHMM } from '../core/dates';
+import { fmtDay, fmtDuration, fmtTime, orderedDays } from '../core/dates';
 import { appNow, isTestDrive, realUrl, testDriveUrl } from '../lib/clock';
 import { COURSE_PALETTE, courseColors, nextCourseColor } from '../core/tags';
 import { DEFAULT_SETTINGS, withDefaults } from '../core/defaults';
@@ -24,7 +24,7 @@ import plannerWidgetScript from '../../widgets/Planner.js?raw';
 import type { CalendarKind, MenubarSettings, TemplateStep } from '../core/types';
 import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
 import { ImportSheet } from './ImportSheet';
-import { CAL_LABEL, calClass, Check, COLOR_LABEL, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
+import { CAL_LABEL, calClass, Check, ClockInput, COLOR_LABEL, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
 
 export type SetupSection =
   | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'account' | 'notifications' | 'menubar' | 'install' | 'backup' | 'testdrive';
@@ -147,12 +147,7 @@ function DayPicker({ value, onChange }: { value: Day[]; onChange: (d: Day[]) => 
 }
 
 function TimeInput({ value, onChange }: { value: number; onChange: (m: number) => void }) {
-  return (
-    <input type="time" step={60} value={toHHMM(value)} onChange={(e) => {
-      const m = parseTime(e.target.value);
-      if (m != null) onChange(m);
-    }} />
-  );
+  return <ClockInput value={value} onChange={(m) => { if (m != null) onChange(m); }} />;
 }
 
 function PanelHead({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
