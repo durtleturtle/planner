@@ -5,7 +5,7 @@
 // Weekly project time (thesis, paralegal practice…) is numbered within each week.
 
 import { startOfWeek } from './dates';
-import type { CalEvent, ISODate } from './types';
+import type { CalEvent, Commitment, ISODate } from './types';
 
 export interface SessionBlock {
   /** The event id, or "outline:<id>" for an outline block. */
@@ -44,6 +44,20 @@ export function sessionNumbers(
     if (list.length < 2) continue;
     list.sort((a, b) => a.date.localeCompare(b.date) || a.start_min - b.start_min);
     list.forEach((b, i) => out.set(b.key, i + 1));
+  }
+  return out;
+}
+
+/**
+ * Blocks of a daily habit (a project set to specific days, like LSAT). A missed
+ * habit session isn't doubled up the next day, so it shows "missed", not "moved".
+ */
+export function habitBlockIds(events: CalEvent[], projects: Commitment[]): Set<string> {
+  const habits = new Set(projects.filter((p) => !p.deleted && p.days.length > 0).map((p) => p.id));
+  const out = new Set<string>();
+  for (const e of events) {
+    const m = e.source === 'planner' ? /^plan:[^:]+:p:([^:]+):/.exec(e.source_key ?? '') : null;
+    if (m && habits.has(m[1])) out.add(e.id);
   }
   return out;
 }

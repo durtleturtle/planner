@@ -1,4 +1,4 @@
-import { sessionNumbers } from '../core/sessions';
+import { habitBlockIds, sessionNumbers } from '../core/sessions';
 import { useMemo, useState } from 'react';
 import {
   addDays, dateRange, endOfMonth, fmtDay, fmtTime, monthName, orderedDays, startOfMonth, startOfWeek,
@@ -82,6 +82,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const limit = addDays(now.date, weeks * 7);
   // Always the full reach (shared with the Tasks page); this view shows its part.
   const outline = useOutline(snap, now, showOutline && weeks && rangeEnd > now.date ? limit : null);
+  const habitIds = useMemo(() => habitBlockIds(snap.events, snap.commitments), [snap.events, snap.commitments]);
   // Session numbers: a task's blocks in order, carrying on into the outline.
   const seq = useMemo(() => sessionNumbers(snap.events, now, (outline?.days ?? []).filter((d) => !d.real).flatMap((d) => d.blocks)
     .filter((b) => b.start_min != null && b.calendar === 'work')
@@ -174,7 +175,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <TimeGrid days={days} items={shown.filter((o) => o.start_min != null)} allDay={allDay} today={now.date}
             nowMinute={now.minute} onOpen={openOcc} onEmpty={onNewEvent} noClass={noClass} seq={seq}
-            missedAfter={withDefaults(snap.settings?.data).planAt}
+            missedAfter={withDefaults(snap.settings?.data).planAt} habitIds={habitIds}
             onToggle={(o) => o.eventId && patch('events', o.eventId, { done: !o.done })}
             startHour={6} endHour={23} hourHeight={phone ? 44 : 46} />
         </div>

@@ -38,3 +38,16 @@ describe('when a block counts as moved', () => {
     expect(Object.fromEntries(sessionNumbers(events, { date: '2027-01-14', minute: 22 * 60 }))).toEqual({});
   });
 });
+
+describe('daily habit blocks', () => {
+  it('are recognised so a missed one says "missed", not "moved"', async () => {
+    const { habitBlockIds } = await import('../src/core/sessions');
+    const ev = (id: string, key: string) => ({ id, title: 'x', calendar: 'work', date: '2027-01-11', start_min: 480, end_min: 510, source: 'planner', source_key: key } as never);
+    const ids = habitBlockIds(
+      [ev('a', 'plan:2027-01-11:p:lsat:2027-01-10:1'), ev('b', 'plan:2027-01-11:p:thesis:2027-01-10:1'), ev('c', 'plan:2027-01-11:t1:1')],
+      [{ id: 'lsat', name: 'LSAT', days: ['Mon'], hours_per_week: 3.5, preferred: 'morning', active: true } as never,
+       { id: 'thesis', name: 'Thesis', days: [], hours_per_week: 4, preferred: 'afternoon', active: true } as never],
+    );
+    expect([...ids]).toEqual(['a']);
+  });
+});

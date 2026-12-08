@@ -31,6 +31,8 @@ interface Props {
   seq?: Map<string, number>;
   /** Today's unticked blocks show as moved only from this time (the nightly plan, 22:00): until then you can still do them. */
   missedAfter?: number;
+  /** Daily-habit blocks: missed ones aren't moved, so they say "missed". */
+  habitIds?: Set<string>;
 }
 
 /** Lay out overlapping events side by side. */
@@ -66,7 +68,7 @@ function lanes(items: Occurrence[]) {
 
 export function TimeGrid({
   days, items, allDay, today, nowMinute, startHour: wantStart = 6, endHour = 23, hourHeight = 48, showHeader = true,
-  noClass, onOpen, onToggle, onEmpty, seq, missedAfter = 22 * 60,
+  noClass, onOpen, onToggle, onEmpty, seq, missedAfter = 22 * 60, habitIds,
 }: Props) {
   // Start early enough to show the earliest block (a 5:30 workout), so nothing is drawn above the grid.
   const earliest = Math.min(...items.filter((o) => o.start_min != null).map((o) => o.start_min!), wantStart * 60);
@@ -157,6 +159,7 @@ export function TimeGrid({
                   // run): grayed, with a red "moved", since the planner gave that time a new slot.
                   const missed = o.source === 'planner' && isWork && !o.done && !o.projected &&
                     (d < today || (d === today && (nowMinute ?? 0) >= missedAfter));
+                  const habit = missed && !!o.eventId && !!habitIds?.has(o.eventId);
                   // Tall blocks let the title wrap (tag on one line, name on the next) and keep a line for the time.
                   const lines = Math.max(1, Math.floor((h - 6) / 15) - (h > 32 ? 1 : 0));
                   return (
@@ -171,13 +174,13 @@ export function TimeGrid({
                         right: 'auto',
                       }}
                       onClick={() => onOpen(o)}
-                      title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}${missed ? ' · not done, moved to a new time' : ''}`}>
+                      title={`${o.title} · ${fmtTime(o.start_min!)}–${fmtTime(o.end_min!)}${habit ? ' · not done (a daily habit is not doubled up the next day)' : missed ? ' · not done, moved to a new time' : ''}`}>
                       <div className={`t ${lines > 1 ? 'wrap' : 'ellipsis'}`}
                         style={{ paddingRight: isWork && onToggle ? 22 : 0, ['--lines' as string]: lines }}>
                         {!missed && seq?.get(o.projected ? o.key : o.eventId ?? '') && (
                           <span className="seq" title="Session number for this task">{seq.get(o.projected ? o.key : o.eventId ?? '')}</span>
                         )}
-                        {missed && <span className="moved-tag">{lines > 1 || h > 40 ? '↻ moved' : '↻'}</span>}
+                        {missed && <span className="moved-tag">{habit ? (lines > 1 || h > 40 ? '✕ missed' : '✕') : lines > 1 || h > 40 ? '↻ moved' : '↻'}</span>}
                         <Tagged title={o.title} tag={o.tag} label={o.label} color={idc} />
                       </div>
                       {h > 32 && (

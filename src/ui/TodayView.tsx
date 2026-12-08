@@ -15,7 +15,7 @@ import { nextSteps, toggleStep } from './GoalsView';
 import { outlineWeek } from '../core/outline';
 import { planDay } from '../core/planner';
 import { classify } from '../core/estimate';
-import { sessionNumbers } from '../core/sessions';
+import { habitBlockIds, sessionNumbers } from '../core/sessions';
 import { TimeGrid } from './TimeGrid';
 
 interface Props {
@@ -44,6 +44,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const timed = occ.filter((o) => o.start_min != null);
   const allDay = occ.filter((o) => o.start_min == null);
   const plan = snap.plans.find((p) => p.date === date);
+  // After tonight's plan (22:00), its warnings replace this morning's: they're newer.
+  const tonightPlan = date === now.date && now.minute >= s.planAt ? snap.plans.find((p) => p.date === addDays(date, 1) && !p.deleted) : undefined;
+  const riskPlan = tonightPlan ?? plan;
+  const habitIds = useMemo(() => habitBlockIds(snap.events, snap.commitments), [snap.events, snap.commitments]);
   const dueThatDay = snap.tasks.filter((t) => t.due_date === date);
   // (A past exam or quiz isn't overdue work: there's nothing left to do for it.)
   const overdue = snap.tasks.filter((t) => t.status !== 'done' && t.due_date && t.due_date < now.date && !['exam', 'midterm', 'quiz'].includes(classify(t)));
@@ -175,7 +179,9 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               <span className="grow" style={{ minWidth: 0 }}>
                 <div className="title clamp2">
                   {!missed && o.eventId && seq.get(o.eventId) && <span className="seq" title="Session number for this task">{seq.get(o.eventId)}</span>}
-                  {missed && <span className="moved-tag" title="Not done: the plan gave this time a new slot">↻ moved</span>}
+                  {missed && (o.eventId && habitIds.has(o.eventId)
+                    ? <span className="moved-tag" title="Not done. A daily habit isn't doubled up the next day: tomorrow keeps its usual session.">✕ missed</span>
+                    : <span className="moved-tag" title="Not done: the plan gave this time a new slot">↻ moved</span>)}
                   <Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} />
                 </div>
                 {((o.location && o.location !== o.tag) || o.calendar === 'work') && (
@@ -193,7 +199,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   );
 
   const alertCount = [
-    plan && plan.summary.atRisk.length > 0,
+    riskPlan && riskPlan.summary.atRisk.length > 0,
     isToday && weekendAsk.length > 0,
     plan && (plan.summary.projects ?? []).some((p) => p.status === 'paused'),
     plan && (plan.summary.projects ?? []).some((p) => p.status === 'weekend' || p.status === 'dropped'),
@@ -254,15 +260,17 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
       {/* Warnings and alerts scroll inside their own box, so they never push the page longer than the day. */}
       {alertCount > 1 && <div className="tiny muted" style={{ marginBottom: -6 }}>{alertCount} alerts · scroll the box to see them all</div>}
       <div className="alerts">
-      {plan && plan.summary.atRisk.length > 0 && (
+      {riskPlan && riskPlan.summary.atRisk.length > 0 && (
         <div className="callout danger">
           <Icon name="warn" size={18} />
           <div className="grow" style={{ minWidth: 0 }}>
             <b>Doesn't fit before its deadline</b>
             <div className="tiny" style={{ marginBottom: 6 }}>
-              Even with evenings and weekends, these are short. Pick a fix for each; the plan updates tonight.
+              {tonightPlan
+                ? "From tonight's plan for tomorrow. Even with evenings and weekends, these are short. Pick a fix for each, then rebuild tomorrow's plan."
+                : 'Even with evenings and weekends, these are short. Pick a fix for each; the plan updates tonight.'}
             </div>
-            {plan.summary.atRisk.map((a) => {
+            {riskPlan.summary.atRisk.map((a) => {
               const t = taskOf(a.id);
               return (
                 <div key={a.id} className="col" style={{ gap: 4, padding: '6px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
@@ -513,7 +521,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         <div>
           {mode === 'list' ? agenda : (
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <TimeGrid days={[date]} items={timed} today={now.date} nowMinute={now.minute} showHeader={false} seq={seq} missedAfter={s.planAt}
+              <TimeGrid days={[date]} items={timed} today={now.date} nowMinute={now.minute} showHeader={false} seq={seq} missedAfter={s.planAt} habitIds={habitIds}
                 allDay={{ [date]: allDay.map((o) => ({ key: o.key, label: o.title, cls: calClass(o.calendar), onClick: () => onOpenOcc(o) })) }}
                 onOpen={onOpenOcc} onToggle={toggleBlock} onEmpty={(d, m) => onNewEvent(d, m)}
                 startHour={6} endHour={23} hourHeight={wide ? 52 : 46} />
