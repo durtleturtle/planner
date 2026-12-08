@@ -178,6 +178,12 @@ describe('test drive', () => {
     await runPlanner(d);
     const after = await work();
     expect(after.filter((e) => e.done).map((e) => e.id).sort()).toEqual(ticked);
+    // Ticked blocks don't hold their time: new work can go in the slots they took.
+    const fresh = after.filter((e) => !e.done);
+    const doneSpans = after.filter((e) => e.done && e.start_min! >= 13 * 60);
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.every((e) => e.start_min! >= 13 * 60 + 15)).toBe(true);
+    expect(fresh.some((f) => doneSpans.some((d) => f.start_min! < d.end_min! && d.start_min! < f.end_min!))).toBe(true);
   });
 
   it('day by day: tick off, tonight at 10 plans tomorrow, next morning shows it', async () => {

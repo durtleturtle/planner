@@ -42,7 +42,7 @@ export function sessionNumbers(
   const out = new Map<string, number>();
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    list.sort((a, b) => a.date.localeCompare(b.date) || a.start_min - b.start_min);
+    list.sort((a, b) => a.date.localeCompare(b.date) || a.start_min - b.start_min || Number(!!b.done) - Number(!!a.done));
     list.forEach((b, i) => out.set(b.key, i + 1));
   }
   return out;

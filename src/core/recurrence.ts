@@ -270,6 +270,8 @@ export function compareOcc(a: Occurrence, b: Occurrence): number {
   const as = a.start_min ?? -1;
   const bs = b.start_min ?? -1;
   if (as !== bs) return as - bs;
+  // Same start: what you ticked comes before what a re-plan added in its slot.
+  if (!!a.done !== !!b.done) return a.done ? -1 : 1;
   return (a.end_min ?? 0) - (b.end_min ?? 0);
 }
 

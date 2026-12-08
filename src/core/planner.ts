@@ -325,7 +325,12 @@ export function planDay(input: PlanInput): PlanResult {
   const maxTarget = items.reduce((m, i) => (i.target > m ? i.target : m), addDays(planDate, 7));
   const horizon = maxTarget > addDays(planDate, 28) ? addDays(planDate, 28) : maxTarget;
   const days = dateRange(planDate, horizon);
-  const occ = expand(snap, planDate, horizon).filter((o) => o.source !== 'planner' || keepIds.has(o.eventId ?? ''));
+  // Ticked blocks stay on the calendar but no longer hold their time: finish early, re-plan, and
+  // the next work can go in the slots you freed (shown alongside what you ticked).
+  const doneKept = new Set(keep.filter((e) => e.done).map((e) => e.id));
+  const occ = expand(snap, planDate, horizon).filter(
+    (o) => o.source !== 'planner' || (keepIds.has(o.eventId ?? '') && !doneKept.has(o.eventId ?? '')),
+  );
 
   const fixedBusy = new Map<ISODate, Interval[]>();
   for (const d of days) fixedBusy.set(d, []);
