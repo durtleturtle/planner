@@ -556,7 +556,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           }>
           <div className="small">
             {isToday
-              ? 'Blocks you\'ve checked off stay on the day, but no longer hold their time: finished early, the next work can go in their slots, shown next to what you ticked. Everything from about 15 minutes from now until the end of the day is planned again from your current tasks. Work from blocks that already passed without a check mark is fit into what\'s left of today, or moved to later days.'
+              ? 'Blocks you\'ve checked off stay on the day, but no longer hold their time: finished early, the next work can go in their slots, shown next to what you ticked. Their scheduled time still counts toward your daily limit, so this only tops the day up to your usual hours. Everything from about 15 minutes from now until the end of the day is planned again from your current tasks. Work from blocks that already passed without a check mark is fit into what\'s left of today, or moved to later days.'
               : 'This day\'s blocks are planned again from your current tasks. Anything you\'ve already checked off stays.'}
           </div>
           <div className="small muted">The plan never changes on its own once a day has started. This is only for when your day goes off track.</div>

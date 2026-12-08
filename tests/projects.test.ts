@@ -246,3 +246,20 @@ describe('missed daily-habit sessions', () => {
       .toEqual([{ id: 'lsat', title: 'LSAT', times: 2, habit: true }]);
   });
 });
+
+describe('re-planning today after finishing early', () => {
+  const done = (id: string, st: number, en: number) => ({ id, title: 'Problem set 1', calendar: 'work', date: '2027-01-13', start_min: st, end_min: en,
+    source: 'planner', source_key: `plan:2027-01-13:${id}:1`, task_id: 'old', plan_date: '2027-01-13', done: true } as never);
+  const later = [1, 2, 3].map((i) => task({ id: 'l' + i, title: 'Reading ' + i, type: 'reading', course_id: 'e100', due_date: '2027-01-22', est_min: 240, difficulty: 2 }));
+  const added = (events: never[]) => {
+    const r = planDay({ snap: snapshot(later, { events }), planDate: '2027-01-13', now: { date: '2027-01-13', minute: 13 * 60 }, generatedBy: 'device' });
+    return r.upserts.filter((u) => u.calendar === 'work' && !u.done).reduce((a, u) => a + (u.end_min! - u.start_min!), 0);
+  };
+  it('ticked blocks count their scheduled length toward the day limit', () => {
+    const cap = DEFAULT_SETTINGS.weekdayCapMin;
+    expect(added([done('a', 8 * 60, 8 * 60 + cap)])).toBe(0);
+    const some = added([done('b', 14 * 60, 16 * 60)]);
+    expect(some).toBeGreaterThan(0);
+    expect(some).toBeLessThanOrEqual(cap - 120);
+  });
+});

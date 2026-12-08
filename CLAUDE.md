@@ -69,7 +69,7 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 - Re-plan today (2026-12-08): fixed a bug where a re-plan reused a ticked block's key (`plan:date:item:n`) and
   overwrote it. Re-plan pulls work from later days into free time after now+15 min; he asked that ticked blocks
   not hold their time: `doneKept` is excluded from occupancy, so new work goes on top of finished-early slots
-  (ticked shown first at the same time). Daily limit doesn't count ticked work (asked him whether it should).
+  (ticked shown first at the same time). Ticked blocks' scheduled length counts toward the day limit (`tickedMin`; he asked for this), so a re-plan only tops up.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

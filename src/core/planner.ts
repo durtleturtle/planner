@@ -328,6 +328,9 @@ export function planDay(input: PlanInput): PlanResult {
   // Ticked blocks stay on the calendar but no longer hold their time: finish early, re-plan, and
   // the next work can go in the slots you freed (shown alongside what you ticked).
   const doneKept = new Set(keep.filter((e) => e.done).map((e) => e.id));
+  // ...but their scheduled length still counts toward the day's limit, so a re-plan only tops the day up.
+  const tickedMin = keep.filter((e) => e.done && e.calendar === 'work').reduce((a, e) => a + len(e), 0);
+  const ticked = (d: ISODate) => (d === planDate ? tickedMin : 0);
   const occ = expand(snap, planDate, horizon).filter(
     (o) => o.source !== 'planner' || (keepIds.has(o.eventId ?? '') && !doneKept.has(o.eventId ?? '')),
   );
@@ -426,7 +429,7 @@ export function planDay(input: PlanInput): PlanResult {
       const busy = fixedBusy.get(d)!;
       const startOfDay = isWeekend(d) && s.weekendMode !== 'normal' ? s.weekendStartMin : s.dayStart;
       const free = Math.max(0, freeMinutes(busy, startOfDay, s.softEnd) - mealMin(d));
-      capacity[d] = Math.min(dayCap(d), free);
+      capacity[d] = Math.min(Math.max(0, dayCap(d) - ticked(d)), free);
       // Afternoon room, less meals and a break between blocks.
       const afternoon = freeMinutes(hardBusy(d, busy), Math.max(s.dayStart, s.lightMorningUntil), s.softEnd) - mealMin(d);
       hardCap[d] = Math.max(0, Math.min(capacity[d], afternoon - 2 * s.breakMin));
@@ -434,7 +437,7 @@ export function planDay(input: PlanInput): PlanResult {
       const weekendDay = isWeekend(d) && s.weekendMode !== 'normal';
       eveningCap[d] = daysOff.has(d) || weekendDay ? 0 : freeMinutes(busy, s.softEnd, s.hardEnd);
       const reserve = isWeekend(d) && s.weekendMode !== 'normal' && !daysOff.has(d) ? Math.max(0, Math.min(s.weekdayCapMin, free) - capacity[d]) : 0;
-      weekendSoft[d] = Math.min(reserve, Math.max(0, weekendLimit(s, d) - capacity[d]));
+      weekendSoft[d] = Math.min(reserve, Math.max(0, weekendLimit(s, d) - ticked(d) - capacity[d]));
       weekendExtra[d] = reserve - weekendSoft[d];
     }
     const extraUsed: Record<ISODate, number> = {};
