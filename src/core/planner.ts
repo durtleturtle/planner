@@ -1062,7 +1062,23 @@ export function planDay(input: PlanInput): PlanResult {
           (e) => e.task_id === t.id && e.calendar === 'work' && !e.done && e.date < planDate && e.date >= addDays(planDate, -14),
         ).length,
       }))
-      .filter((x) => x.times >= 2),
+      .filter((x) => x.times >= 2)
+      .concat(
+        // Daily habits (LSAT): a missed session isn't made up, but missing a few
+        // lately is worth knowing about.
+        projects
+          .filter((p) => p.days.length > 0)
+          .map((p) => ({
+            id: p.id,
+            title: p.name,
+            times: plannerRows.filter(
+              (e) => e.calendar === 'work' && !e.done && e.date < planDate && e.date >= addDays(planDate, -14) &&
+                (e.source_key ?? '').startsWith(`plan:${e.date}:p:${p.id}:`),
+            ).length,
+            habit: true,
+          }))
+          .filter((x) => x.times >= 2),
+      ),
     projects: projects.map((p) => {
       const wk = startOfWeek(planDate, s.weekStart);
       return {

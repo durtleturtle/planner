@@ -346,7 +346,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           <div>
             <b>Keeps getting skipped</b>
             {(plan.summary.skipped ?? []).map((x) => (
-              <div key={x.id} className="small">{x.title}: {x.times} planned blocks missed lately</div>
+              <div key={x.id} className="small">{x.title}: {x.habit ? `${x.times} daily sessions missed in the last 2 weeks` : `${x.times} planned blocks missed lately`}</div>
             ))}
           </div>
         </div>

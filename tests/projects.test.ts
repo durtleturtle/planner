@@ -233,3 +233,16 @@ describe('priority order between projects', () => {
     expect(m['Task B']).toBeGreaterThan(m['Task A'] ?? 0);
   });
 });
+
+describe('missed daily-habit sessions', () => {
+  it('show up in "keeps getting skipped" after two or more in the last two weeks', () => {
+    const lsat: Commitment = { id: 'lsat', name: 'LSAT', category: 'class', focus: 'practice', hours_per_week: 3.5, max_per_day_min: 30,
+      days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], preferred: 'morning', active: true };
+    const block = (d: string, done: boolean) => ({ id: 'b' + d, title: 'LSAT: Practice', calendar: 'work', date: d, start_min: 480, end_min: 510,
+      source: 'planner', source_key: `plan:${d}:p:lsat:2027-01-10:1`, plan_date: d, done } as never);
+    const skipped = (events: never[]) => run(snapshot([], { commitments: [lsat], events }), '2027-01-14').plan.summary.skipped ?? [];
+    expect(skipped([block('2027-01-11', false), block('2027-01-12', true)])).toEqual([]);
+    expect(skipped([block('2027-01-11', false), block('2027-01-12', false), block('2027-01-13', true)]))
+      .toEqual([{ id: 'lsat', title: 'LSAT', times: 2, habit: true }]);
+  });
+});

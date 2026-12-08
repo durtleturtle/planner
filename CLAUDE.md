@@ -63,7 +63,7 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   better over the coming weeks: a scratch winter simulation lives in /home/claude/sim (sim.test.ts.txt; copy into
   tests/ to run, never commit; uses his real class times).
 - Missed habit blocks (2026-12-07): `habitBlockIds` (sessions.ts) → "✕ missed" instead of "↻ moved" (habits aren't made
-  up; offered him a make-up option, not built). After planAt, Today's at-risk box uses tomorrow's plan (`riskPlan`).
+  up: he confirmed one a day, no doubling). 2+ missed habit sessions in 14 days → summary.skipped (`habit: true`). After planAt, Today's at-risk box uses tomorrow's plan (`riskPlan`).
   His "doesn't fit" warnings for the paralegal send/follow-up tasks on 7 Dec came from the 7 Dec plan made before the
   horizon fix (fd7c7b4); current code shows none for his seed data.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.

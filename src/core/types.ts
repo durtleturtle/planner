@@ -204,7 +204,7 @@ export interface PlanSummary {
   doneToday: { id: string; title: string }[];
   missedBlocks: { taskId: string | null; title: string; minutes: number }[];
   /** Tasks whose planned blocks you've skipped two or more times lately. */
-  skipped?: { id: string; title: string; times: number }[];
+  skipped?: { id: string; title: string; times: number; habit?: boolean }[];
   /** Projects this week: minimum, done, and whether a crunch moved or dropped it. */
   projects?: { id: string; name: string; targetMin: number; doneMin: number; status: 'normal' | 'weekend' | 'dropped' | 'paused' }[];
   /** Weekend days that would need more than your weekend limit: asks for your OK. */
