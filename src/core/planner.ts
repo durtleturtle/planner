@@ -980,7 +980,10 @@ export function planDay(input: PlanInput): PlanResult {
         }
       }
       if (!best) break;
-      const n = (blockCount[it.id] = (blockCount[it.id] ?? 0) + 1);
+      // Re-planning a day: never reuse the key of a block you kept (a ticked one), or it would be overwritten.
+      let n = (blockCount[it.id] ?? 0) + 1;
+      while (keepIds.has(stableId(`plan:${planDate}:${it.id}:${n}`))) n++;
+      blockCount[it.id] = n;
       const key = `plan:${planDate}:${it.id}:${n}`;
       const course = it.courseId ? courses.get(it.courseId) : undefined;
       const name = starting ? `Get started: ${it.title}` : it.title;

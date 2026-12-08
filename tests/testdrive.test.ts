@@ -164,6 +164,22 @@ describe('test drive', () => {
     expect((await blocks('2027-01-11')).some((b) => /Guardian/.test(b.title))).toBe(true);
   });
 
+  it('re-planning today keeps every ticked block (a new block never takes its place)', async () => {
+    const { runPlanner } = await import('../src/lib/autoplan');
+    const { setTestClock } = await import('../src/lib/clock');
+    await loadScenario('normal');
+    await tonight();
+    await nextMorning();
+    const d = appNow().date;
+    const work = async () => (await db.events.toArray()).filter((e) => !e.deleted && e.source === 'planner' && e.calendar === 'work' && e.date === d);
+    await doTodaysBlocks();
+    const ticked = (await work()).filter((e) => e.done).map((e) => e.id).sort();
+    setTestClock({ date: d, minute: 13 * 60 });
+    await runPlanner(d);
+    const after = await work();
+    expect(after.filter((e) => e.done).map((e) => e.id).sort()).toEqual(ticked);
+  });
+
   it('day by day: tick off, tonight at 10 plans tomorrow, next morning shows it', async () => {
     await loadScenario('normal');
     // Monday morning, follow the plan, then 10 pm.

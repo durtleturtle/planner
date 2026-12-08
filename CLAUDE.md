@@ -66,6 +66,9 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   up: he confirmed one a day, no doubling). 2+ missed habit sessions in 14 days → summary.skipped (`habit: true`). After planAt, Today's at-risk box uses tomorrow's plan (`riskPlan`).
   His "doesn't fit" warnings for the paralegal send/follow-up tasks on 7 Dec came from the 7 Dec plan made before the
   horizon fix (fd7c7b4); current code shows none for his seed data.
+- Re-plan today (2026-12-08): fixed a bug where a re-plan reused a ticked block's key (`plan:date:item:n`) and
+  overwrote it. Re-plan pulls work from later days into free time after now+15 min; ticked blocks keep their slots
+  even if finished early. Asked him whether finishing early should leave the day done or pull work forward.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).
