@@ -38,6 +38,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateLawPlanV2();
   await migrateParalegalJobPlan();
   await migrateGuardianWinter();
+  await migrateCareerPriority();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -101,13 +102,36 @@ async function addLsatPractice(): Promise<void> {
   if (!have) {
     const area = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
     await save('commitments', {
-      id: LSAT_PROJECT_ID, name: 'LSAT', category: 'personal', focus: 'practice',
+      id: LSAT_PROJECT_ID, name: 'LSAT', category: 'class', focus: 'practice',
       hours_per_week: 3.5, max_per_day_min: 30, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       preferred: 'morning', active: true, start_date: nowIn('America/Los_Angeles').date, area_id: area,
       notes: 'Consistency first: 30 minutes a day, light, in the morning.',
     } as Commitment, true);
   }
   await setMeta('migrated:lsat-practice-v1', true);
+}
+
+/**
+ * Dec 2026: LSAT and Paralegal practice are as important as classes, so they're
+ * "Like class work" (they stay on weekdays in a tight week). Spanish is added,
+ * paused, as a Personal habit to switch on when there's room (not this winter).
+ */
+export const SPANISH_PROJECT_ID = 'project-spanish';
+async function migrateCareerPriority(): Promise<void> {
+  if (await getMeta<boolean>('migrated:career-priority-v1', false)) return;
+  const all = (await db.commitments.toArray()).filter((c) => !c.deleted);
+  const up = all.filter((c) => (c.id === LSAT_PROJECT_ID || c.id === PARALEGAL_PROJECT_ID || /\blsat\b|paralegal practice/i.test(c.name)) && c.category !== 'class');
+  if (up.length) await save('commitments', up.map((c) => ({ ...c, category: 'class' as const })), true);
+  if (!all.some((c) => c.id === SPANISH_PROJECT_ID || /spanish/i.test(c.name))) {
+    const area = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+    await save('commitments', {
+      id: SPANISH_PROJECT_ID, name: 'Spanish', category: 'personal', focus: 'practice',
+      hours_per_week: 3.5, max_per_day_min: 30, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      preferred: 'morning', active: false, area_id: area,
+      notes: 'Paused until there is room (spring or later). Tick Active to start: 30 minutes a day. Sessions under 30 minutes are never planned.',
+    } as Commitment, true);
+  }
+  await setMeta('migrated:career-priority-v1', true);
 }
 
 /**
@@ -188,7 +212,7 @@ export async function migratePlans(): Promise<void> {
   if (!(await db.goals.get(PORTFOLIO_GOAL_ID))) await save('goals', portfolioGoal(PORTFOLIO_GOAL_ID, career), true);
   if (!(await db.commitments.get(PARALEGAL_PROJECT_ID))) {
     writes.push({
-      id: PARALEGAL_PROJECT_ID, name: 'Paralegal practice', category: 'personal', focus: 'mixed',
+      id: PARALEGAL_PROJECT_ID, name: 'Paralegal practice', category: 'class', focus: 'mixed',
       hours_per_week: 2.5, max_per_day_min: 120, days: [], preferred: 'afternoon', active: true,
       start_date: classesStart, pause_for_articles: true, goal_id: PORTFOLIO_GOAL_ID, area_id: career,
       notes: 'Portfolio pieces to show interviewers. Check steps off in Goals; the next session moves on.',

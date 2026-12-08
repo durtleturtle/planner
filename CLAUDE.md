@@ -50,6 +50,10 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 - Time fields: `ClockInput` (src/ui/common.tsx) is a typed HH:MM field on the 24-hour clock (native pickers follow the
   device's 12/24-hour setting), native picker on the 12-hour clock.
 - Mac menu bar app needs a rebuild (`mac/build.sh`) to show 24-hour times.
+- Categories (2026-12-07, `migrateCareerPriority`): LSAT and Paralegal practice are "Like class work" (he ranks them with
+  academics). Spanish: paused Personal habit (`project-spanish`, 30 min/day), not this winter; he sees it as more serious
+  than singing (hobby, unscheduled) but below academics. A winter simulation (scratch, not in the repo) showed Personal
+  habits get dropped most days in tight weeks and that sessions under 30 min (minBlockMin) never get planned.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

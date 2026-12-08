@@ -234,3 +234,23 @@ describe('Guardian meeting time from winter quarter', () => {
     expect((await db.routines.toArray()).filter((r) => /Guardian/.test(r.name))).toHaveLength(2);
   });
 });
+
+describe('LSAT and Paralegal practice rank with class work; Spanish waits, paused', () => {
+  it('moves both to Like class work and adds a paused Personal Spanish habit, once', async () => {
+    const { migrateDefaults, SPANISH_PROJECT_ID, LSAT_PROJECT_ID } = await import('../src/lib/seed');
+    await db.commitments.clear();
+    await db.meta.delete('migrated:career-priority-v1');
+    await db.commitments.bulkPut([
+      project(LSAT_PROJECT_ID, 'LSAT', { category: 'personal' }),
+      project(PARALEGAL_PROJECT_ID, 'Paralegal practice', { category: 'personal' }),
+    ]);
+    await migrateDefaults();
+    expect((await db.commitments.get(LSAT_PROJECT_ID))?.category).toBe('class');
+    expect((await db.commitments.get(PARALEGAL_PROJECT_ID))?.category).toBe('class');
+    expect(await db.commitments.get(SPANISH_PROJECT_ID)).toMatchObject({ category: 'personal', active: false, max_per_day_min: 30 });
+    // Yours to change afterwards.
+    await db.commitments.update(LSAT_PROJECT_ID, { category: 'personal' });
+    await migrateDefaults();
+    expect((await db.commitments.get(LSAT_PROJECT_ID))?.category).toBe('personal');
+  });
+});
