@@ -66,9 +66,10 @@ Everything is changed inside the app; nothing needs code or AI.
   then the outline's next few weeks, then later work with its start day); **Due date** lists them by deadline. A red
   "after it's due" means the task was added after today's plan was made: **Re-plan rest of today** fits it in.
 - **Re-plan rest of today** plans from about 15 minutes from now. Ticked blocks stay on the day but no longer hold
-  their time: if you finished early, the next work (pulled from later days) can go in those slots, listed right after
-  what you ticked, so looking back you can see what was done and what was added. Ticked blocks still count their
-  scheduled length toward the daily limit (5.5 h), so a re-plan only tops the day up to your usual hours.
+  their time: if you finished early, the next work is pulled from later days into the rest of today (until 20:00), on
+  top of the blocks you ticked ahead of time, listed right after them, so looking back you can see what was done and
+  what was added. Only ticked time that has already passed counts toward the daily limit (5.5 h): blocks ticked ahead
+  of their time were overestimates, so their share is freed. This only happens when you press the button.
 - **Weekend limit** (Planner rules › When you're behind): overflow uses up to 3 h on **Saturday** (to the real due date)
   before weeknight evenings. **Sunday** has its own limit, **0** by default (your chore/reset day): Saturday always fills
   first, and Sunday only gets work after evenings, with your OK. Past a limit, Today asks "OK to work more on the

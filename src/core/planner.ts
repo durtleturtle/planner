@@ -328,8 +328,14 @@ export function planDay(input: PlanInput): PlanResult {
   // Ticked blocks stay on the calendar but no longer hold their time: finish early, re-plan, and
   // the next work can go in the slots you freed (shown alongside what you ticked).
   const doneKept = new Set(keep.filter((e) => e.done).map((e) => e.id));
-  // ...but their scheduled length still counts toward the day's limit, so a re-plan only tops the day up.
-  const tickedMin = keep.filter((e) => e.done && e.calendar === 'work').reduce((a, e) => a + len(e), 0);
+  // Toward the day's limit, a ticked block counts only for its scheduled time that has already passed.
+  // Ticked blocks scheduled for later (you finished early: the estimate was too big) free both their
+  // slot and their share of the limit, so a re-plan keeps the streak going in that time.
+  const passed = (e: CalEvent) =>
+    planDate < now.date ? len(e) : planDate > now.date ? 0 : Math.max(0, Math.min(e.end_min ?? 0, now.minute) - (e.start_min ?? 0));
+  const tickedMin = keep.filter((e) => e.done && e.calendar === 'work').reduce((a, e) => a + passed(e), 0);
+  // A streak: re-planning today with blocks ticked before their scheduled time.
+  const streak = planDate === now.date && keep.some((e) => e.done && e.calendar === 'work' && (e.start_min ?? 0) >= now.minute);
   const ticked = (d: ISODate) => (d === planDate ? tickedMin : 0);
   const occ = expand(snap, planDate, horizon).filter(
     (o) => o.source !== 'planner' || (keepIds.has(o.eventId ?? '') && !doneKept.has(o.eventId ?? '')),
@@ -742,6 +748,27 @@ export function planDay(input: PlanInput): PlanResult {
     weekdayFloors.forEach(allocate);
     sorted(rest).forEach(allocate);
     weekendFloors.forEach(allocate);
+    // On a streak: you re-planned today after ticking blocks ahead of their time. Keep it
+    // going: pull the next work from later days into today's freed room, in priority order.
+    if (streak) {
+      const today = planDate;
+      for (const it of [...sorted(urgent), ...sorted(milestones), ...sorted(rest), ...weekdayFloors]) {
+        if (it.sessions || it.after.length || it.floor?.weekend) continue;
+        const later = Object.keys(assign[it.id] ?? {}).filter((d) => d > today).sort().reverse();
+        for (const d of later) {
+          const m = Math.min(assign[it.id][d], room(it, today), capLeft(it, today));
+          if (m < s.minBlockMin || !canTakeBig(it, today)) break;
+          assign[it.id][d] -= m;
+          if (!assign[it.id][d]) delete assign[it.id][d];
+          taskDay[bigKey(it)][d] -= m;
+          used[d] -= m;
+          if (!it.light) hardUsed[d] -= m;
+          if (!it.school) personalUsed[d] -= m;
+          add(it, today, m);
+          if (!firstDay.has(it.id) || firstDay.get(it.id)! > today) firstDay.set(it.id, today);
+        }
+      }
+    }
     for (const f of weekendFloors) {
       const got = Object.values(assign[f.id] ?? {}).reduce((a, m) => a + m, 0);
       if (got === 0 && f.floor!.week === weekOf(planDate) && f.project) status.set(f.project, 'dropped');
