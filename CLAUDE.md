@@ -79,6 +79,10 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   before that, fixed to the due date) → Rough draft (write as you read) → Shape the argument → Polish; applies to
   kinds paper/short and class `writing` (articles without a course keep main push). Block note `MESSY_START_NOTE`.
   Agreed experiment: see if he actually starts the messy start blocks; revisit with him.
+- His direction for the planner (2026-12-11): use details about each assignment type to adapt the schedule, so a work
+  day is made of easy, clearly finishable blocks (a concrete step with a finish line), not vague big tasks. Essays are
+  done (messy start stages); asked him which type to tackle next. He prefers raising a task's estimate over adding
+  his own blocks (offered a "Bigger than you thought?" +1h/+2h prompt on ticking the messy start; not built).
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).
