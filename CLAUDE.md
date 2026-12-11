@@ -73,6 +73,12 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   day limit (`tickedMin`); blocks ticked ahead of their time mean overestimates, so a manual re-plan of today with any
   (`streak`) pulls later work into today's room (pass after allocation, priority order, skips spaced/dependent items).
   Ends at softEnd (20:00), no evenings.
+- Procrastination (2026-12-11): he writes to think (reads and writes rough paragraphs together; the argument forms as he
+  writes); his trigger is starting big/unfamiliar essays (and low motivation, underestimating). Paper stages are now
+  `paperStages`: Messy start (`paperStartMin` 30, by `paperStartDaysBefore` 10 days before due, window opens a week
+  before that, fixed to the due date) → Rough draft (write as you read) → Shape the argument → Polish; applies to
+  kinds paper/short and class `writing` (articles without a course keep main push). Block note `MESSY_START_NOTE`.
+  Agreed experiment: see if he actually starts the messy start blocks; revisit with him.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

@@ -69,7 +69,7 @@ interface WorkItem {
   starter: number; // short first session for dreaded tasks (0 = none)
   sessions: ISODate[] | null; // spaced study days (exams, quizzes)
   after: { id: string; nextDay: boolean }[]; // must follow these items
-  stage?: number; // paper stages: 0 research, 1 outline, 2 draft, 3 revise
+  stage?: number; // paper stages: 0 messy start, 1 rough draft, 2 shape the argument, 3 polish
   project?: string; // project this work belongs to
   floor?: { week: ISODate; days: ISODate[]; weekend: boolean }; // a project's weekly minimum
 }
@@ -80,12 +80,26 @@ export const FOCUS_LABEL: Record<ProjectFocus, string> = {
 /** Session type sets difficulty: drafting is hard, research medium, editing light. */
 export const FOCUS_DIFFICULTY: Record<ProjectFocus, number> = { research: 3, drafting: 4, editing: 2, mixed: 3, practice: 2 };
 
-const PAPER_STAGES: { name: string; share: number; nextDay: boolean }[] = [
-  { name: 'Research', share: 0.25, nextDay: false },
-  { name: 'Outline', share: 0.15, nextDay: false },
-  { name: 'Draft', share: 0.4, nextDay: true },
-  { name: 'Revise', share: 0.2, nextDay: true },
-];
+/**
+ * Papers follow how you write: you think by writing. A short "messy start"
+ * early (one source, rough paragraphs as you read, no quality bar), then the
+ * rough draft written as you read, then shaping the argument (filling gaps,
+ * finding what's missing), then polish.
+ */
+export const PAPER_STAGE_NAMES = ['Messy start', 'Rough draft (write as you read)', 'Shape the argument', 'Polish'];
+export const MESSY_START_NOTE = 'Open one source and write rough paragraphs as you read. No quality bar; you can stop when the block ends.';
+function paperStages(s: Settings, total: number): { name: string; minutes: number; nextDay: boolean }[] {
+  const start = Math.min(s.formula.paperStartMin, total);
+  const rest = total - start;
+  const rough = r5(rest * s.formula.paperRoughShare);
+  const shape = r5(rest * s.formula.paperShapeShare);
+  return [
+    { name: PAPER_STAGE_NAMES[0], minutes: start, nextDay: false },
+    { name: PAPER_STAGE_NAMES[1], minutes: rough, nextDay: false }, // can carry straight on from the messy start
+    { name: PAPER_STAGE_NAMES[2], minutes: shape, nextDay: false },
+    { name: PAPER_STAGE_NAMES[3], minutes: Math.max(0, rest - rough - shape), nextDay: false },
+  ];
+}
 
 /**
  * School-level work: has a course, sits in a school area, or belongs to a
@@ -281,15 +295,21 @@ export function planDay(input: PlanInput): PlanResult {
       sessions: win.sessions,
       after: [],
     };
-    // Big papers become research → outline → draft → revise.
-    if (kind === 'paper' && est.minutes >= s.formula.splitPapersOverMin && !win.overdue) {
+    // Big writing (papers, essays, articles) becomes messy start → rough draft → shape the argument → polish.
+    // A class "writing" task is an essay too; articles for Guardian/Prospect keep their own main-push flow.
+    const writing = kind === 'paper' || kind === 'short' || (kind === 'article' && !!t.course_id);
+    if (writing && est.minutes >= s.formula.splitPapersOverMin && !win.overdue) {
       let consumed = est.minutes - remaining;
       let prev: string | null = null;
-      let given = 0;
-      PAPER_STAGES.forEach((st, i) => {
-        // The last stage takes whatever rounding left over.
-        const share = i === PAPER_STAGES.length - 1 ? est.minutes - given : r5(est.minutes * st.share);
-        given += share;
+      // The messy start is due by a fixed day before the due date (skipping it doesn't push it back),
+      // and never later than when the main work would start anyway.
+      const startBy = (() => {
+        const fixed = t.due_date ? addDays(t.due_date, -s.formula.paperStartDaysBefore) : win.start;
+        const x = fixed < win.start ? fixed : win.start;
+        return x < planDate ? planDate : x;
+      })();
+      paperStages(s, est.minutes).forEach((st, i) => {
+        const share = st.minutes;
         const use = Math.min(consumed, share);
         consumed -= use;
         const left = r5(share - use);
@@ -300,9 +320,19 @@ export function planDay(input: PlanInput): PlanResult {
           id,
           title: `${t.title}: ${st.name}`,
           remaining: left,
-          starter: prev ? 0 : base.starter,
+          starter: 0,
           after: prev ? [{ id: prev, nextDay: st.nextDay }] : [],
           stage: i,
+          // Once you've started, the rough draft may begin the day after the messy start's day, if that's
+          // earlier than it would have anyway: more room, and writing carries on while the start is fresh.
+          ...(i === 1 && addDays(startBy, 1) < base.start ? { start: addDays(startBy, 1) < planDate ? planDate : addDays(startBy, 1) } : {}),
+          ...(i === 0 ? (() => {
+            // In the week before that day: early, but not weeks before you'd do anything with it.
+            const opens = addDays(startBy, -6);
+            let from = opens > planDate ? opens : planDate;
+            if (t.start_date && t.start_date > from) from = t.start_date;
+            return { start: from, target: startBy < from ? from : startBy };
+          })() : {}),
         });
         prev = id;
       });
@@ -1039,7 +1069,7 @@ export function planDay(input: PlanInput): PlanResult {
         course_id: it.courseId ?? null,
         area_id: it.areaId ?? null,
         plan_date: planDate,
-        notes: it.kind === 'commitment' ? 'Standing commitment' : null,
+        notes: it.kind === 'commitment' ? 'Standing commitment' : it.stage === 0 ? MESSY_START_NOTE : null,
         done: false,
       });
       busy.push([best.st, best.en + s.breakMin]);

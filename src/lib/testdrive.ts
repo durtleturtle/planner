@@ -21,7 +21,7 @@ import { resetUndo } from './undo';
 export type Scenario = 'normal' | 'crunch' | 'weekend' | 'overdue' | 'article' | 'exams';
 
 export const SCENARIOS: { id: Scenario; title: string; shows: string }[] = [
-  { id: 'normal', title: 'A normal week', shows: 'How the formula spreads a problem set, a reading, a paper, a quiz and a midterm (spaced reviews) across the week.' },
+  { id: 'normal', title: 'A normal week', shows: 'How the formula spreads a problem set, a reading, a paper, a quiz and a midterm (spaced reviews) across the week, and an essay\'s early "Messy start".' },
   { id: 'crunch', title: 'Crunch: too much due', shows: '"Doesn\'t fit" with its fix buttons, a "Tight week" (project minimums moved or skipped), and evenings used.' },
   { id: 'weekend', title: 'Weekend over 3 hours', shows: 'Friday night: "OK to work more on the weekend?" Answer it, then re-plan or move to Saturday.' },
   { id: 'overdue', title: 'Overdue and skipped', shows: 'The Overdue card (Done / New date) and "Keeps getting skipped".' },
@@ -115,6 +115,8 @@ async function scenarioTasks(sc: Scenario): Promise<{ tasks: Task[]; events: Cal
     task({ title: `${code(1)}: Response paper`, course_id: c(1), due_date: addDays(M, 4), pages: 3, difficulty: 3, dread: 3 }),
     task({ title: `${code(2)}: Quiz 1`, type: 'quiz', course_id: c(2), due_date: addDays(M, 4), due_min: t(10), difficulty: 2 }),
     task({ title: `${code(0)}: Midterm`, type: 'exam', course_id: c(0), due_date: addDays(M, 16), due_min: t(8), difficulty: 4 }),
+    // A bigger essay: a short "Messy start" this week, the main writing later.
+    task({ title: `${code(3)}: Policy essay`, course_id: c(3), due_date: addDays(M, 12), est_min: 300, difficulty: 3 }),
   ];
   switch (sc) {
     case 'normal':

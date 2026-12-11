@@ -87,9 +87,9 @@ describe('scheduling', () => {
     const total = Object.values(minutesOn('e')).reduce((a, b) => a + b, 0);
     expect(total).toBeGreaterThanOrEqual(375); // 300 x 1.25
     expect(days[days.length - 1] <= '2027-01-26').toBe(true); // done by finish-by (due - 3)
-    // Most of the work happens in the first half of its days.
-    const first = minutesOn('e')[days[0]];
-    expect(first).toBeGreaterThanOrEqual(120);
+    // A 30-minute messy start comes first, then most of the work in the first half of its days.
+    expect(minutesOn('e')[days[0]]).toBe(30);
+    expect(minutesOn('e')[days[1]]).toBeGreaterThanOrEqual(120);
   });
 
   it('opens a dreaded task with a short "get started" block', () => {
@@ -101,18 +101,23 @@ describe('scheduling', () => {
     expect(mine.filter((b) => b.title.startsWith('Get started')).length).toBe(1);
   });
 
-  it('splits a big paper into research, outline, draft and revise, in order', () => {
+  it('splits a big paper into messy start, rough draft, shape the argument and polish, in order', () => {
     const t = task({ id: 'p', title: 'Research paper', course_id: 'econ', due_date: '2027-02-12', est_min: 600, difficulty: 4, size: 'XL' });
     const { blocks } = simulate(snapshot([t]), '2027-01-11', '2027-02-11');
     const mine = blocks.filter((b) => b.task_id === 'p').sort((a, b) => a.date.localeCompare(b.date) || a.start_min! - b.start_min!);
-    const stageOf = (b: CalEvent) => ['Research', 'Outline', 'Draft', 'Revise'].findIndex((n) => b.title.endsWith(`: ${n}`));
+    const names = ['Messy start', 'Rough draft (write as you read)', 'Shape the argument', 'Polish'];
+    const stageOf = (b: CalEvent) => names.findIndex((n) => b.title.endsWith(`: ${n}`));
     const seq = mine.map(stageOf);
     expect(seq.every((x) => x >= 0)).toBe(true);
     for (let i = 1; i < seq.length; i++) expect(seq[i]).toBeGreaterThanOrEqual(seq[i - 1]);
     const lastDayOf = (k: number) => mine.filter((b) => stageOf(b) === k).map((b) => b.date).sort().pop()!;
     const firstDayOf = (k: number) => mine.filter((b) => stageOf(b) === k).map((b) => b.date).sort()[0];
-    expect(firstDayOf(2) > lastDayOf(1)).toBe(true); // draft the day after the outline
-    expect(firstDayOf(3) > lastDayOf(2)).toBe(true); // revise the day after the draft
+    // The messy start comes early: by 10 days before the due date, before the main work.
+    expect(firstDayOf(0) <= '2027-02-02').toBe(true);
+    expect(mine.filter((b) => stageOf(b) === 0).reduce((a, b) => a + b.end_min! - b.start_min!, 0)).toBe(30);
+    expect(mine.find((b) => stageOf(b) === 0)!.notes).toMatch(/one source/);
+    expect(firstDayOf(3) >= lastDayOf(2)).toBe(true); // polish after shaping
+    expect(firstDayOf(1) >= lastDayOf(0)).toBe(true);
   });
 
   it('waits for a task it depends on', () => {

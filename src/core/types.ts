@@ -323,6 +323,10 @@ export interface Settings {
     personalMinPerWeek: number; // protected weekday time for personal projects
     personalYieldDays: number; // give it up when a school task is due within this many days
     splitPapersOverMin: number; // papers bigger than this are split into stages
+    paperStartMin: number; // "Messy start" block: open one source, write rough paragraphs as you read
+    paperStartDaysBefore: number; // the messy start happens by this many days before the due date (or sooner)
+    paperRoughShare: number; // share of a paper for the rough draft (write as you read)
+    paperShapeShare: number; // share for shaping the argument; polish gets the rest
     priorityTieRoom: number; // deadlines this close in room (days left per day of work needed) count as a tie: priority decides
   };
   // Notifications

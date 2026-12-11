@@ -932,6 +932,10 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="School takes it if due within (days)">{fnum(st.formula.personalYieldDays, (n) => setF({ personalYieldDays: n }), 1)}</Field>
           <Field label="Priority decides when deadlines are this close" hint="Room = days left ÷ days of work needed. 0 = only when they have the same room; higher lets your project order beat a slightly tighter deadline (a winter test found that adds warnings)">{fnum(st.formula.priorityTieRoom, (n) => setF({ priorityTieRoom: n }), 0.25)}</Field>
           <Field label="Split papers into stages above (min)">{fnum(st.formula.splitPapersOverMin, (n) => setF({ splitPapersOverMin: n }), 30)}</Field>
+          <Field label="Paper “Messy start” block (min)" hint="First block of a paper: open one source and write rough paragraphs as you read. No quality bar">{fnum(st.formula.paperStartMin, (n) => setF({ paperStartMin: n }), 5)}</Field>
+          <Field label="Messy start at least this many days before due" hint="Fixed to the due date, so skipping it doesn't push it back">{fnum(st.formula.paperStartDaysBefore, (n) => setF({ paperStartDaysBefore: n }), 1)}</Field>
+          <Field label="Paper share: rough draft (write as you read)">{fnum(st.formula.paperRoughShare, (n) => setF({ paperRoughShare: n }), 0.05)}</Field>
+          <Field label="Paper share: shape the argument" hint="Polish gets what's left">{fnum(st.formula.paperShapeShare, (n) => setF({ paperShapeShare: n }), 0.05)}</Field>
         </div>
       </div>
       <div className="row"><span className="spacer" /><button className="btn primary" onClick={saveIt}>Save rules</button></div>

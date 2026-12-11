@@ -91,9 +91,15 @@ is due within 2 days.
 - **Calendar events become reviews:** any event named exam, midterm, final, test
   or quiz gets a "Review: …" task (unless you already have an exam or quiz task for
   that class that day). Change its estimate for more time; delete it for none.
-- **Papers over 4 hours** are split into stages: Research 25% → Outline 15% →
-  Draft 40% → Revise 20%. Draft starts the day after research and outline, and
-  revise starts the day after the draft.
+- **Essays and papers over 4 hours** (class "writing" tasks too; Guardian and
+  Prospect articles keep their main-push flow) are split to match writing to
+  think: **Messy start** (30 min; open one source and write rough paragraphs as
+  you read), due by 10 days before the due date and planned in the week before
+  that, fixed to the due date so skipping it doesn't move it; then **Rough
+  draft (write as you read)** 55% of the rest, which may start the day after
+  the messy start's day; **Shape the argument** 25%; **Polish** the rest. Each
+  stage follows the one before it (same day allowed). All of these are in
+  Setup › Planner rules.
 - **Dependencies:** a task set to come "after" another starts the day after
   that one is finished, or once all of its planned time is done even if you
   haven't ticked it yet.
