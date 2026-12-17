@@ -152,9 +152,20 @@ export function paralegalOutreachTasks(areaId: string | null): Task[] {
   }));
 }
 
+/** Steps the updates look up by their wording. */
+export const LAW_STEPS = {
+  thesisSubmit: 'Once it is done: submit it to 2–3 undergraduate history journals (e.g. Clio\'s Scroll, Yale Historical Review)',
+  thesisAdvisor: 'Send Mark Hendrickson a short progress update (he is my strongest letter writer)',
+  raEcon: 'Aim for an econ professor who could later advise the Econ 191 senior essay',
+  lsatDiagnostic: 'Take a timed practice test on LawHub (scored 161, Dec 2026)',
+  lsatCheck: 'Take another timed practice test at the end of winter quarter to check progress',
+  econSections: 'Take the two honors sections: ECON 110BH this winter, then one more (100AH–CH, 110AH, 120AH–CH)',
+};
+
 /**
- * Dec 2026: the law school plan, in priority order (sort 1–7). Each one is a
- * plan to carry out, not an aspiration; steps get filled in as each is broken down.
+ * Dec 2026: the law school plan, in his priority order (sort 1–7): classes/GPA,
+ * history thesis, paralegal job, research assistant, LSAT practice, Guardian and
+ * Prospect, then Econ honors (fall 2027). Each one is a plan to carry out.
  */
 export const LAW_SCHOOL_PLAN: PlanSeed[] = [
   {
@@ -165,33 +176,7 @@ export const LAW_SCHOOL_PLAN: PlanSeed[] = [
   {
     key: 'thesis', title: 'Finish the history honors thesis well', horizon: 'short', area: 'academics', target_date: '2027-03-12',
     why: 'Law school plan. My strongest letter writer, a writing sample, and a possible journal publication. At least 4 hours every week.',
-    steps: [
-      'Turn in the current stage (due Fri 12 Mar)',
-      'Once it is done: submit it to 2–3 undergraduate history journals (e.g. Clio\'s Scroll, Yale Historical Review)',
-    ],
-  },
-  {
-    key: 'econ-honors', title: 'Econ honors (Business Economics), from fall 2027', horizon: 'long', area: 'academics',
-    why: 'Law school plan. A second honors project in a second field: another strong letter and an economics writing sample. Requires two honors sections, the Econ 191A/B Senior Essay Seminar (by application) and a 3.5 upper-division major GPA.',
-    steps: [
-      'Earn an A- or better in ECON 100A and 110B this winter (keeps the option of taking their honors sections later)',
-      'Ask an econ advisor (VAC) to confirm the honors requirements for my catalog year',
-      'Find out when the Econ 191A/B application opens and apply',
-      'Line up a likely 191 essay advisor (ideally through research assistant work in spring)',
-      'Take the two honors sections (from 100AH–CH, 110AH–BH, 120AH–CH)',
-    ],
-  },
-  {
-    key: 'research-assistant', title: 'Get a research assistant position with a professor', horizon: 'short', area: 'career',
-    why: 'Law school plan. Research experience, a second strong letter writer, and networking. Spring or summer 2027, between the two honors projects, a few hours a week.',
-    steps: [
-      'Ask Mark Hendrickson whether a colleague needs research help (legal, economic or business history)',
-      'Browse profiles.ucsd.edu for faculty working on antitrust, regulation or economic history',
-      'Aim for an econ professor who could later advise the Econ 191 senior essay',
-      'Read the Faculty Mentor Program page on the Undergraduate Research Hub site (10+ h a week)',
-      'Subscribe to the Undergraduate Research Hub newsletter',
-      'Once a professor is interested: ask whether it is paid, for course credit (199) or volunteer',
-    ],
+    steps: ['Turn in the current stage (due Fri 12 Mar)', LAW_STEPS.thesisAdvisor, LAW_STEPS.thesisSubmit],
   },
   {
     key: 'paralegal-job', title: 'Land a part-time paralegal job', horizon: 'short', area: 'career',
@@ -199,27 +184,60 @@ export const LAW_SCHOOL_PLAN: PlanSeed[] = [
     steps: PARALEGAL_JOB_STEPS,
   },
   {
-    key: 'lsat-diagnostic', title: 'Take one timed practice LSAT in 2027', horizon: 'long', area: 'career',
-    why: 'Law school plan. Only to learn my starting point and budget gap-year prep. No test date or prep commitment yet.',
-    steps: ['Take a full timed practice test on LawHub', 'Write down the score and decide how much gap-year prep to budget'],
+    key: 'research-assistant', title: 'Get a research assistant position with a professor', horizon: 'short', area: 'career',
+    why: 'Law school plan. Research experience, a second strong letter writer, and networking. Spring or summer 2027, between the two honors projects, a few hours a week.',
+    steps: [
+      'Ask Mark Hendrickson whether a colleague needs research help (legal, economic or business history)',
+      'Browse profiles.ucsd.edu for faculty working on antitrust, regulation or economic history',
+      LAW_STEPS.raEcon,
+      'Read the Faculty Mentor Program page on the Undergraduate Research Hub site (10+ h a week)',
+      'Subscribe to the Undergraduate Research Hub newsletter',
+      'Once a professor is interested: ask whether it is paid, for course credit (199) or volunteer',
+    ],
+  },
+  {
+    key: 'lsat-diagnostic', title: 'Practice the LSAT 30 minutes every morning', horizon: 'long', area: 'career',
+    why: 'Law school plan. Started at 161 cold; goal 170 or higher. The LSAT project schedules the daily session. No test date or heavier prep yet: the real push is the gap year, unless practice scores make a mid-2027 test realistic.',
+    steps: [LAW_STEPS.lsatDiagnostic, LAW_STEPS.lsatCheck],
   },
   {
     key: 'campus-writing', title: 'Keep the Guardian and Prospect light', horizon: 'long', area: 'writing',
-    why: 'Law school plan. Experience and a resume line, not a big time sink. Stay a writer at Prospect. Take a Guardian editor role only if it means running a section and the hours fit.',
+    why: 'Law school plan. Experience and a resume line, not a big time sink. Stay a writer at Prospect (its editor role is peer-level, so it adds little). Take a Guardian editor role only if it means running a section and the hours fit.',
     steps: [
       'Ask a current Guardian editor what the editor role involves and how many hours a week it takes',
       'Decide whether to apply for Guardian editor when applications open',
     ],
   },
+  {
+    key: 'econ-honors', title: 'Econ honors (Business Economics), from fall 2027', horizon: 'long', area: 'academics',
+    why: 'Law school plan, for later. A second honors project in a second field: another strong letter and an economics writing sample. Requires two honors sections, the Econ 191A/B Senior Essay Seminar (by application) and a 3.5 upper-division major GPA.',
+    steps: [
+      'Earn an A- or better in ECON 100A and 110B this winter (keeps the option of taking their honors sections later)',
+      'Ask an econ advisor (VAC) to confirm the honors requirements for my catalog year (and that 110BH counts)',
+      'Find out when the Econ 191A/B application opens and apply',
+      'Line up a likely 191 essay advisor (ideally through research assistant work in spring)',
+      LAW_STEPS.econSections,
+    ],
+  },
 ];
 
-/** Old wording from the first version of the plan, so the update only changes what you haven't edited. */
+/** Old wording from earlier versions of the plan, so updates only change what you haven't edited. */
 export const LAW_PLAN_V1 = {
   paralegalWhy: 'Law school plan. Real legal work now, then full-time in the gap year: better letters and personal statement material. Favor a job where attorneys hand over real drafting and research over a big name.',
   gpaWhy: 'Law school plan, first priority. The biggest number I control for admissions, and every quarter is permanent. Nothing else comes at its expense.',
   thesisTitle: 'Finish the honors thesis well',
   thesisJournalStep: 'Pick an undergraduate journal for a condensed version of the thesis',
   raWhy: 'Law school plan. Research experience, a second strong letter writer, and networking. Likely starting spring or summer once the job schedule is clear, a few hours a week.',
+};
+export const LAW_PLAN_V2 = {
+  lsatTitle: 'Take one timed practice LSAT in 2027',
+  lsatWhy: 'Law school plan. Only to learn my starting point and budget gap-year prep. No test date or prep commitment yet.',
+  lsatTestStep: 'Take a full timed practice test on LawHub',
+  lsatScoreStep: 'Write down the score and decide how much gap-year prep to budget',
+  econSections: 'Take the two honors sections (from 100AH–CH, 110AH–BH, 120AH–CH)',
+  econVac: 'Ask an econ advisor (VAC) to confirm the honors requirements for my catalog year',
+  econWhy: 'Law school plan. A second honors project in a second field: another strong letter and an economics writing sample. Requires two honors sections, the Econ 191A/B Senior Essay Seminar (by application) and a 3.5 upper-division major GPA.',
+  campusWhy: 'Law school plan. Experience and a resume line, not a big time sink. Stay a writer at Prospect. Take a Guardian editor role only if it means running a section and the hours fit.',
 };
 
 export const lawPlanId = (key: string) => `plan-law-${key}`;

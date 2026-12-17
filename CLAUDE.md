@@ -28,13 +28,16 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   a class and he likely won't go, but wants it listed.
 - Goals: he wants long-term + short-term goals (career, academics, writing, piano, singing, others)
   broken into checkable steps; possible "part of" link from short-term to long-term goals (offered, not built).
-- Law school plan (2026-12-06, v2): entries in Goals, ids `plan-law-*` (`LAW_SCHOOL_PLAN` in
-  `src/core/templates.ts`; `migrateLawSchoolPlan` then `migrateLawPlanV2`). Priority order: GPA, history honors
-  thesis (due 12 Mar 2027; may be merged into his own thesis goal; last step = submit it to history journals),
-  Econ honors from fall 2027 (Business Economics: two honors sections + Econ 191A/B by application + 3.5 upper-div
-  major GPA; confirm with VAC), research assistant (spring/summer 2027, ideally a future 191 advisor), then
-  paralegal job, one practice LSAT in 2027, Guardian/Prospect kept light. He wants *plans he can carry out*, not
-  goals: next step is breaking each one into concrete steps with him. He was unsure about keeping the last three.
+- Law school plan (v3, 2026-12-16): entries in Goals, ids `plan-law-*` (`LAW_SCHOOL_PLAN` in
+  `src/core/templates.ts`; migrations `migrateLawSchoolPlan` → `migrateLawPlanV2` → `migrateLawPlanV3`; steps the
+  updates look up by wording live in `LAW_STEPS`). His priority order (same as project priority): classes/GPA,
+  history thesis (due 12 Mar 2027; advisor-update step; last step = submit to history journals), paralegal job,
+  research assistant (spring/summer 2027, ideally a future 191 advisor), LSAT (daily 30-min practice via the LSAT
+  project; 161 cold, goal 170; recheck at end of winter), Guardian/Prospect kept light (stay a Prospect writer),
+  then Econ honors for fall 2027 (ECON 110BH this winter counts toward the two honors sections; confirm with VAC).
+  Dropped/paused: Substack, Spanish (paused habit), new activities, a second history project, deferral programs.
+- Hobbies (2026-12-16): he's thinking about planning hobbies; advised scheduling only practice hobbies and fixed-time
+  ones (intramurals), keeping rest hobbies unscheduled. Waiting on which hobbies, how often, and when.
 - Paralegal job (2026-12-06, `migrateParalegalJobPlan`): plan steps `PARALEGAL_JOB_STEPS` + dated tasks
   `task-para-*` (`PARALEGAL_OUTREACH_TASKS`): SDPA check by 18 Dec; samples, firm list, email/cover letter by 3 Jan;
   send the main batch 4–8 Jan; follow up 13–15 Jan. He writes the email and cover letter himself.

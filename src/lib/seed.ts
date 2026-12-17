@@ -2,7 +2,7 @@ import { nowIn } from '../core/dates';
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, lawPlanId, lawSchoolPlans, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
+import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, LAW_PLAN_V2, LAW_STEPS, lawPlanId, lawSchoolPlans, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
 import type { Commitment, Goal, Routine, Task, TemplateStep } from '../core/types';
 import { stableId } from '../core/ids';
 import { db, getMeta, setMeta } from './db';
@@ -37,6 +37,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateLawSchoolPlan();
   await migrateLawPlanV2();
   await migrateParalegalJobPlan();
+  await migrateLawPlanV3();
   await migrateGuardianWinter();
   await migrateCareerPriority();
   await migratePriorityOrder();
@@ -307,7 +308,7 @@ export async function migrateLawPlanV2(): Promise<void> {
   const thesis = byId.get(lawPlanId('thesis'))
     ?? goals.find((g) => !g.done && /\bthesis\b/i.test(g.title) && g.steps.some((s) => s.text === LAW_PLAN_V1.thesisJournalStep))
     ?? goals.find((g) => !g.done && /\bthesis\b/i.test(g.title) && !g.id.startsWith('plan-law-'));
-  const submitStep = fresh.get(lawPlanId('thesis'))!.steps[1].text;
+  const submitStep = LAW_STEPS.thesisSubmit;
   if (thesis) {
     let steps = thesis.steps;
     if (!steps.some((s) => s.text === submitStep)) {
@@ -326,7 +327,7 @@ export async function migrateLawPlanV2(): Promise<void> {
   const ra = byId.get(lawPlanId('research-assistant'));
   if (ra) {
     const want = fresh.get(ra.id)!;
-    const aim = want.steps[2].text;
+    const aim = LAW_STEPS.raEcon;
     const steps = ra.steps.some((s) => s.text === aim) ? ra.steps : [...ra.steps.slice(0, 2), { id: `${ra.id}:econ`, text: aim, done: false }, ...ra.steps.slice(2)];
     put({ ...ra, steps, why: ra.why === LAW_PLAN_V1.raWhy ? want.why : ra.why });
   }
@@ -366,4 +367,69 @@ export async function migrateParalegalJobPlan(): Promise<void> {
   for (const t of paralegalOutreachTasks(career)) if (!(await db.tasks.get(t.id))) tasks.push(t);
   if (tasks.length) await save('tasks', tasks, true);
   await setMeta('migrated:paralegal-job-v1', true);
+}
+
+/**
+ * Dec 2026, third version of the law school plan: his priority order (GPA,
+ * thesis, paralegal job, research assistant, LSAT, Guardian/Prospect, then Econ
+ * honors for later); the LSAT plan becomes daily practice (the 161 practice test
+ * is ticked); the thesis gets a step to update his advisor; Econ honors counts
+ * ECON 110BH this winter. Only text you haven't edited is changed. Runs once.
+ */
+export async function migrateLawPlanV3(): Promise<void> {
+  if (await getMeta<boolean>('migrated:law-plan-v3', false)) return;
+  const goals = (await db.goals.toArray()).filter((g) => !g.deleted);
+  const byId = new Map(goals.map((g) => [g.id, g]));
+  const fresh = new Map(lawSchoolPlans({ academics: null, career: null, writing: null }).map((g) => [g.id, g]));
+  const writes = new Map<string, Goal>();
+  const cur = (id: string) => writes.get(id) ?? byId.get(id);
+  const put = (g: Goal) => writes.set(g.id, g);
+  const swap = (g: Goal, from: string, to: string, done?: boolean): Goal => ({
+    ...g, steps: g.steps.map((s) => (s.text === from && (done !== undefined || !s.done) ? { ...s, text: to, ...(done !== undefined ? { done } : {}) } : s)),
+  });
+
+  // LSAT: daily practice; the first practice test is done.
+  const lsatId = lawPlanId('lsat-diagnostic');
+  let lsat = cur(lsatId);
+  if (lsat) {
+    const want = fresh.get(lsatId)!;
+    lsat = swap(lsat, LAW_PLAN_V2.lsatTestStep, LAW_STEPS.lsatDiagnostic, true);
+    lsat = { ...lsat, steps: lsat.steps.map((s) => (s.text === LAW_STEPS.lsatDiagnostic ? { ...s, done: true } : s)) };
+    lsat = swap(lsat, LAW_PLAN_V2.lsatScoreStep, LAW_STEPS.lsatCheck);
+    if (lsat.title === LAW_PLAN_V2.lsatTitle) lsat = { ...lsat, title: want.title };
+    if (lsat.why === LAW_PLAN_V2.lsatWhy) lsat = { ...lsat, why: want.why };
+    put(lsat);
+  }
+
+  // Thesis (the plan's own entry, or the thesis goal it was merged into): advisor update before submitting.
+  const thesis = byId.get(lawPlanId('thesis'))
+    ?? goals.find((g) => !g.done && /\bthesis\b/i.test(g.title) && g.steps.some((s) => s.text === LAW_STEPS.thesisSubmit));
+  if (thesis && !thesis.steps.some((s) => s.text === LAW_STEPS.thesisAdvisor)) {
+    const at = thesis.steps.findIndex((s) => s.text === LAW_STEPS.thesisSubmit);
+    const step = { id: `${thesis.id}:advisor`, text: LAW_STEPS.thesisAdvisor, done: false };
+    put({ ...thesis, steps: at >= 0 ? [...thesis.steps.slice(0, at), step, ...thesis.steps.slice(at)] : [...thesis.steps, step] });
+  }
+
+  // Econ honors: 110BH this winter counts toward the two honors sections.
+  const econId = lawPlanId('econ-honors');
+  let econ = cur(econId);
+  if (econ) {
+    econ = swap(econ, LAW_PLAN_V2.econSections, LAW_STEPS.econSections);
+    econ = swap(econ, LAW_PLAN_V2.econVac, fresh.get(econId)!.steps[1].text);
+    if (econ.why === LAW_PLAN_V2.econWhy) econ = { ...econ, why: fresh.get(econId)!.why };
+    put(econ);
+  }
+
+  // Guardian/Prospect wording.
+  const campus = cur(lawPlanId('campus-writing'));
+  if (campus && campus.why === LAW_PLAN_V2.campusWhy) put({ ...campus, why: fresh.get(campus.id)!.why });
+
+  // His priority order.
+  [...fresh.keys()].forEach((id, i) => {
+    const g = id === lawPlanId('thesis') && thesis ? cur(thesis.id) : cur(id);
+    if (g && g.sort !== i + 1) put({ ...g, sort: i + 1 });
+  });
+
+  if (writes.size) await save('goals', [...writes.values()], true);
+  await setMeta('migrated:law-plan-v3', true);
 }

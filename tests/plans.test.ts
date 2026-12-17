@@ -147,7 +147,7 @@ describe('law school plan', () => {
     const g = await db.goals.get('g-thesis');
     expect(g?.why).toBe('Mine');
     expect(g?.steps.map((s) => s.text).slice(0, 2)).toEqual(['Read Hays', 'Turn in the current stage (due Fri 12 Mar)']);
-    expect(g?.steps).toHaveLength(3);
+    expect(g?.steps).toHaveLength(4);
   });
 });
 
@@ -192,7 +192,7 @@ describe('law school plan, second version', () => {
     const econ = await db.goals.get('plan-law-econ-honors');
     expect(econ?.steps.length).toBe(5);
     const order = (await db.goals.toArray()).filter((g) => !g.deleted).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).map((g) => g.id);
-    expect(order).toEqual(['plan-law-gpa', 'plan-law-thesis', 'plan-law-econ-honors', 'plan-law-research-assistant', 'plan-law-paralegal-job']);
+    expect(order).toEqual(['plan-law-gpa', 'plan-law-thesis', 'plan-law-paralegal-job', 'plan-law-research-assistant', 'plan-law-econ-honors']);
   });
 });
 
@@ -275,5 +275,31 @@ describe('priority order', () => {
     await db.commitments.update('g', { priority: 1 });
     await migrateDefaults();
     expect(await rank('g')).toBe(1);
+  });
+});
+
+describe('law school plan, third version', () => {
+  it('re-orders by priority, turns the LSAT plan into daily practice, adds the advisor step, counts 110BH', async () => {
+    const { migrateLawPlanV3 } = await import('../src/lib/seed');
+    const { LAW_PLAN_V2, LAW_STEPS, LAW_SCHOOL_PLAN, lawPlanId } = await import('../src/core/templates');
+    for (const t of [db.goals, db.meta]) await t.clear();
+    const g = (key: string, extra: Partial<Goal> = {}): Goal => ({ id: lawPlanId(key), title: key, horizon: 'long', steps: [], sort: 9, ...extra });
+    await db.goals.bulkPut([
+      g('gpa'), g('paralegal-job'), g('research-assistant'), g('campus-writing', { why: LAW_PLAN_V2.campusWhy }),
+      g('thesis', { steps: [{ id: 'a', text: 'Turn in the current stage (due Fri 12 Mar)', done: false }, { id: 'b', text: LAW_STEPS.thesisSubmit, done: false }] }),
+      g('lsat-diagnostic', { title: LAW_PLAN_V2.lsatTitle, why: LAW_PLAN_V2.lsatWhy, steps: [{ id: 'l1', text: LAW_PLAN_V2.lsatTestStep, done: false }, { id: 'l2', text: LAW_PLAN_V2.lsatScoreStep, done: false }] }),
+      g('econ-honors', { why: 'My words', steps: [{ id: 'e1', text: LAW_PLAN_V2.econSections, done: false }] }),
+    ]);
+    await migrateLawPlanV3();
+    const all = (await db.goals.toArray()).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+    expect(all.map((x) => x.id)).toEqual(LAW_SCHOOL_PLAN.map((p) => lawPlanId(p.key)));
+    const lsat = await db.goals.get(lawPlanId('lsat-diagnostic'));
+    expect(lsat?.title).toBe('Practice the LSAT 30 minutes every morning');
+    expect(lsat?.steps.map((s) => [s.text, s.done])).toEqual([[LAW_STEPS.lsatDiagnostic, true], [LAW_STEPS.lsatCheck, false]]);
+    expect((await db.goals.get(lawPlanId('thesis')))?.steps.map((s) => s.text)).toEqual(['Turn in the current stage (due Fri 12 Mar)', LAW_STEPS.thesisAdvisor, LAW_STEPS.thesisSubmit]);
+    const econ = await db.goals.get(lawPlanId('econ-honors'));
+    expect(econ?.why).toBe('My words');
+    expect(econ?.steps[0].text).toBe(LAW_STEPS.econSections);
+    expect((await db.goals.get(lawPlanId('campus-writing')))?.why).toMatch(/peer-level/);
   });
 });
