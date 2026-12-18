@@ -86,6 +86,12 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   day is made of easy, clearly finishable blocks (a concrete step with a finish line), not vague big tasks. Essays are
   done (messy start stages); asked him which type to tackle next. He prefers raising a task's estimate over adding
   his own blocks (offered a "Bigger than you thought?" +1h/+2h prompt on ticking the messy start; not built).
+- NFL careers (2026-12-18, `migrateNflCareerPlan`): Goals `plan-nfl-path` (union side, i.e. representing players as a
+  group (NFLPA), or front office through football administration/cap; he doesn't want to be an agent) and `plan-nfl-cba`
+  (learn the CBA and cap: Crunching Numbers, contract memo, Browns Brook Park stadium memo, one article). Plus tasks
+  `NFL_TASKS`: NFL Summer Internship 2027 (due 22 Dec, skipped if past), union-side firms for the paralegal list
+  (linked to Paralegal practice), NFLPA summer check (31 Jan), Chargers Yee fellowship check (28 Feb). CBA steps are
+  unscheduled goal steps; offered to schedule them as a project if he wants.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

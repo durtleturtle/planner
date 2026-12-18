@@ -126,6 +126,7 @@ export const PARALEGAL_JOB_STEPS: string[] = [
   'Finish two work samples: the IRAC brief and the research memo',
   'Write the outreach email and cover letter',
   'List 30–40 small firms (personal injury, family law, criminal defense, estate planning) around UTC, La Jolla, Sorrento Valley and downtown',
+  'Add a few San Diego firms that represent unions to the firm list (labor experience counts toward union-side work)',
   'Optional: send a small first batch before mid-December',
   'Send the main batch, 4–8 Jan',
   'Follow up after a week; phone the firms that haven\'t replied',
@@ -253,3 +254,46 @@ export function lawSchoolPlans(areaIds: Record<PlanSeed['area'], string | null>)
     };
   });
 }
+
+/**
+ * Dec 2026: NFL legal careers. Two paths that need the same groundwork:
+ * representing players as a group (union side, e.g. the NFLPA) or a team's
+ * football administration (contracts and salary cap). Nothing changes in the
+ * law school plan; this adds self-study and a few applications.
+ */
+export const NFL_PATH_ID = 'plan-nfl-path';
+export const NFL_CBA_ID = 'plan-nfl-cba';
+export const NFL_PLANS: { id: string; title: string; horizon: Goal['horizon']; why: string; steps: string[] }[] = [
+  {
+    id: NFL_PATH_ID, title: 'NFL legal career: represent players (union side) or a front office', horizon: 'long',
+    why: 'Union side: players as a group on safety, salaries and the CBA (NFLPA). Front office: a team\'s football administration (contracts, salary cap), the lawyer\'s route toward GM. Both rest on the CBA, labor law and antitrust. Not an agent. GPA, LSAT and the thesis still come first.',
+    steps: [
+      'Law school: take Labor Law, Antitrust and Arbitration',
+      'Law school: a labor externship (NLRB or a union)',
+      'Law school: apply to the NFL summer internship (takes law students) and NFLPA departments outside Legal (Washington, D.C.)',
+      'Law school summers: a firm that represents unions or players, an antitrust litigation firm, or a government labor agency',
+      'First years as a lawyer: a union-side firm, the NLRB or Department of Labor (union side), or the league office or a large firm (front office)',
+      'Then: in-house at a players\' union, or a team\'s football administration (cap manager, contract negotiator)',
+    ],
+  },
+  {
+    id: NFL_CBA_ID, title: 'Learn the NFL CBA and salary cap', horizon: 'short',
+    why: 'Self-study like Paralegal practice. The CBA and the cap are the core of both NFL paths, so this counts whichever one I pick.',
+    steps: [
+      'Read Crunching Numbers (guide to the NFL salary cap and CBA)',
+      'Read the contract-language guide on operations.nfl.com',
+      'Take one real contract: work out each year\'s cap hit, the dead money if he\'s cut, and what a restructure changes',
+      'Write a one-page memo on that contract',
+      'Write a one-page memo on the Browns\' Brook Park stadium plan',
+      'Write one article on sports labor or antitrust',
+    ],
+  },
+];
+
+/** Dated tasks for the NFL paths (each due by 23:59 on its day). */
+export const NFL_TASKS: { id: string; title: string; hours: number; difficulty: 1 | 2 | 3 | 4 | 5; due: ISODate; paralegal?: boolean }[] = [
+  { id: 'task-nfl-intern-2027', title: 'NFL Summer Internship 2027: apply if a posting fits (nfl.com/careers; juniors graduating spring 2028, GPA 3.0+)', hours: 1.5, difficulty: 2, due: '2026-12-22' },
+  { id: 'task-para-labor', title: 'Paralegal job: add a few San Diego firms that represent unions to the firm list', hours: 0.5, difficulty: 2, due: '2027-01-03', paralegal: true },
+  { id: 'task-nflpa-summer', title: 'NFLPA: check nflpa.com/about/internships for the summer 2027 internship (Washington, D.C.)', hours: 0.25, difficulty: 1, due: '2027-01-31' },
+  { id: 'task-chargers-yee', title: 'Chargers: check TeamWork Online for the 2027 Donald H. Yee Football Operations Fellowship', hours: 0.25, difficulty: 1, due: '2027-02-28' },
+];

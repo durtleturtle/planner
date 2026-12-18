@@ -303,3 +303,43 @@ describe('law school plan, third version', () => {
     expect((await db.goals.get(lawPlanId('campus-writing')))?.why).toMatch(/peer-level/);
   });
 });
+
+describe('NFL career plan', () => {
+  it('adds both goals after your others, the union-firm step, and only tasks not yet past, once', async () => {
+    const { migrateNflCareerPlan, PARALEGAL_PROJECT_ID: PARA } = await import('../src/lib/seed');
+    const { DEFAULT_AREAS, AREA_IDS } = await import('../src/core/defaults');
+    const { NFL_PATH_ID, NFL_CBA_ID, NFL_TASKS } = await import('../src/core/templates');
+    for (const t of [db.goals, db.areas, db.meta, db.tasks, db.commitments]) await t.clear();
+    await db.areas.bulkPut(DEFAULT_AREAS);
+    await db.commitments.put(project(PARA, 'Paralegal practice'));
+    await db.goals.put({ id: 'plan-law-paralegal-job', title: 'Land a part-time paralegal job', horizon: 'short', sort: 5, steps: [
+      { id: 'a', text: 'Write the outreach email and cover letter', done: true },
+      { id: 'b', text: 'List 30–40 small firms (personal injury, family law, criminal defense, estate planning) around UTC, La Jolla, Sorrento Valley and downtown', done: false },
+      { id: 'c', text: 'Send the main batch, 4–8 Jan', done: false },
+    ] });
+    await migrateNflCareerPlan('2026-12-23');
+    const path = await db.goals.get(NFL_PATH_ID);
+    const cba = await db.goals.get(NFL_CBA_ID);
+    expect(path).toMatchObject({ horizon: 'long', area_id: AREA_IDS.career, sort: 6 });
+    expect(cba).toMatchObject({ horizon: 'short', sort: 7 });
+    expect(cba?.steps.length).toBe(6);
+    const para = await db.goals.get('plan-law-paralegal-job');
+    expect(para?.steps.map((s) => s.id)).toEqual(['a', 'b', 'plan-law-paralegal-job:labor', 'c']);
+    // 22 Dec has passed, so the NFL internship task is skipped.
+    const ids = (await db.tasks.toArray()).map((t) => t.id).sort();
+    expect(ids).toEqual(NFL_TASKS.filter((t) => t.due >= '2026-12-23').map((t) => t.id).sort());
+    expect(await db.tasks.get('task-para-labor')).toMatchObject({ project_id: PARA, due_min: 23 * 60 + 59, due_date: '2027-01-03' });
+    // Once.
+    await db.goals.delete(NFL_CBA_ID);
+    await migrateNflCareerPlan('2026-12-18');
+    expect(await db.goals.get(NFL_CBA_ID)).toBeUndefined();
+    expect(await db.tasks.get('task-nfl-intern-2027')).toBeUndefined();
+  });
+
+  it('adds the internship task before its deadline', async () => {
+    const { migrateNflCareerPlan } = await import('../src/lib/seed');
+    for (const t of [db.goals, db.meta, db.tasks]) await t.clear();
+    await migrateNflCareerPlan('2026-12-18');
+    expect(await db.tasks.get('task-nfl-intern-2027')).toMatchObject({ due_date: '2026-12-22', est_min: 90 });
+  });
+});

@@ -2,8 +2,8 @@ import { nowIn } from '../core/dates';
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, LAW_PLAN_V2, LAW_STEPS, lawPlanId, lawSchoolPlans, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
-import type { Commitment, Goal, Routine, Task, TemplateStep } from '../core/types';
+import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, LAW_PLAN_V2, LAW_STEPS, lawPlanId, lawSchoolPlans, NFL_PLANS, NFL_TASKS, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
+import type { Commitment, Goal, ISODate, Routine, Task, TemplateStep } from '../core/types';
 import { stableId } from '../core/ids';
 import { db, getMeta, setMeta } from './db';
 import { patch, remove, save } from './repo';
@@ -41,6 +41,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateGuardianWinter();
   await migrateCareerPriority();
   await migratePriorityOrder();
+  await migrateNflCareerPlan();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -432,4 +433,45 @@ export async function migrateLawPlanV3(): Promise<void> {
 
   if (writes.size) await save('goals', [...writes.values()], true);
   await setMeta('migrated:law-plan-v3', true);
+}
+
+/**
+ * Dec 2026: NFL legal careers. Two goals (the rough path, and learning the CBA
+ * and salary cap), a union-side step for the paralegal firm list, and dated
+ * tasks for the applications. A task whose day has already passed is skipped.
+ * Adds only what's missing. Runs once.
+ */
+export async function migrateNflCareerPlan(today: ISODate = nowIn('America/Los_Angeles').date): Promise<void> {
+  if (await getMeta<boolean>('migrated:nfl-career-v1', false)) return;
+  const career = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+  const goals = (await db.goals.toArray()).filter((g) => !g.deleted);
+  const last = Math.max(0, ...goals.map((g) => g.sort ?? 0));
+  const writes: Goal[] = [];
+  NFL_PLANS.forEach((p, i) => {
+    if (goals.some((g) => g.id === p.id)) return;
+    writes.push({
+      id: p.id, title: p.title, horizon: p.horizon, area_id: career, target_date: null, why: p.why,
+      steps: p.steps.map((text, j) => ({ id: `${p.id}:s${j + 1}`, text, done: false })), sort: last + i + 1,
+    });
+  });
+  const para = goals.find((g) => g.id === lawPlanId('paralegal-job'));
+  const laborStep = PARALEGAL_JOB_STEPS.find((t) => /represent unions/.test(t))!;
+  if (para && !para.steps.some((s) => s.text === laborStep)) {
+    const at = para.steps.findIndex((s) => /^List 30/.test(s.text));
+    const step = { id: `${para.id}:labor`, text: laborStep, done: false };
+    const steps = at >= 0 ? [...para.steps.slice(0, at + 1), step, ...para.steps.slice(at + 1)] : [...para.steps, step];
+    writes.push({ ...para, steps });
+  }
+  if (writes.length) await save('goals', writes, true);
+  const paraProject = (await db.commitments.get(PARALEGAL_PROJECT_ID)) ? PARALEGAL_PROJECT_ID : null;
+  const tasks: Task[] = [];
+  for (const t of NFL_TASKS) {
+    if (t.due < today || (await db.tasks.get(t.id))) continue;
+    tasks.push({
+      id: t.id, title: t.title, type: 'task', status: 'todo', difficulty: t.difficulty, est_min: Math.round(t.hours * 60),
+      due_date: t.due, due_min: 23 * 60 + 59, area_id: career, project_id: t.paralegal ? paraProject : null,
+    });
+  }
+  if (tasks.length) await save('tasks', tasks, true);
+  await setMeta('migrated:nfl-career-v1', true);
 }
