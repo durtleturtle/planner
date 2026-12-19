@@ -92,6 +92,10 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   `NFL_TASKS`: NFL Summer Internship 2027 (due 22 Dec, skipped if past), union-side firms for the paralegal list
   (linked to Paralegal practice), NFLPA summer check (31 Jan), Chargers Yee fellowship check (28 Feb). CBA steps are
   unscheduled goal steps; offered to schedule them as a project if he wants.
+- Sports internships (2026-12-18, `migrateSportsInternships`): `SPORTS_INTERN_TASKS` (MLB check 19 Dec, Dodgers
+  Emerging Talent 8 Jan, Padres 15 Jan, UCSD Athletics compliance email 22 Jan, NBPA 31 Jan); NFL task renamed to name
+  Player Personnel (1st) and Club & Labor Finance (2nd) if untouched; `NFL_CBA_DRILLS` added to `plan-nfl-cba` (daily
+  flashcards, weekly contract drill, transaction of the day, predict the 2027 Browns offseason). NBA 2027 closed 31 Oct.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

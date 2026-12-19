@@ -2,7 +2,7 @@ import { nowIn } from '../core/dates';
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, LAW_PLAN_V2, LAW_STEPS, lawPlanId, lawSchoolPlans, NFL_PLANS, NFL_TASKS, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
+import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, LAW_PLAN_V2, LAW_STEPS, lawPlanId, lawSchoolPlans, NFL_CBA_DRILLS, NFL_INTERN_TITLE_V2, NFL_PLANS, NFL_TASKS, SPORTS_INTERN_TASKS, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
 import type { Commitment, Goal, ISODate, Routine, Task, TemplateStep } from '../core/types';
 import { stableId } from '../core/ids';
 import { db, getMeta, setMeta } from './db';
@@ -42,6 +42,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateCareerPriority();
   await migratePriorityOrder();
   await migrateNflCareerPlan();
+  await migrateSportsInternships();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -474,4 +475,33 @@ export async function migrateNflCareerPlan(today: ISODate = nowIn('America/Los_A
   }
   if (tasks.length) await save('tasks', tasks, true);
   await setMeta('migrated:nfl-career-v1', true);
+}
+
+/**
+ * Dec 2026: more sports internships as dated tasks, the NFL internship task
+ * names its two best departments (only if you haven't renamed it), and the CBA
+ * goal gets practice drills. Adds only what's missing. Runs once.
+ */
+export async function migrateSportsInternships(today: ISODate = nowIn('America/Los_Angeles').date): Promise<void> {
+  if (await getMeta<boolean>('migrated:sports-internships-v1', false)) return;
+  const career = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+  const nfl = await db.tasks.get('task-nfl-intern-2027');
+  const original = NFL_TASKS.find((t) => t.id === 'task-nfl-intern-2027')!.title;
+  if (nfl && !nfl.deleted && nfl.title === original) await save('tasks', [{ ...nfl, title: NFL_INTERN_TITLE_V2 }], true);
+  const tasks: Task[] = [];
+  for (const t of SPORTS_INTERN_TASKS) {
+    if (t.due < today || (await db.tasks.get(t.id))) continue;
+    tasks.push({
+      id: t.id, title: t.title, type: 'task', status: 'todo', difficulty: t.difficulty, est_min: Math.round(t.hours * 60),
+      due_date: t.due, due_min: 23 * 60 + 59, area_id: career, project_id: null,
+    });
+  }
+  if (tasks.length) await save('tasks', tasks, true);
+  const cba = await db.goals.get('plan-nfl-cba');
+  if (cba && !cba.deleted) {
+    const have = new Set(cba.steps.map((s) => s.text));
+    const add = NFL_CBA_DRILLS.filter((t) => !have.has(t)).map((text, i) => ({ id: `${cba.id}:drill${i + 1}`, text, done: false }));
+    if (add.length) await save('goals', [{ ...cba, steps: [...cba.steps, ...add] }], true);
+  }
+  await setMeta('migrated:sports-internships-v1', true);
 }

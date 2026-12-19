@@ -297,3 +297,23 @@ export const NFL_TASKS: { id: string; title: string; hours: number; difficulty: 
   { id: 'task-nflpa-summer', title: 'NFLPA: check nflpa.com/about/internships for the summer 2027 internship (Washington, D.C.)', hours: 0.25, difficulty: 1, due: '2027-01-31' },
   { id: 'task-chargers-yee', title: 'Chargers: check TeamWork Online for the 2027 Donald H. Yee Football Operations Fellowship', hours: 0.25, difficulty: 1, due: '2027-02-28' },
 ];
+
+/**
+ * Dec 2026, second round: more sports internships he's eligible for (a junior
+ * graduating spring 2028), and practice drills for the CBA goal. Each task is
+ * due by 23:59 on its day; a task whose day has passed is skipped.
+ */
+export const NFL_INTERN_TITLE_V2 = 'NFL Summer Internship 2027 (NY): apply, 1st choice Player Personnel, 2nd Club & Labor Finance (job-boards.greenhouse.io/nflcareers/jobs/5476696008)';
+export const SPORTS_INTERN_TASKS: { id: string; title: string; hours: number; difficulty: 1 | 2 | 3 | 4 | 5; due: ISODate }[] = [
+  { id: 'task-mlb-intern-2027', title: 'MLB Summer Internship 2027: check mlb.com/careers today (closed 19 Dec last year; Baseball Operations does salary arbitration and transactions)', hours: 0.25, difficulty: 1, due: '2026-12-19' },
+  { id: 'task-dodgers-et-2027', title: 'Dodgers Emerging Talent internship: check for the 2027 posting (juniors eligible; last deadline 11 Jan)', hours: 0.25, difficulty: 1, due: '2027-01-08' },
+  { id: 'task-padres-intern-2027', title: 'Padres summer internship: check the careers page for Baseball Operations (San Diego students preferred; picks made Feb-Mar)', hours: 0.25, difficulty: 1, due: '2027-01-15' },
+  { id: 'task-ucsd-compliance', title: 'UCSD Athletics compliance: email the compliance office about student work on NCAA rules', hours: 0.5, difficulty: 2, due: '2027-01-22' },
+  { id: 'task-nbpa-summer', title: 'NBPA (basketball players\' union): check its careers page for the summer 2027 internship (expected Dec-Mar)', hours: 0.25, difficulty: 1, due: '2027-01-31' },
+];
+export const NFL_CBA_DRILLS: string[] = [
+  'Daily drill (10 min): front office flashcards, multiple choice first, then written answers',
+  'Weekly drill (25 min): pick a contract on OverTheCap, predict each year\'s cap hit and the dead money if cut before or after June 1, then check',
+  'Transaction of the day (5 min): read one move and explain what, why and the cap effect before reading any analysis',
+  'Spring 2027 offseason: predict tags (Feb-Mar), free agency (Mar) and draft picks (Apr) for the Browns, then compare',
+];

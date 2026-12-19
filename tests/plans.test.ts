@@ -343,3 +343,35 @@ describe('NFL career plan', () => {
     expect(await db.tasks.get('task-nfl-intern-2027')).toMatchObject({ due_date: '2026-12-22', est_min: 90 });
   });
 });
+
+describe('more sports internships', () => {
+  it('adds tasks not yet past, renames the untouched NFL task, adds drills to the CBA goal, once', async () => {
+    const { migrateNflCareerPlan, migrateSportsInternships } = await import('../src/lib/seed');
+    const { NFL_CBA_DRILLS, NFL_INTERN_TITLE_V2, SPORTS_INTERN_TASKS } = await import('../src/core/templates');
+    for (const t of [db.goals, db.meta, db.tasks]) await t.clear();
+    await migrateNflCareerPlan('2026-12-18');
+    await migrateSportsInternships('2026-12-20');
+    expect((await db.tasks.get('task-nfl-intern-2027'))?.title).toBe(NFL_INTERN_TITLE_V2);
+    // 19 Dec has passed, so the MLB check is skipped.
+    expect(await db.tasks.get('task-mlb-intern-2027')).toBeUndefined();
+    for (const t of SPORTS_INTERN_TASKS.filter((x) => x.due >= '2026-12-20')) {
+      expect(await db.tasks.get(t.id)).toMatchObject({ due_date: t.due, due_min: 23 * 60 + 59 });
+    }
+    const cba = await db.goals.get('plan-nfl-cba');
+    expect(cba?.steps.slice(-NFL_CBA_DRILLS.length).map((s) => s.text)).toEqual(NFL_CBA_DRILLS);
+    // Once.
+    await db.tasks.delete('task-padres-intern-2027');
+    await migrateSportsInternships('2026-12-18');
+    expect(await db.tasks.get('task-padres-intern-2027')).toBeUndefined();
+  });
+
+  it("keeps a NFL task title you've changed", async () => {
+    const { migrateNflCareerPlan, migrateSportsInternships } = await import('../src/lib/seed');
+    for (const t of [db.goals, db.meta, db.tasks]) await t.clear();
+    await migrateNflCareerPlan('2026-12-18');
+    await db.tasks.update('task-nfl-intern-2027', { title: 'My title' });
+    await migrateSportsInternships('2026-12-18');
+    expect((await db.tasks.get('task-nfl-intern-2027'))?.title).toBe('My title');
+    expect(await db.tasks.get('task-mlb-intern-2027')).toBeDefined();
+  });
+});
