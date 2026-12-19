@@ -3,6 +3,7 @@ import { stableId } from './ids';
 import { weekday } from './dates';
 
 export const DEFAULT_SETTINGS: Settings = {
+  practice: { intervals: [1, 3, 7, 14, 30], mcToWritten: 2, sessionCards: 20, newPerSession: 8 },
   timezone: 'America/Los_Angeles',
   weekStart: 'Sun',
   classTag: 'location',
@@ -118,6 +119,7 @@ export function withDefaults(s: Partial<Settings> | null | undefined): Settings 
     sizeScale: { ...d.sizeScale, ...(s.sizeScale ?? {}) },
     leadDays: { ...d.leadDays, ...(s.leadDays ?? {}) },
     formula: { ...d.formula, ...(s.formula ?? {}) },
+    practice: { ...d.practice, ...(s.practice ?? {}) },
     campus: { ...d.campus, ...(s.campus ?? {}) },
     focus: { ...d.focus, ...(s.focus ?? {}) },
     menubar: { ...d.menubar, ...(s.menubar ?? {}) },

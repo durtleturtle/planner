@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { Occurrence } from './core/recurrence';
 import type { ISODate, Task } from './core/types';
 import { autoPlan } from './lib/autoplan';
@@ -22,12 +22,16 @@ import { TaskSheet } from './ui/TaskSheet';
 import { TasksView } from './ui/TasksView';
 import { TodayView } from './ui/TodayView';
 
-type Tab = 'today' | 'calendar' | 'tasks' | 'goals' | 'setup';
+// The Practice tab loads on first open, so it adds nothing to start-up.
+const PracticeView = lazy(() => import('./practice/PracticeView'));
+
+type Tab = 'today' | 'calendar' | 'tasks' | 'goals' | 'practice' | 'setup';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'today', label: 'Today', icon: 'today' },
   { id: 'calendar', label: 'Calendar', icon: 'calendar' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks' },
   { id: 'goals', label: 'Goals', icon: 'target' },
+  { id: 'practice', label: 'Practice', icon: 'practice' },
   { id: 'setup', label: 'Setup', icon: 'setup' },
 ];
 
@@ -135,6 +139,11 @@ export default function App() {
             )}
             {tab === 'tasks' && <TasksView snap={snap} now={now} onOpenTask={openTask} />}
             {tab === 'goals' && <GoalsView snap={snap} today={now.date} />}
+            {tab === 'practice' && (
+              <Suspense fallback={<div className="page-inner muted">Loading…</div>}>
+                <PracticeView s={s} today={now.date} />
+              </Suspense>
+            )}
             {tab === 'setup' && <SetupView snap={snap} initial={section} />}
           </div>
         </main>

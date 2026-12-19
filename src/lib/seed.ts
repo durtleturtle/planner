@@ -43,6 +43,7 @@ export async function migrateDefaults(): Promise<void> {
   await migratePriorityOrder();
   await migrateNflCareerPlan();
   await migrateSportsInternships();
+  await migratePracticeProjects();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -504,4 +505,34 @@ export async function migrateSportsInternships(today: ISODate = nowIn('America/L
     if (add.length) await save('goals', [{ ...cba, steps: [...cba.steps, ...add] }], true);
   }
   await setMeta('migrated:sports-internships-v1', true);
+}
+
+export const FO_PRACTICE_PROJECT_ID = 'project-fo-practice';
+export const PARA_DRILLS_PROJECT_ID = 'project-para-drills';
+
+/**
+ * Dec 2026: the Practice tab. Two light projects, 1 hour a week each, put practice
+ * time on the calendar: Paralegal drills (on top of Paralegal practice) and Front
+ * office practice. Both rank after your other projects. Change them in Setup › Projects.
+ */
+export async function migratePracticeProjects(today: ISODate = nowIn('America/Los_Angeles').date): Promise<void> {
+  if (await getMeta<boolean>('migrated:practice-projects-v1', false)) return;
+  const all = (await db.commitments.toArray()).filter((c) => !c.deleted);
+  const career = (await db.areas.get(AREA_IDS.career)) ? AREA_IDS.career : null;
+  let last = Math.max(0, ...all.map((c) => c.priority ?? 0));
+  const add: Commitment[] = [];
+  const base = {
+    category: 'class' as const, focus: 'practice' as const, hours_per_week: 1, max_per_day_min: 60, days: [],
+    preferred: 'afternoon' as const, active: true, start_date: today, pause_for_articles: true, area_id: career,
+  };
+  if (!all.some((c) => c.id === PARA_DRILLS_PROJECT_ID)) {
+    add.push({ ...base, id: PARA_DRILLS_PROJECT_ID, name: 'Paralegal drills', priority: ++last,
+      notes: 'Open Practice › Paralegal: flashcards (citation, procedure, discovery, evidence) and drafting drills.' });
+  }
+  if (!all.some((c) => c.id === FO_PRACTICE_PROJECT_ID)) {
+    add.push({ ...base, id: FO_PRACTICE_PROJECT_ID, name: 'Front office practice', priority: ++last,
+      notes: 'Open Practice › Front office: flashcards, the contract drill and a transaction of the day.' });
+  }
+  if (add.length) await save('commitments', add, true);
+  await setMeta('migrated:practice-projects-v1', true);
 }

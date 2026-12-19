@@ -96,6 +96,17 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   Emerging Talent 8 Jan, Padres 15 Jan, UCSD Athletics compliance email 22 Jan, NBPA 31 Jan); NFL task renamed to name
   Player Personnel (1st) and Club & Labor Finance (2nd) if untouched; `NFL_CBA_DRILLS` added to `plan-nfl-cba` (daily
   flashcards, weekly contract drill, transaction of the day, predict the 2027 Browns offseason). NBA 2027 closed 31 Oct.
+- Practice tab (2026-12-18): `src/practice/` (lazy-loaded chunk via React.lazy in App.tsx; main bundle +~1 KB gzip).
+  Two areas: Front office (`decks/frontOffice.ts`: cards, contract drill `contract.ts`, transaction journal) and
+  Paralegal (`decks/paralegal.ts`: cards + drafting drills `PARA_DRILLS`; he chose flashcards and drills only, mainly
+  memorization + direct drafting). Spaced cards (`srs.ts`): multiple choice until `practice.mcToWritten` right in a row,
+  then typed; gaps `practice.intervals` (1,3,7,14,30); settings in Setup › Practice (`Settings.practice`). Own cards via
+  "Add a card" (stored in `practice_cards` with custom fields). Dexie v3 tables `practice_cards`, `practice_log`; they
+  sync once he runs the Practice SQL in schema.sql (`OPTIONAL_TABLES`: missing table → skipped, meta
+  `missing:practice_cards` shows a banner). Projects `project-para-drills` (Paralegal drills) and `project-fo-practice`
+  (Front office practice), 1 h/wk each, class category, ranked last (`migratePracticeProjects`); he said light for now and
+  he'll add more if it goes well. Deck facts checked 18 Dec 2026 (2026 cap $301.2M, MSJ notice 81 days, AB 540 (2026)
+  changed e-service extension for motion notices: re-check before relying on it).
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

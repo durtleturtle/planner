@@ -276,3 +276,39 @@ grant select, insert, update, delete on all tables in schema public to authentic
 grant all on all tables in schema public to service_role;
 alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
 alter default privileges in schema public grant all on tables to service_role;
+
+-- Dec 2026: the Practice tab (flashcard progress, your own cards, drills and journal).
+create table if not exists public.practice_cards (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  deck text not null,
+  card_id text not null,
+  stage text not null default 'mc',
+  streak int not null default 0,
+  step int not null default -1,
+  due date,
+  lapses int not null default 0,
+  reviews int not null default 0,
+  last date,
+  custom boolean,
+  topic text,
+  front text,
+  back text,
+  wrong jsonb
+);
+create table if not exists public.practice_log (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  deck text not null,
+  date date not null,
+  kind text not null,
+  data jsonb not null default '{}'
+);
+select public.planner_setup_table(t) from unnest(array['practice_cards', 'practice_log']) as t;
+grant select, insert, update, delete on public.practice_cards, public.practice_log to authenticated;
+grant all on public.practice_cards, public.practice_log to service_role;
+notify pgrst, 'reload schema';

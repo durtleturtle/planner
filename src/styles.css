@@ -422,3 +422,28 @@ button.item:hover { background: var(--bg-soft); }
   font-size: 10px; font-weight: 800; letter-spacing: .08em; padding: 2px 6px; border-radius: 6px;
   background: #f0a500; color: #fff;
 }
+
+/* ---------- Practice ---------- */
+.pr-q { font-size: 18px; font-weight: 600; line-height: 1.4; }
+.pr-opt {
+  display: flex; align-items: flex-start; gap: 10px; text-align: left; width: 100%;
+  border: 1px solid var(--line-strong); background: #fff; border-radius: 10px; padding: 10px 12px; font-size: 15px;
+}
+.pr-opt:hover:not(:disabled) { background: var(--bg-soft); }
+.pr-opt:disabled { cursor: default; }
+.pr-opt.right { border-color: #2f9e5a; background: #ecf8f0; }
+.pr-opt.wrong { border-color: var(--danger); background: #fdeeee; }
+.pr-opt.dim { opacity: .55; }
+.pr-key { flex: none; width: 22px; height: 22px; border-radius: 6px; background: var(--bg-sunk); display: inline-flex;
+  align-items: center; justify-content: center; font-size: 12px; font-weight: 650; color: var(--text-3); }
+.pr-model { white-space: pre-wrap; background: var(--bg-soft); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.45; }
+.pr-good { color: #22804a; }
+.pr-bad { color: var(--danger); }
+.pr-bar { height: 4px; background: var(--bg-sunk); border-radius: 4px; overflow: hidden; }
+.pr-bar > div { height: 100%; background: var(--accent); transition: width .2s; }
+.pr-drill { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+button.pr-drill { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; cursor: pointer; flex-wrap: nowrap; }
+.pr-table { border-collapse: collapse; font-size: 14px; }
+.pr-table th, .pr-table td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.pr-table th { font-weight: 600; color: var(--text-3); font-size: 12px; }
+.pr-drill > .grow { flex: 1 1 220px; min-width: 0; }

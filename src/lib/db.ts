@@ -1,7 +1,7 @@
 import { isTestDrive } from './clock';
 import Dexie, { type Table } from 'dexie';
 import type {
-  Area, CalEvent, Commitment, Course, CourseMeeting, Goal, Plan, Routine, SettingsRow, Task, Term,
+  Area, CalEvent, Commitment, Course, CourseMeeting, Goal, Plan, PracticeCardRow, PracticeLogRow, Routine, SettingsRow, Task, Term,
 } from '../core/types';
 
 /** Local-only bookkeeping on every row. Never sent to the server. */
@@ -19,7 +19,10 @@ export interface Meta {
 
 export const TABLES = [
   'areas', 'terms', 'courses', 'meetings', 'events', 'tasks', 'routines', 'commitments', 'plans', 'settings', 'goals',
+  'practice_cards', 'practice_log',
 ] as const;
+/** Tables that sync only once their SQL has been run in Supabase; until then they stay on this device. */
+export const OPTIONAL_TABLES: readonly TableName[] = ['practice_cards', 'practice_log'];
 export type TableName = (typeof TABLES)[number];
 
 export class PlannerDB extends Dexie {
@@ -34,6 +37,8 @@ export class PlannerDB extends Dexie {
   plans!: Table<L<Plan>, string>;
   settings!: Table<L<SettingsRow>, string>;
   goals!: Table<L<Goal>, string>;
+  practice_cards!: Table<L<PracticeCardRow>, string>;
+  practice_log!: Table<L<PracticeLogRow>, string>;
   meta!: Table<Meta, string>;
 
   constructor(name = isTestDrive ? 'winter-planner-testdrive' : 'winter-planner') {
@@ -53,6 +58,8 @@ export class PlannerDB extends Dexie {
     });
     // v2: short- and long-term goals.
     this.version(2).stores({ goals: 'id, horizon, _dirty' });
+    // v3: the Practice tab (flashcard progress, drills and journal).
+    this.version(3).stores({ practice_cards: 'id, deck, due, _dirty', practice_log: 'id, deck, date, _dirty' });
   }
 }
 

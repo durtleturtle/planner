@@ -252,8 +252,43 @@ export interface PushSub extends Row {
 }
 
 /** Everything the planner can be tuned with. Edited on the Settings screen. */
+/** How the Practice tab schedules flashcards. Edited in Setup › Practice. */
+export interface PracticeConfig {
+  intervals: number[]; // days until the next review after each correct answer, in order
+  mcToWritten: number; // correct multiple-choice answers in a row before a card switches to written
+  sessionCards: number; // most cards in one session
+  newPerSession: number; // most new cards in one session
+}
+
+/** Your progress on one flashcard (or a card you wrote yourself). */
+export interface PracticeCardRow extends Row {
+  deck: string;
+  card_id: string;
+  stage: 'mc' | 'written';
+  streak: number; // correct in a row at this stage
+  step: number; // index into intervals; -1 = new or just missed
+  due: ISODate | null;
+  lapses: number;
+  reviews: number;
+  last: ISODate | null;
+  custom?: boolean | null;
+  topic?: string | null;
+  front?: string | null;
+  back?: string | null;
+  wrong?: string[] | null;
+}
+
+/** One finished practice session, drill or journal entry. */
+export interface PracticeLogRow extends Row {
+  deck: string;
+  date: ISODate;
+  kind: 'cards' | 'contract' | 'transaction' | 'draft';
+  data: Record<string, unknown>;
+}
+
 export interface Settings {
   timezone: string;
+  practice: PracticeConfig;
   // Display
   weekStart: 'Sun' | 'Mon';
   classTag: 'location' | 'code'; // what shows as the highlighted tag on class blocks

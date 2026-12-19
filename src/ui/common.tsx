@@ -30,6 +30,7 @@ const paths: Record<string, ReactNode> = {
   up: <path d="m18 15-6-6-6 6" />,
   repeat: <><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></>,
   down: <path d="m6 9 6 6 6-6" />,
+  practice: <><rect x="3" y="7" width="14" height="14" rx="2.5" /><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v11.5" /><path d="M7 12h6M7 16h4" /></>,
 };
 
 export function Icon({ name, size = 20, stroke = 1.8 }: { name: keyof typeof paths | string; size?: number; stroke?: number }) {

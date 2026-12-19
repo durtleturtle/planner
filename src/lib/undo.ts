@@ -153,6 +153,7 @@ const NOUN: Record<TableName, [string, string]> = {
   meetings: ['class time', 'class times'], events: ['event', 'events'], tasks: ['task', 'tasks'],
   routines: ['routine', 'routines'], commitments: ['project', 'projects'], plans: ['plan', 'plans'],
   settings: ['settings', 'settings'], goals: ['goal', 'goals'],
+  practice_cards: ['card', 'cards'], practice_log: ['practice entry', 'practice entries'],
 };
 const nameOf = (r: Row | undefined) => String(r?.title ?? r?.name ?? r?.code ?? '').trim();
 const quote = (s: string) => `“${s.length > 40 ? s.slice(0, 39).trim() + '…' : s}”`;
