@@ -144,7 +144,7 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
       )}
 
       <div className="card col" style={{ gap: 10 }}>
-        <div className="row"><h2 className="grow">Flashcards</h2><span className="small muted">{counts.written} of {counts.total} at the written stage</span></div>
+        <h2>Flashcards</h2>
         <div className="row wrap" style={{ gap: 4 }}>
           {['All', ...topics].map((t) => (
             <button key={t} className={`chip click${topic === t ? ' on' : ''}`} onClick={() => setTopic(t)}>{t}</button>
@@ -154,8 +154,8 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
           <button className="btn primary" disabled={!queue.length} onClick={() => start({ kind: 'cards', queue })}>
             {queue.length ? `Start: ${queue.length} card${queue.length === 1 ? '' : 's'}` : 'Nothing due'}
           </button>
-          <span className="small muted grow">
-            {counts.due} due · {counts.fresh} new{!queue.length && nextDue ? ` · next review ${fmtDay(nextDue)}` : ''}
+          <span className="small muted" style={{ flex: '1 1 120px' }}>
+            {counts.due} due · {counts.fresh} new · {counts.written}/{counts.total} typed{!queue.length && nextDue ? ` · next review ${fmtDay(nextDue)}` : ''}
           </span>
           <button className="btn sm ghost" onClick={extraRound}>Extra round</button>
         </div>
@@ -429,7 +429,8 @@ function CardSession({ deck, queue: initial, pool, progress, today, cfg, onDone 
           </div>
         ) : (
           <div className="col" style={{ gap: 8 }}>
-            <textarea ref={inputRef} rows={2} value={typed} placeholder="Type your answer" disabled={shown}
+            <textarea ref={inputRef} rows={2} value={typed} placeholder="Type your answer" disabled={shown} enterKeyHint="done"
+              autoCapitalize="off" autoCorrect="off" spellCheck={false}
               onChange={(e) => setTyped(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!shown) { setShown(true); if (typedRight(card, typed)) void answer(true); } } }} />
             {!shown && <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => { setShown(true); if (typedRight(card, typed)) void answer(true); }}>Check</button>}

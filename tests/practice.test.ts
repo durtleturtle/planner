@@ -155,3 +155,12 @@ describe('practice projects', () => {
     expect(await db.commitments.get(FO_PRACTICE_PROJECT_ID)).toBeUndefined();
   });
 });
+
+describe('phone-friendly answers', () => {
+  it('never asks for a negative number (phone number pads have no minus key)', () => {
+    for (let i = 0; i < 300; i++) {
+      const rc = randomContract(`neg${i}`);
+      for (const q of questionsFor(rc, `n${i}`)) expect(q.answer, `${q.kind} ${i}`).toBeGreaterThanOrEqual(0);
+    }
+  });
+});

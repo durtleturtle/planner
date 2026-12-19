@@ -129,7 +129,10 @@ export function questionsFor(c: Contract, seed: string, n = 4): Question[] {
   out.push(question(c, 'hit', pick(0, last)));
   if (c.years >= 2) {
     const y = pick(1, Math.max(1, last - 1));
-    out.push(question(c, rnd() < 0.5 ? 'deadPre' : 'savePre', y));
+    // Savings can be negative when dead money is bigger than the cap hit; phone number pads have no minus key,
+    // so ask for the dead money instead in that case.
+    const saves = capHit(c, y) - deadPre(c, y) >= 0;
+    out.push(question(c, saves && rnd() < 0.5 ? 'savePre' : 'deadPre', y));
     if (y < last) {
       out.push(question(c, 'postNow', y));
       out.push(question(c, 'postNext', y));
