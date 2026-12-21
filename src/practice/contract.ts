@@ -2,7 +2,7 @@
 // (simplified: no workout bonuses, incentives, option bonuses, void years or offsets).
 // All money is in millions of dollars.
 
-import { seeded } from './srs';
+import { seeded, shuffle } from './srs';
 
 export interface Contract {
   label: string;
@@ -166,3 +166,26 @@ export function randomContract(seed: string): Contract {
 
 /** Numbers within a cent of each other count as the same answer. */
 export const closeEnough = (a: number, b: number) => Math.abs(a - b) <= 0.011;
+
+/** Four numbers to tap: the answer plus three that come from common mistakes on the same contract. */
+export function optionsFor(c: Contract, q: Question, seed: string): number[] {
+  const y = q.year;
+  const p = prorationIn(c, y);
+  const cands = [
+    capHit(c, y), deadPre(c, y), deadPost(c, y).now, deadPost(c, y).next, c.base[y], p, remainingProration(c, y),
+    q.answer + p, q.answer - p, q.answer + c.base[y], c.signing, capHit(c, y) - deadPre(c, y),
+    ...c.base.map((_, k) => capHit(c, k)),
+  ].map(round2);
+  const rnd = seeded(seed + q.kind + y);
+  const wrong: number[] = [];
+  for (const v of shuffle(cands, rnd)) {
+    if (wrong.length >= 3) break;
+    if (v >= 0 && !closeEnough(v, q.answer) && !wrong.some((w) => closeEnough(w, v))) wrong.push(v);
+  }
+  // Pad with near misses if the contract is too simple to give three.
+  for (let k = 1; wrong.length < 3; k++) {
+    const v = round2(q.answer + k * Math.max(0.5, round2(q.answer * 0.25)));
+    if (!wrong.some((w) => closeEnough(w, v))) wrong.push(v);
+  }
+  return shuffle([q.answer, ...wrong], rnd);
+}

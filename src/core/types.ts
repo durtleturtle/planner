@@ -258,6 +258,8 @@ export interface PracticeConfig {
   mcToWritten: number; // correct multiple-choice answers in a row before a card switches to written
   sessionCards: number; // most cards in one session
   newPerSession: number; // most new cards in one session
+  quickCards: number; // cards in a Quick session (for a few spare minutes)
+  autoNext: boolean; // move on by itself after a right multiple-choice answer
 }
 
 /** Your progress on one flashcard (or a card you wrote yourself). */

@@ -9,7 +9,7 @@ import type { ISODate, PracticeCardRow, PracticeLogRow, Settings } from '../core
 import { db, getMeta } from '../lib/db';
 import { remove, save } from '../lib/repo';
 import { Check, Field, Icon, Seg, Sheet, useToast } from '../ui/common';
-import { closeEnough, money, questionsFor, randomContract, type Contract, type Question } from './contract';
+import { closeEnough, money, optionsFor, questionsFor, randomContract, type Contract, type Question } from './contract';
 import { FO_CARDS, FO_TOPICS, TRANSACTION_PROMPTS } from './decks/frontOffice';
 import { PARA_CARDS, PARA_DRILLS, PARA_TOPICS } from './decks/paralegal';
 import {
@@ -23,6 +23,18 @@ const DECKS: Record<DeckId, { name: string; cards: StudyCard[]; topics: string[]
 };
 
 const DECK_KEY = 'wp.practiceDeck';
+const ANSWER_KEY = 'wp.practiceAnswerBy';
+/** How you answer on this device: tapping only (phone, on the go) or typing (iPad or Mac with a keyboard). */
+export type AnswerBy = 'tap' | 'type';
+const readAnswerBy = (): AnswerBy => {
+  try {
+    const v = localStorage.getItem(ANSWER_KEY);
+    if (v === 'tap' || v === 'type') return v;
+  } catch {
+    /* private mode */
+  }
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && window.innerWidth < 700 ? 'tap' : 'type';
+};
 const readDeck = (): DeckId => {
   try {
     return localStorage.getItem(DECK_KEY) === 'para' ? 'para' : 'fo';
@@ -33,7 +45,7 @@ const readDeck = (): DeckId => {
 
 type Mode =
   | { kind: 'home' }
-  | { kind: 'cards'; queue: StudyCard[] }
+  | { kind: 'cards'; queue: StudyCard[]; resume?: SavedSession }
   | { kind: 'contract'; contract: Contract | null }
   | { kind: 'transaction' }
   | { kind: 'drill'; drill: Drill };
@@ -45,6 +57,15 @@ const saveLog = (deck: DeckId, today: ISODate, kind: PracticeLogRow['kind'], dat
 export default function PracticeView({ s, today }: { s: Settings; today: ISODate }) {
   const [deck, setDeckState] = useState<DeckId>(readDeck);
   const [mode, setMode] = useState<Mode>({ kind: 'home' });
+  const [answerBy, setAnswerByState] = useState<AnswerBy>(readAnswerBy);
+  const setAnswerBy = (a: AnswerBy) => {
+    setAnswerByState(a);
+    try {
+      localStorage.setItem(ANSWER_KEY, a);
+    } catch {
+      /* private mode */
+    }
+  };
   const rows = useLiveQuery(() => db.practice_cards.toArray(), []) ?? [];
   const logs = useLiveQuery(() => db.practice_log.toArray(), []) ?? [];
   const missing = useLiveQuery(() => getMeta<boolean>('missing:practice_cards', false), []) ?? false;
@@ -76,24 +97,24 @@ export default function PracticeView({ s, today }: { s: Settings; today: ISODate
     <div className="page-inner">
       {mode.kind === 'home' && (
         <Home deck={deck} setDeck={setDeck} cards={cards} custom={custom} progress={progress} logs={deckLogs}
-          today={today} cfg={cfg} missing={missing} start={setMode} />
+          today={today} cfg={cfg} missing={missing} start={setMode} answerBy={answerBy} setAnswerBy={setAnswerBy} />
       )}
       {mode.kind === 'cards' && (
-        <CardSession key={mode.queue.map((c) => c.id).join()} deck={deck} queue={mode.queue} pool={cards}
-          progress={progress} today={today} cfg={cfg} onDone={home} />
+        <CardSession key={mode.queue.map((c) => c.id).join()} deck={deck} queue={mode.queue} resume={mode.resume} pool={cards}
+          progress={progress} today={today} cfg={cfg} answerBy={answerBy} onDone={home} />
       )}
-      {mode.kind === 'contract' && <ContractDrill initial={mode.contract} today={today} onDone={home} />}
+      {mode.kind === 'contract' && <ContractDrill initial={mode.contract} today={today} answerBy={answerBy} onDone={home} />}
       {mode.kind === 'transaction' && <TransactionEntry today={today} onDone={home} />}
-      {mode.kind === 'drill' && <DraftDrill drill={mode.drill} logs={deckLogs} today={today} onDone={home} />}
+      {mode.kind === 'drill' && <DraftDrill drill={mode.drill} logs={deckLogs} today={today} answerBy={answerBy} onDone={home} />}
     </div>
   );
 }
 
 /* ---------------- Home ---------------- */
-function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missing, start }: {
+function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missing, start, answerBy, setAnswerBy }: {
   deck: DeckId; setDeck: (d: DeckId) => void; cards: StudyCard[]; custom: StudyCard[];
   progress: Map<string, PracticeCardRow>; logs: PracticeLogRow[]; today: ISODate; cfg: Settings['practice'];
-  missing: boolean; start: (m: Mode) => void;
+  missing: boolean; start: (m: Mode) => void; answerBy: AnswerBy; setAnswerBy: (a: AnswerBy) => void;
 }) {
   const [topic, setTopic] = useState<string>('All');
   const [adding, setAdding] = useState(false);
@@ -109,6 +130,14 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
   const inTopic = topic === 'All' ? cards : cards.filter((c) => c.topic === topic);
   const counts = countDue(inTopic, progress, today);
   const queue = buildQueue(inTopic, progress, today, cfg);
+  const quick = buildQueue(inTopic, progress, today, { ...cfg, sessionCards: cfg.quickCards });
+  const saved = readSession();
+  const resumable = saved && saved.deck === deck && saved.date === today && saved.i < saved.ids.length ? saved : null;
+  const resumeIt = () => {
+    if (!resumable) return;
+    const q = resumable.ids.map((id) => cards.find((c) => c.id === id)).filter((c): c is StudyCard => !!c);
+    if (q.length) start({ kind: 'cards', queue: q, resume: resumable });
+  };
   const nextDue = useMemo(() => {
     let best: string | null = null;
     for (const c of inTopic) {
@@ -143,6 +172,12 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
         </div>
       )}
 
+      {resumable && (
+        <button className="pr-resume" onClick={resumeIt}>
+          <Icon name="play" size={18} /><span className="grow">Resume your session: {resumable.ids.length - resumable.i} card{resumable.ids.length - resumable.i === 1 ? '' : 's'} left</span><Icon name="right" size={16} />
+        </button>
+      )}
+
       <div className="card col" style={{ gap: 10 }}>
         <h2>Flashcards</h2>
         <div className="row wrap" style={{ gap: 4 }}>
@@ -150,16 +185,29 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
             <button key={t} className={`chip click${topic === t ? ' on' : ''}`} onClick={() => setTopic(t)}>{t}</button>
           ))}
         </div>
-        <div className="row wrap" style={{ gap: 8 }}>
-          <button className="btn primary" disabled={!queue.length} onClick={() => start({ kind: 'cards', queue })}>
-            {queue.length ? `Start: ${queue.length} card${queue.length === 1 ? '' : 's'}` : 'Nothing due'}
+        <div className="pr-start">
+          <button className="btn primary" disabled={!quick.length} onClick={() => start({ kind: 'cards', queue: quick })}>
+            {quick.length ? `Quick ${quick.length}` : 'Nothing due'}
           </button>
-          <span className="small muted" style={{ flex: '1 1 120px' }}>
-            {counts.due} due · {counts.fresh} new · {counts.written}/{counts.total} typed{!queue.length && nextDue ? ` · next review ${fmtDay(nextDue)}` : ''}
+          <button className="btn" disabled={!queue.length || queue.length <= quick.length} onClick={() => start({ kind: 'cards', queue })}>
+            Full session{queue.length > quick.length ? `: ${queue.length}` : ''}
+          </button>
+        </div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <span className="small muted" style={{ flex: '1 1 160px' }}>
+            {counts.due} due · {counts.fresh} new · {counts.written}/{counts.total} past multiple choice{!queue.length && nextDue ? ` · next review ${fmtDay(nextDue)}` : ''}
           </span>
           <button className="btn sm ghost" onClick={extraRound}>Extra round</button>
         </div>
-        <div className="tiny faint">New cards start as multiple choice. After {cfg.mcToWritten} right in a row you type the answer instead. Reviews come back after {cfg.intervals.join(', ')} days.</div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <span className="small" style={{ flex: '1 1 150px' }}>On this device, answer by</span>
+          <Seg value={answerBy} onChange={setAnswerBy} options={[{ value: 'tap', label: 'Tapping' }, { value: 'type', label: 'Typing' }]} />
+        </div>
+        <div className="tiny faint">
+          New cards start as multiple choice. After {cfg.mcToWritten} right in a row, {answerBy === 'tap'
+            ? 'you recall the answer in your head, reveal it, and mark whether you had it'
+            : 'you type the answer'}. Reviews come back after {cfg.intervals.join(', ')} days.
+        </div>
       </div>
 
       {deck === 'fo' ? (
@@ -173,7 +221,7 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
             </div>
           </div>
           <div className="pr-drill">
-            <div className="grow"><b>Transaction of the day</b><div className="tiny muted">Explain one real move before reading any analysis. About 5 min.</div></div>
+            <div className="grow"><b>Transaction of the day</b><div className="tiny muted">Explain one real move before reading any analysis. About 5 min.{answerBy === 'tap' ? ' Best with a keyboard, or use dictation.' : ''}</div></div>
             <button className="btn sm" onClick={() => start({ kind: 'transaction' })}>Write one</button>
           </div>
         </div>
@@ -298,38 +346,87 @@ function AddCard({ deck, topics, onClose }: { deck: DeckId; topics: string[]; on
 }
 
 /* ---------------- Flashcards ---------------- */
-function CardSession({ deck, queue: initial, pool, progress, today, cfg, onDone }: {
-  deck: DeckId; queue: StudyCard[]; pool: StudyCard[]; progress: Map<string, PracticeCardRow>;
-  today: ISODate; cfg: Settings['practice']; onDone: () => void;
+// A session fills the screen (no tab bar), with its buttons at the bottom within thumb reach. Progress is saved after
+// every answer, and the session itself is kept so it can be resumed if the phone locks or the app closes.
+
+const SESSION_KEY = 'wp.practiceSession';
+export interface SavedSession {
+  deck: DeckId; date: ISODate; ids: string[]; i: number; right: number; total: number; missed: string[]; retried: string[];
+}
+export function readSession(): SavedSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as SavedSession) : null;
+  } catch {
+    return null;
+  }
+}
+const writeSession = (x: SavedSession | null) => {
+  try {
+    if (x) localStorage.setItem(SESSION_KEY, JSON.stringify(x));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* private mode */
+  }
+};
+
+function CardSession({ deck, queue: initial, resume, pool, progress, today, cfg, answerBy, onDone }: {
+  deck: DeckId; queue: StudyCard[]; resume?: SavedSession; pool: StudyCard[]; progress: Map<string, PracticeCardRow>;
+  today: ISODate; cfg: Settings['practice']; answerBy: AnswerBy; onDone: () => void;
 }) {
-  const [queue, setQueue] = useState(initial);
-  const [i, setI] = useState(0);
+  const byId = (id: string) => pool.find((c) => c.id === id);
+  const [queue, setQueue] = useState<StudyCard[]>(() =>
+    resume ? resume.ids.map(byId).filter((c): c is StudyCard => !!c) : initial);
+  const [i, setI] = useState(resume?.i ?? 0);
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [shown, setShown] = useState(false);
   const [result, setResult] = useState<boolean | null>(null);
-  const [score, setScore] = useState({ right: 0, total: 0 });
-  const [missed, setMissed] = useState<StudyCard[]>([]);
-  const retried = useRef(new Set<string>());
+  const [score, setScore] = useState({ right: resume?.right ?? 0, total: resume?.total ?? 0 });
+  const [missed, setMissed] = useState<StudyCard[]>(() => (resume?.missed ?? []).map(byId).filter((c): c is StudyCard => !!c));
+  const retried = useRef(new Set<string>(resume?.retried ?? []));
   const local = useRef(new Map<string, PracticeCardRow>());
   const logged = useRef(false);
+  const timer = useRef<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const done = i >= queue.length;
   const card = queue[i];
   const rowOf = (c: StudyCard) => local.current.get(progressId(c.deck, c.id)) ?? progress.get(progressId(c.deck, c.id));
   const stage = card ? rowOf(card)?.stage ?? 'mc' : 'mc';
+  const recall = stage === 'written' && answerBy === 'tap';
   const options = useMemo(() => (card && stage === 'mc' ? choicesFor(card, pool, String(rowOf(card)?.reviews ?? 0)) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [card?.id, stage]);
 
-  const answer = async (correct: boolean) => {
+  // Keep the session so it survives the phone locking or the app being closed.
+  useEffect(() => {
+    // A card already answered counts as done, so Resume starts at the next one.
+    const at = i + (result !== null ? 1 : 0);
+    if (done || at >= queue.length) writeSession(null);
+    else writeSession({
+      deck, date: today, ids: queue.map((c) => c.id), i: at, right: score.right, total: score.total,
+      missed: missed.map((c) => c.id), retried: [...retried.current],
+    });
+  }, [deck, today, queue, i, score, missed, done, result]);
+
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+
+  const next = () => {
+    if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
+    setI((x) => x + 1);
+    setPicked(null);
+    setTyped('');
+    setShown(false);
+    setResult(null);
+  };
+
+  const answer = async (correct: boolean, auto = false) => {
     if (!card || result !== null) return;
     setResult(correct);
     setShown(true);
     setScore((x) => ({ right: x.right + (correct ? 1 : 0), total: x.total + 1 }));
-    const next = grade(rowOf(card), card, correct, today, cfg);
-    local.current.set(next.id, next);
-    await saveRow(next);
+    const nextRow = grade(rowOf(card), card, correct, today, cfg);
+    local.current.set(nextRow.id, nextRow);
     if (!correct) {
       setMissed((m) => (m.some((x) => x.id === card.id) ? m : [...m, card]));
       if (!retried.current.has(card.id)) {
@@ -340,23 +437,20 @@ function CardSession({ deck, queue: initial, pool, progress, today, cfg, onDone 
         });
       }
     }
+    // A right multiple-choice answer with nothing extra to read moves on by itself.
+    if (correct && auto && cfg.autoNext && !card.more) timer.current = window.setTimeout(next, 700);
+    await saveRow(nextRow);
   };
 
-  const next = () => {
-    setI((x) => x + 1);
-    setPicked(null);
-    setTyped('');
-    setShown(false);
-    setResult(null);
-  };
-
-  const finish = async () => {
+  const quit = async () => {
+    writeSession(null);
     if (!logged.current && score.total > 0) {
       logged.current = true;
       await saveLog(deck, today, 'cards', { right: score.right, total: score.total });
     }
     onDone();
   };
+  const pause = () => onDone(); // keep the saved session for Resume
 
   useEffect(() => {
     if (done && score.total > 0 && !logged.current) {
@@ -366,16 +460,22 @@ function CardSession({ deck, queue: initial, pool, progress, today, cfg, onDone 
   }, [done, score, deck, today]);
 
   useEffect(() => {
-    if (!done && stage === 'written' && !shown) inputRef.current?.focus();
-  }, [i, stage, shown, done]);
+    if (!done && stage === 'written' && answerBy === 'type' && !shown) inputRef.current?.focus();
+  }, [i, stage, shown, done, answerBy]);
+
+  const check = () => {
+    setShown(true);
+    if (typedRight(card, typed)) void answer(true);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (done || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
       if (result !== null && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); next(); return; }
+      if (recall && !shown && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setShown(true); return; }
       if (stage === 'mc' && result === null && /^[1-4]$/.test(e.key)) {
         const o = options[Number(e.key) - 1];
-        if (o) { setPicked(o); void answer(o === card.a); }
+        if (o) { setPicked(o); void answer(o === card.a, true); }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -384,83 +484,92 @@ function CardSession({ deck, queue: initial, pool, progress, today, cfg, onDone 
 
   if (done) {
     return (
-      <div className="col" style={{ gap: 14 }}>
-        <div className="page-head"><h1 className="grow">Done</h1></div>
-        <div className="card col" style={{ gap: 8 }}>
-          <div style={{ fontSize: 28, fontWeight: 700 }}>{score.right} / {score.total}</div>
-          <div className="small muted">{missed.length ? 'Cards you missed come back tomorrow. Read them once more now:' : 'Every card right. Each one comes back on its next review day.'}</div>
-          {missed.map((c) => (
-            <div key={c.id} className="small" style={{ borderTop: '1px solid var(--line)', paddingTop: 6 }}>
-              <b>{c.q}</b><div>{c.a}</div>{c.more && <div className="tiny muted">{c.more}</div>}
-            </div>
-          ))}
+      <div className="pr-session">
+        <div className="pr-body col" style={{ gap: 14 }}>
+          <h1>Done</h1>
+          <div className="card col" style={{ gap: 8 }}>
+            <div style={{ fontSize: 32, fontWeight: 700 }}>{score.right} / {score.total}</div>
+            <div className="small muted">{missed.length ? 'Cards you missed come back tomorrow. Read them once more now:' : 'Every card right. Each one comes back on its next review day.'}</div>
+            {missed.map((c) => (
+              <div key={c.id} className="small" style={{ borderTop: '1px solid var(--line)', paddingTop: 6 }}>
+                <b>{c.q}</b><div>{c.a}</div>{c.more && <div className="tiny muted">{c.more}</div>}
+              </div>
+            ))}
+          </div>
         </div>
-        <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={finish}>Back to practice</button>
+        <div className="pr-actions"><button className="btn primary" onClick={quit}>Back to practice</button></div>
       </div>
     );
   }
 
-  const autoRight = stage === 'written' && shown && typedRight(card, typed);
+  const autoRight = stage === 'written' && answerBy === 'type' && shown && typedRight(card, typed);
+  const selfGrade = stage === 'written' && shown && result === null && !autoRight;
   return (
-    <div className="col" style={{ gap: 14 }}>
-      <div className="page-head">
-        <button className="btn icon ghost" onClick={finish} aria-label="End session"><Icon name="left" /></button>
+    <div className="pr-session">
+      <div className="pr-top">
+        <button className="btn icon ghost" onClick={quit} aria-label="End session"><Icon name="close" /></button>
         <div className="grow small muted">Card {i + 1} of {queue.length} · {score.right} right</div>
+        <button className="btn sm ghost" onClick={pause}>Pause</button>
       </div>
       <div className="pr-bar"><div style={{ width: `${(i / queue.length) * 100}%` }} /></div>
-      <div className="card col" style={{ gap: 12 }}>
-        <div className="row" style={{ gap: 6 }}>
+      <div className="pr-body col" style={{ gap: 14 }}>
+        <div className="row wrap" style={{ gap: 6 }}>
           <span className="chip">{card.topic}</span>
-          <span className="chip">{stage === 'mc' ? 'Multiple choice' : 'Written'}</span>
+          <span className="chip">{stage === 'mc' ? 'Multiple choice' : recall ? 'Recall' : 'Written'}</span>
         </div>
         <div className="pr-q">{card.q}</div>
 
-        {stage === 'mc' ? (
-          <div className="col" style={{ gap: 8 }}>
+        {stage === 'mc' && (
+          <div className="col" style={{ gap: 10 }}>
             {options.map((o, k) => {
               const cls = result === null ? '' : o === card.a ? ' right' : o === picked ? ' wrong' : ' dim';
               return (
                 <button key={o} className={`pr-opt${cls}`} disabled={result !== null}
-                  onClick={() => { setPicked(o); void answer(o === card.a); }}>
+                  onClick={() => { setPicked(o); void answer(o === card.a, true); }}>
                   <span className="pr-key">{k + 1}</span><span className="grow">{o}</span>
                 </button>
               );
             })}
           </div>
-        ) : (
-          <div className="col" style={{ gap: 8 }}>
-            <textarea ref={inputRef} rows={2} value={typed} placeholder="Type your answer" disabled={shown} enterKeyHint="done"
-              autoCapitalize="off" autoCorrect="off" spellCheck={false}
-              onChange={(e) => setTyped(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!shown) { setShown(true); if (typedRight(card, typed)) void answer(true); } } }} />
-            {!shown && <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => { setShown(true); if (typedRight(card, typed)) void answer(true); }}>Check</button>}
-            {shown && (
-              <div className="pr-model"><span className="tiny muted">Answer</span><div><b>{card.a}</b></div></div>
-            )}
-            {shown && result === null && !autoRight && (
-              <div className="row" style={{ gap: 8 }}>
-                <button className="btn" onClick={() => void answer(true)}><Icon name="check" size={16} />I had it</button>
-                <button className="btn" onClick={() => void answer(false)}><Icon name="close" size={16} />Missed it</button>
-              </div>
-            )}
-          </div>
+        )}
+
+        {stage === 'written' && !recall && (
+          <textarea ref={inputRef} rows={2} value={typed} placeholder="Type your answer" disabled={shown} enterKeyHint="done"
+            autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!shown) check(); } }} />
+        )}
+        {recall && !shown && <div className="small muted">Say the answer to yourself, then check. Count it only if you had the exact term.</div>}
+        {stage === 'written' && shown && (
+          <div className="pr-model"><span className="tiny muted">Answer</span><div><b>{card.a}</b></div></div>
         )}
 
         {result !== null && (
           <div className="col" style={{ gap: 6 }}>
             <div className={`small ${result ? 'pr-good' : 'pr-bad'}`}><b>{result ? 'Right.' : stage === 'mc' ? `Not quite. Answer: ${card.a}` : 'Marked missed. It comes back soon.'}</b></div>
             {card.more && <div className="small muted">{card.more}</div>}
-            <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={next}>Next</button>
           </div>
         )}
       </div>
-      <div className="tiny faint">Keys: 1–4 to pick, Enter for next.</div>
+
+      <div className="pr-actions">
+        {result !== null && <button className="btn primary" onClick={next}>Next</button>}
+        {result === null && recall && !shown && <button className="btn primary" onClick={() => setShown(true)}>Show answer</button>}
+        {result === null && stage === 'written' && !recall && !shown && <button className="btn primary" onClick={check}>Check</button>}
+        {selfGrade && (
+          <>
+            <button className="btn pr-miss" onClick={() => void answer(false)}><Icon name="close" size={18} />Missed it</button>
+            <button className="btn pr-hit" onClick={() => void answer(true)}><Icon name="check" size={18} />I had it</button>
+          </>
+        )}
+        {result === null && stage === 'mc' && <div className="tiny faint" style={{ textAlign: 'center', width: '100%' }}>Tap an answer</div>}
+      </div>
     </div>
   );
 }
 
 /* ---------------- Contract drill ---------------- */
-function ContractDrill({ initial, today, onDone }: { initial: Contract | null; today: ISODate; onDone: () => void }) {
+function ContractDrill({ initial, today, answerBy, onDone }: { initial: Contract | null; today: ISODate; answerBy: AnswerBy; onDone: () => void }) {
   const [c, setC] = useState<Contract | null>(initial);
   const [seed, setSeed] = useState(() => String(Date.now()));
   const qs = useMemo(() => (c ? questionsFor(c, seed) : []), [c, seed]);
@@ -502,10 +611,12 @@ function ContractDrill({ initial, today, onDone }: { initial: Contract | null; t
             </tbody>
           </table>
         </div>
-        <div className="tiny faint">Answer in millions (e.g. 7.5). Simplified: no workout bonuses, incentives, option bonuses or void years.</div>
+        <div className="tiny faint">{answerBy === 'tap' ? 'Work it out first, then tap your answer (in millions).' : 'Answer in millions (e.g. 7.5).'} Simplified: no workout bonuses, incentives, option bonuses or void years.</div>
       </div>
       {qs.map((q, k) => <QuestionRow key={seed + k} q={q} value={vals[k] ?? ''} checked={!!checked[k]}
-        onChange={(v) => setVals({ ...vals, [k]: v })} onCheck={() => setChecked({ ...checked, [k]: true })} />)}
+        options={answerBy === 'tap' ? optionsFor(c, q, seed) : null}
+        onChange={(v) => setVals({ ...vals, [k]: v })} onCheck={() => setChecked({ ...checked, [k]: true })}
+        onPick={(v) => { setVals((x) => ({ ...x, [k]: String(v) })); setChecked((x) => ({ ...x, [k]: true })); }} />)}
       <div className="row" style={{ gap: 8 }}>
         {allChecked && <span className="grow"><b>{right} / {qs.length}</b> right</span>}
         {!allChecked && <span className="grow" />}
@@ -518,10 +629,26 @@ function ContractDrill({ initial, today, onDone }: { initial: Contract | null; t
   );
 }
 
-function QuestionRow({ q, value, checked, onChange, onCheck }: {
-  q: Question; value: string; checked: boolean; onChange: (v: string) => void; onCheck: () => void;
+function QuestionRow({ q, value, checked, options, onChange, onCheck, onPick }: {
+  q: Question; value: string; checked: boolean; options: number[] | null;
+  onChange: (v: string) => void; onCheck: () => void; onPick: (v: number) => void;
 }) {
   const ok = checked && closeEnough(Number(value), q.answer);
+  if (options) {
+    return (
+      <div className="card col" style={{ gap: 10 }}>
+        <div>{q.text}</div>
+        <div className="pr-grid">
+          {options.map((o) => {
+            const cls = !checked ? '' : closeEnough(o, q.answer) ? ' right' : closeEnough(o, Number(value)) ? ' wrong' : ' dim';
+            return <button key={o} className={`pr-opt center${cls}`} disabled={checked} onClick={() => onPick(o)}>{money(o)}</button>;
+          })}
+        </div>
+        {checked && <div className={`small ${ok ? 'pr-good' : 'pr-bad'}`}><b>{ok ? 'Right.' : `Answer: ${money(q.answer)}`}</b></div>}
+        {checked && <div className="small muted">{q.work}</div>}
+      </div>
+    );
+  }
   return (
     <div className="card col" style={{ gap: 8 }}>
       <div>{q.text}</div>
@@ -627,7 +754,7 @@ function TransactionEntry({ today, onDone }: { today: ISODate; onDone: () => voi
 }
 
 /* ---------------- Drafting drill ---------------- */
-function DraftDrill({ drill, logs, today, onDone }: { drill: Drill; logs: PracticeLogRow[]; today: ISODate; onDone: () => void }) {
+function DraftDrill({ drill, logs, today, answerBy, onDone }: { drill: Drill; logs: PracticeLogRow[]; today: ISODate; answerBy: AnswerBy; onDone: () => void }) {
   const [text, setText] = useState('');
   const [compare, setCompare] = useState(false);
   const [got, setGot] = useState<boolean[]>(drill.checks.map(() => false));
@@ -649,8 +776,12 @@ function DraftDrill({ drill, logs, today, onDone }: { drill: Drill; logs: Practi
         <div className="row" style={{ gap: 6 }}><span className="chip">{drill.topic}</span><span className="chip">About {drill.minutes} min</span>
           {past.length > 0 && <span className="tiny muted">Done {past.length}× · best {Math.max(...past.map((p) => Number(p.data.got) || 0))}/{drill.checks.length}</span>}</div>
         <div className="pr-model">{drill.prompt}</div>
-        <textarea rows={10} value={text} placeholder="Write it here" onChange={(e) => setText(e.target.value)} style={{ fontFamily: 'inherit' }} />
-        {!compare && <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={!text.trim()} onClick={() => setCompare(true)}>Compare with the model</button>}
+        {answerBy === 'type' ? (
+          <textarea rows={10} value={text} placeholder="Write it here" onChange={(e) => setText(e.target.value)} style={{ fontFamily: 'inherit' }} />
+        ) : (
+          <div className="small muted">On the go: plan your version in your head (what goes first, which rule, which code section), then compare. Write it out later on your iPad or Mac.</div>
+        )}
+        {!compare && <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={answerBy === 'type' && !text.trim()} onClick={() => setCompare(true)}>{answerBy === 'type' ? 'Compare with the model' : 'Show the model'}</button>}
       </div>
       {compare && (
         <>

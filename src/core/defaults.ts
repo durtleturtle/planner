@@ -3,7 +3,7 @@ import { stableId } from './ids';
 import { weekday } from './dates';
 
 export const DEFAULT_SETTINGS: Settings = {
-  practice: { intervals: [1, 3, 7, 14, 30], mcToWritten: 2, sessionCards: 20, newPerSession: 8 },
+  practice: { intervals: [1, 3, 7, 14, 30], mcToWritten: 2, sessionCards: 20, newPerSession: 8, quickCards: 5, autoNext: true },
   timezone: 'America/Los_Angeles',
   weekStart: 'Sun',
   classTag: 'location',

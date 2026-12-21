@@ -107,6 +107,13 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   (Front office practice), 1 h/wk each, class category, ranked last (`migratePracticeProjects`); he said light for now and
   he'll add more if it goes well. Deck facts checked 18 Dec 2026 (2026 cap $301.2M, MSJ notice 81 days, AB 540 (2026)
   changed e-service extension for motion notices: re-check before relying on it).
+- Practice on mobile (2026-12-21): he'll mostly practise on his phone while out, without typing. Per-device
+  "answer by" Tapping/Typing (localStorage `wp.practiceAnswerBy`; default tap on coarse pointer under 700 px). Tapping:
+  written-stage cards become recall (Show answer → I had it / Missed it), contract drill picks from 4 amounts
+  (`optionsFor`), drafting drills show the model without a textarea. Sessions are a full-screen overlay (`.pr-session`,
+  tab bar hidden, buttons at the bottom), Quick session (`practice.quickCards`, 5), auto-advance after a right MC answer
+  with no `more` (`practice.autoNext`), Pause/Resume saved per step (`wp.practiceSession`, today only). Checked in
+  Chrome emulation only (WebKit download is blocked here), not real Safari.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

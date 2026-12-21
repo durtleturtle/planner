@@ -1075,6 +1075,13 @@ function PracticePanel({ snap }: { snap: Snapshot }) {
         <Field label="New cards per session">
           <input type="number" min={0} max={100} value={p.newPerSession} onChange={(e) => setP({ newPerSession: Math.max(0, Number(e.target.value) || 0) })} />
         </Field>
+        <Field label="Cards in a Quick session" hint="For a few spare minutes.">
+          <input type="number" min={1} max={50} value={p.quickCards} onChange={(e) => setP({ quickCards: Math.max(1, Number(e.target.value) || 1) })} />
+        </Field>
+        <Field label="After a right answer" wide>
+          <Seg value={p.autoNext ? 'auto' : 'wait'} onChange={(v) => setP({ autoNext: v === 'auto' })}
+            options={[{ value: 'auto', label: 'Move on by itself' }, { value: 'wait', label: 'Wait for Next' }]} />
+        </Field>
       </div>
     </div>
   );

@@ -164,3 +164,19 @@ describe('phone-friendly answers', () => {
     }
   });
 });
+
+describe('contract drill by tapping', () => {
+  it('offers four different non-negative amounts, one of them the answer', async () => {
+    const { optionsFor } = await import('../src/practice/contract');
+    for (let i = 0; i < 200; i++) {
+      const rc = randomContract(`tap${i}`);
+      for (const q of questionsFor(rc, `t${i}`)) {
+        const opts = optionsFor(rc, q, `o${i}`);
+        expect(opts).toHaveLength(4);
+        expect(opts.filter((o) => closeEnough(o, q.answer))).toHaveLength(1);
+        for (const o of opts) expect(o).toBeGreaterThanOrEqual(0);
+        for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) expect(closeEnough(opts[a], opts[b])).toBe(false);
+      }
+    }
+  });
+});
