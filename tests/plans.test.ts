@@ -375,3 +375,19 @@ describe('more sports internships', () => {
     expect(await db.tasks.get('task-mlb-intern-2027')).toBeDefined();
   });
 });
+
+describe('one-hour workouts', () => {
+  it('shortens morning workouts to an hour and renames the old upper workout, once', async () => {
+    const { migrateMorningWorkouts } = await import('../src/lib/seed');
+    for (const t of [db.routines, db.meta]) await t.clear();
+    const r = (id: string, name: string, extra = {}) => ({ id, name, days: ['Mon'], start_min: 330, end_min: 420, calendar: 'workout', active: true, ...extra });
+    await db.routines.bulkPut([r('u', 'Upper Workout + Swim'), r('l', 'Lower Workout'), r('eve', 'Evening run', { start_min: 1080, end_min: 1170 })] as never);
+    await migrateMorningWorkouts();
+    expect(await db.routines.get('u')).toMatchObject({ name: 'Upper Workout + Intervals', start_min: 330, end_min: 390 });
+    expect(await db.routines.get('l')).toMatchObject({ name: 'Lower Workout', end_min: 390 });
+    expect((await db.routines.get('eve'))?.end_min).toBe(1170);
+    await db.routines.update('u', { end_min: 420 } as never);
+    await migrateMorningWorkouts();
+    expect((await db.routines.get('u'))?.end_min).toBe(420);
+  });
+});

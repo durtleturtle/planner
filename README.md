@@ -95,6 +95,12 @@ Everything is changed inside the app; nothing needs code or AI.
 - **Class days** (Planner rules › Class days): a commute in so you're seated a few minutes early, 10 minutes to walk
   after each class, light work only in gaps between classes shorter than 2.5 hours, the commute home right after the last
   class, then 30 minutes to decompress. Days without class get no commute; add one as an event if you go in.
+- **Mornings** (Planner rules › Mornings): the workout (one hour; upper with intervals Mon/Wed/Fri, lower Tue/Thu/Sat),
+  Get ready and Breakfast run at the same time Monday–Saturday, timed backward from the quarter's earliest class
+  (08:00 → workout 06:00–07:00, get ready, breakfast, leave 07:35). Only each routine's length counts. On class days the
+  commute in follows breakfast, so you leave at the same time every day (or switch to *Just before class*). Between
+  quarters the next quarter's times are used; with no classes entered, the routines' own times.
+- **What's next** (Today › List only): what's on now with the time left, and the next thing with how long until it.
 - **Breaks** (Planner rules › Breaks): 10 minutes between blocks, and 15 minutes after 2 hours of hard work in a row.
 - **Meals** stay in their window, but on a packed day (classes until 7) they can slide up to an hour so they're never
   dropped.

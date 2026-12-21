@@ -377,6 +377,15 @@ export interface Settings {
     decompressMin: number; // free time after getting home, before any work
     hardGapMin: number; // gaps between classes shorter than this get light work only
   };
+  // Mornings: workout, getting ready and breakfast at the same time Monday–Saturday,
+  // timed backward from the quarter's earliest class (only each routine's length counts).
+  morning: {
+    enabled: boolean;
+    /** Routine ids in order, first to last; routines in one slot run on different days. Empty = workouts, Get ready, breakfast. */
+    slots: string[][];
+    /** Class days: commute in straight after breakfast, so you leave at the same time every day. */
+    commuteSameTime: boolean;
+  };
   // Days you've taken off: no work is planned on them.
   daysOff: ISODate[];
   // In a crunch, may hard work go before noon? (Off: you're warned instead.)

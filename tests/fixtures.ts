@@ -40,7 +40,8 @@ export function snapshot(tasks: Task[], extra: Partial<Snapshot> = {}): Snapshot
     routines: DEFAULT_ROUTINES,
     commitments: [],
     plans: [],
-    settings: { id: 'settings', data: DEFAULT_SETTINGS },
+    // Routines at their saved times (tests/morning.test.ts covers timing them from the earliest class).
+    settings: { id: 'settings', data: { ...DEFAULT_SETTINGS, morning: { ...DEFAULT_SETTINGS.morning, enabled: false } } },
     ...extra,
   };
 }

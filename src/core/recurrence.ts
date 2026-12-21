@@ -4,6 +4,7 @@ import type {
 import { addDays, dateRange, daysBetween, startOfWeek, weekday } from './dates';
 import { holidaysBetween } from './holidays';
 import { campusDay, travelBlocks } from './campus';
+import { morningCache } from './morning';
 import { withDefaults } from './defaults';
 
 /** Everything the planner and the calendar need, as plain arrays. */
@@ -209,6 +210,7 @@ export function expand(snap: Snapshot, from: ISODate, to: ISODate): Occurrence[]
 
   // 3b. Class days: commute in, commute home, then time to decompress.
   const st = withDefaults(snap.settings?.data);
+  const morning = morningCache(snap, st);
   if (st.campus.enabled) {
     const byDay = new Map<ISODate, [number, number][]>();
     for (const o of out) {
@@ -219,7 +221,8 @@ export function expand(snap: Snapshot, from: ISODate, to: ISODate): Occurrence[]
     for (const [d, times] of byDay) {
       const cd = campusDay(times);
       if (!cd) continue;
-      for (const b of travelBlocks(cd, st)) {
+      const leave = st.morning.commuteSameTime ? morning(d)?.leave : null;
+      for (const b of travelBlocks(cd, st, leave)) {
         out.push({
           key: `travel:${b.kind}:${d}`,
           title: b.kind === 'in' ? 'Commute to campus' : b.kind === 'home' ? 'Commute home' : 'Decompress',
@@ -245,13 +248,15 @@ export function expand(snap: Snapshot, from: ISODate, to: ISODate): Occurrence[]
       const key = `routine:${r.id}:${d}`;
       const ov = overrides.get(key);
       if (ov?.cancelled) continue;
+      // Morning routines: same time every day, from the quarter's earliest class.
+      const [rs, re] = morning(d)?.times.get(r.id) ?? [r.start_min, r.end_min];
       out.push({
         key,
         title: ov?.title ?? r.name,
         calendar: r.calendar,
         date: d,
-        start_min: ov?.start_min ?? r.start_min,
-        end_min: ov?.end_min ?? r.end_min,
+        start_min: ov?.start_min ?? rs,
+        end_min: ov?.end_min ?? re,
         location: ov?.location ?? r.location,
         notes: ov?.notes,
         area_id: r.area_id,

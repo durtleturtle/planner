@@ -114,6 +114,14 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   tab bar hidden, buttons at the bottom), Quick session (`practice.quickCards`, 5), auto-advance after a right MC answer
   with no `more` (`practice.autoNext`), Pause/Resume saved per step (`wp.practiceSession`, today only). Checked in
   Chrome emulation only (WebKit download is blocked here), not real Safari.
+- Mornings (2026-12-21, `src/core/morning.ts`, `Settings.morning`): workouts (1 h; `migrateMorningWorkouts` shortened
+  his and renamed "Upper Workout + Swim" → "Upper Workout + Intervals"), Get ready and Breakfast are chained backward from
+  the quarter's earliest Mon–Sat class (`termFor`: the term a date is in, else the next, else the last), same time Mon–Sat;
+  `morning.slots` empty = derived (workouts, Get ready, breakfast). `commuteSameTime` (default on, his ask): commute in
+  starts right after breakfast on every class day (`travelBlocks(cd, s, leaveAt)`), else just before class. Expansion only
+  (`expand` step 4); fixtures turn it off so older tests keep saved times. Workout plan he agreed to (bands, pull-up bar,
+  25 lb vest): upper Mon/Wed/Fri ending with 10–15 min intervals, lower Tue/Thu/Sat, Sunday off; daily swim/run dropped.
+- Today › List: "What's next" card (`whats-next`, today only, not in Timeline): current items with time left + next.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

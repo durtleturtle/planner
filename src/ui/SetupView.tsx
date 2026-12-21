@@ -10,6 +10,7 @@ import {
   type ProjectFocus, type Routine, type RoutineCalendar, type Settings, type Size, type Term, type TimeOfDay, type Workload,
 } from '../core/types';
 import { FOCUS_LABEL, lowestFirst } from '../core/planner';
+import { morningSlots, morningTimes } from '../core/morning';
 import { getConnection, hasCloud, saveConnection } from '../lib/config';
 import { db, getMeta, TABLES, tableOf } from '../lib/db';
 import { enablePush, pushEnabledHere, pushSupport } from '../lib/push';
@@ -393,7 +394,10 @@ const ROUTINE_CALS: RoutineCalendar[] = ['workout', 'meal', 'club', 'personal', 
 
 function RoutinesPanel({ snap }: { snap: Snapshot }) {
   const [edit, setEdit] = useState<Routine | null>(null);
-  const list = snap.routines.slice().sort((a, b) => a.start_min - b.start_min);
+  const st = withDefaults(snap.settings?.data);
+  const timed = morningTimes(snap, st, appNow(st.timezone).date)?.times ?? new Map<string, [number, number]>();
+  const startOf = (r: Routine) => timed.get(r.id)?.[0] ?? r.start_min;
+  const list = snap.routines.slice().sort((a, b) => startOf(a) - startOf(b));
   return (
     <div>
       <PanelHead title="Routines" action={
@@ -414,7 +418,9 @@ function RoutinesPanel({ snap }: { snap: Snapshot }) {
                 {r.days.length === 7 ? 'Every day' : r.days.join(' ')} ·{' '}
                 {r.flexible
                   ? `${r.duration_min} min between ${fmtTime(r.start_min, true)} and ${fmtTime(r.end_min, true)}`
-                  : `${fmtTime(r.start_min, true)}–${fmtTime(r.end_min, true)}`}
+                  : timed.has(r.id)
+                    ? `${fmtTime(timed.get(r.id)![0], true)}–${fmtTime(timed.get(r.id)![1], true)} (from your earliest class)`
+                    : `${fmtTime(r.start_min, true)}–${fmtTime(r.end_min, true)}`}
                 {r.location ? ` · ${r.location}` : ''}
               </div>
             </div>
@@ -463,6 +469,12 @@ function RoutineSheet({ snap, routine, onClose }: { snap: Snapshot; routine: Rou
         </Field>
         <Field label="Location"><input type="text" value={r.location ?? ''} onChange={(e) => set({ location: e.target.value })} /></Field>
       </div>
+      {morningTimes(snap, withDefaults(snap.settings?.data), appNow().date)?.times.has(routine.id) && (
+        <div className="callout info small">
+          A morning routine: it runs at the same time every day, timed from your earliest class (Setup › Planner rules ›
+          Mornings). Only its length counts: {fmtDuration(Math.max(0, r.end_min - r.start_min))}.
+        </div>
+      )}
       <DayPicker value={r.days} onChange={(days) => set({ days })} />
       <label className="row small" style={{ fontWeight: 600 }}>
         <Check on={!!r.flexible} onClick={() => set({ flexible: !r.flexible, duration_min: r.duration_min ?? 40, preferred_min: r.preferred_min ?? r.start_min })} />
@@ -712,6 +724,9 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
   const setF = (p: Partial<Settings['formula']>) => setSt((x) => ({ ...x, formula: { ...x.formula, ...p } }));
   const setC = (p: Partial<Settings['campus']>) => setSt((x) => ({ ...x, campus: { ...x.campus, ...p } }));
   const setFo = (p: Partial<Settings['focus']>) => setSt((x) => ({ ...x, focus: { ...x.focus, ...p } }));
+  const setM = (p: Partial<Settings['morning']>) => setSt((x) => ({ ...x, morning: { ...x.morning, ...p } }));
+  const mt = morningTimes(snap, st, appNow(st.timezone).date);
+  const mSlots = morningSlots(st, snap.routines);
   const fnum = (v: number, fn: (n: number) => void, step: number) => (
     <input type="number" step={step} min={0} value={v} onChange={(e) => fn(Number(e.target.value))} />
   );
@@ -776,6 +791,39 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
             {fnum(st.campus.hardGapMin, (n) => setC({ hardGapMin: n }), 15)}
           </Field>
         </div>
+      </div>
+
+      <div className="card col">
+        <h3>Mornings</h3>
+        <div className="small muted">
+          Your morning routines at the same time every day they run, timed backward from the quarter's earliest class so
+          that day still works: {mSlots.map((x) => [...new Set(x.map((r) => r.name))].join(' / ')).join(', then ') || 'no morning routines yet'}
+          {st.campus.enabled && st.campus.commuteMin > 0 ? ', then the commute' : ''}. Only each routine's length counts
+          (change it in Routines).
+        </div>
+        <div className="fields">
+          <Field label="Same time every morning">
+            <Seg<string> value={st.morning.enabled ? 'on' : 'off'} onChange={(v) => setM({ enabled: v === 'on' })}
+              options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+          </Field>
+          <Field label="On class days, leave" hint="Right after breakfast: same time every day, early on days with later classes">
+            <Seg<string> value={st.morning.commuteSameTime ? 'same' : 'late'} onChange={(v) => setM({ commuteSameTime: v === 'same' })}
+              options={[{ value: 'same', label: 'After breakfast' }, { value: 'late', label: 'Just before class' }]} />
+          </Field>
+        </div>
+        {st.morning.enabled && (mt ? (
+          <div className="small">
+            <div className="muted">{mt.term.name}: earliest class {mt.earliest.day} {fmtTime(mt.earliest.start, true)}</div>
+            {mt.slots.map((x) => (
+              <div key={x.names.join()}>{fmtTime(x.start, true)}–{fmtTime(x.end, true)} · {x.names.join(' / ')}</div>
+            ))}
+            {st.campus.enabled && st.campus.commuteMin > 0 && (
+              <div>{fmtTime(mt.leave, true)}–{fmtTime(mt.leave + st.campus.commuteMin, true)} · Commute to campus (class days)</div>
+            )}
+          </div>
+        ) : (
+          <div className="small muted">No classes found for this quarter yet, so the times in Routines are used.</div>
+        ))}
       </div>
 
       <div className="card col">

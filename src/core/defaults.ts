@@ -91,6 +91,11 @@ export const DEFAULT_SETTINGS: Settings = {
     decompressMin: 30,
     hardGapMin: 150,
   },
+  morning: {
+    enabled: true,
+    slots: [],
+    commuteSameTime: true,
+  },
   focus: {
     longBreakAfterMin: 120,
     longBreakMin: 15,
@@ -121,6 +126,7 @@ export function withDefaults(s: Partial<Settings> | null | undefined): Settings 
     formula: { ...d.formula, ...(s.formula ?? {}) },
     practice: { ...d.practice, ...(s.practice ?? {}) },
     campus: { ...d.campus, ...(s.campus ?? {}) },
+    morning: { ...d.morning, ...(s.morning ?? {}) },
     focus: { ...d.focus, ...(s.focus ?? {}) },
     menubar: { ...d.menubar, ...(s.menubar ?? {}) },
   };
@@ -194,10 +200,12 @@ const t = (h: number, m = 0) => h * 60 + m;
 
 export const DEFAULT_ROUTINES: Routine[] = [
   {
+    // Morning routines (workouts, Get ready, Breakfast) are timed each quarter from the
+    // earliest class (Setup › Class days › Mornings); only their length counts then.
     id: sid('routine:upper'),
-    name: 'Upper Workout + Swim',
+    name: 'Upper Workout + Intervals',
     days: ['Mon', 'Wed', 'Fri'],
-    start_min: t(5, 30),
+    start_min: t(6),
     end_min: t(7),
     calendar: 'workout',
     area_id: AREA_IDS.health,
@@ -207,7 +215,7 @@ export const DEFAULT_ROUTINES: Routine[] = [
     id: sid('routine:lower'),
     name: 'Lower Workout',
     days: ['Tue', 'Thu', 'Sat'],
-    start_min: t(5, 30),
+    start_min: t(6),
     end_min: t(7),
     calendar: 'workout',
     area_id: AREA_IDS.health,

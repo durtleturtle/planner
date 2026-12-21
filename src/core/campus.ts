@@ -22,12 +22,14 @@ export function campusDay(classTimes: Interval[]): CampusDay | null {
 }
 
 /** Commute in, commute home and decompress time, as fixed blocks. */
-export function travelBlocks(cd: CampusDay, s: Settings): { kind: 'in' | 'home' | 'decompress'; start: number; end: number }[] {
+export function travelBlocks(cd: CampusDay, s: Settings, leaveAt?: number | null): { kind: 'in' | 'home' | 'decompress'; start: number; end: number }[] {
   const c = s.campus;
   const inEnd = cd.first - c.arriveEarlyMin;
   const out: { kind: 'in' | 'home' | 'decompress'; start: number; end: number }[] = [];
   if (c.commuteMin > 0) {
-    out.push({ kind: 'in', start: inEnd - c.commuteMin, end: inEnd });
+    // Leave at your usual time (straight after breakfast) when that still gets you there early enough.
+    const start = leaveAt != null && leaveAt + c.commuteMin <= inEnd ? leaveAt : inEnd - c.commuteMin;
+    out.push({ kind: 'in', start, end: start + c.commuteMin });
     out.push({ kind: 'home', start: cd.last, end: cd.last + c.commuteMin });
   }
   if (c.decompressMin > 0) {

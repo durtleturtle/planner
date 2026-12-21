@@ -148,8 +148,41 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     return snap.tasks.filter((t) => ids.has(t.id));
   }, [workBlocks, dueThatDay, snap.tasks]);
 
+  // What's happening now and what's next (list view, today only).
+  const byStart = [...timed].sort((a, b) => a.start_min! - b.start_min! || a.end_min! - b.end_min!);
+  const nowItems = isToday ? byStart.filter((o) => o.start_min! <= now.minute && o.end_min! > now.minute && !o.done) : [];
+  const nextAt = isToday ? byStart.find((o) => o.start_min! > now.minute)?.start_min : undefined;
+  const nextItems = nextAt == null ? [] : byStart.filter((o) => o.start_min === nextAt);
+  const whatsNext = isToday && (
+    <div className="card whats-next">
+      <h3 style={{ marginBottom: 6 }}>What's next</h3>
+      {nowItems.length === 0 && nextItems.length === 0 && <div className="small muted">Nothing else today.</div>}
+      {[...nowItems.map((o) => ['now', o] as const), ...nextItems.map((o) => ['next', o] as const)].map(([when, o]) => (
+        <div key={`${when}:${o.key}`} className={`ag ${calClass(o.calendar)}${idClass(ids.colorOf(o))}`}
+          role="button" tabIndex={0} onClick={() => onOpenOcc(o)} onKeyDown={(e) => e.key === 'Enter' && onOpenOcc(o)}>
+          <span className="bar" />
+          <span className="time">
+            {when === 'now' ? 'Now' : fmtTime(o.start_min!, true)}
+            <div className="tiny" style={{ fontWeight: 500 }}>
+              {when === 'now' ? `${fmtDuration(o.end_min! - now.minute)} left` : `in ${fmtDuration(o.start_min! - now.minute)}`}
+            </div>
+          </span>
+          <span className="grow" style={{ minWidth: 0 }}>
+            <div className="title clamp2"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></div>
+            <div className="small ellipsis" style={{ opacity: 0.8 }}>
+              {when === 'now' ? `Until ${fmtTime(o.end_min!, true)}` : nowItems.length ? 'Up next' : 'Nothing on right now'}
+              {o.location && o.location !== o.tag ? ` · ${o.location}` : ''}
+            </div>
+          </span>
+          {o.calendar === 'work' && <Check on={!!o.done} round onClick={() => toggleBlock(o)} label="Mark block done" />}
+        </div>
+      ))}
+    </div>
+  );
+
   const agenda = (
     <div className="agenda">
+      {whatsNext}
       {allDay.map((o) => (
         <button key={o.key} className={`ag ${calClass(o.calendar)}`} onClick={() => onOpenOcc(o)}>
           <span className="bar" />

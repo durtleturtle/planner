@@ -44,12 +44,13 @@ export async function migrateDefaults(): Promise<void> {
   await migrateNflCareerPlan();
   await migrateSportsInternships();
   await migratePracticeProjects();
+  await migrateMorningWorkouts();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
   // Old default → new default for the morning routine (Dec 2026).
   const moves: [string, [number, number]][] = [
-    ['Upper Workout + Swim', [t(6), t(7, 30)]],
+    ['Upper Workout + Intervals', [t(6), t(7, 30)]],
     ['Lower Workout', [t(6), t(7, 30)]],
     ['Breakfast', [t(7, 30), t(8)]],
   ];
@@ -535,4 +536,22 @@ export async function migratePracticeProjects(today: ISODate = nowIn('America/Lo
   }
   if (add.length) await save('commitments', add, true);
   await setMeta('migrated:practice-projects-v1', true);
+}
+
+/**
+ * Dec 2026: one-hour workouts (Upper Monday/Wednesday/Friday with intervals at
+ * the end, Lower Tuesday/Thursday/Saturday), timed with Get ready and Breakfast
+ * from the earliest class (Setup › Class days › Mornings). Workouts keep their
+ * start time here; only the length changes. Runs once.
+ */
+export async function migrateMorningWorkouts(): Promise<void> {
+  if (await getMeta<boolean>('migrated:morning-workouts-v1', false)) return;
+  const workouts = (await db.routines.toArray()).filter((r) => !r.deleted && r.calendar === 'workout' && !r.flexible && r.start_min < 12 * 60);
+  const writes: Routine[] = workouts.map((r) => ({
+    ...r,
+    end_min: r.start_min + 60,
+    name: r.name === 'Upper Workout + Swim' ? 'Upper Workout + Intervals' : r.name,
+  }));
+  if (writes.length) await save('routines', writes, true);
+  await setMeta('migrated:morning-workouts-v1', true);
 }
