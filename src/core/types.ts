@@ -388,6 +388,8 @@ export interface Settings {
   };
   // Days you've taken off: no work is planned on them.
   daysOff: ISODate[];
+  /** One-time changes already made to your data (synced, so only one device makes them). */
+  applied?: string[];
   // In a crunch, may hard work go before noon? (Off: you're warned instead.)
   crunchHardMorning: boolean;
   // Long breaks

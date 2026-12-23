@@ -9,6 +9,8 @@ import { undoable } from '../lib/undo';
 import { patch, save } from '../lib/repo';
 import { SETTINGS_ID } from '../lib/seed';
 import { syncNow } from '../lib/sync';
+import { refreshAll } from '../lib/refresh';
+import { liveSummary } from '../core/freshen';
 import { calClass, Check, courseLabel, Icon, idClass, Seg, Sheet, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
 import { setDone } from './TaskSheet';
 import { nextSteps, toggleStep } from './GoalsView';
@@ -43,9 +45,14 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const noClass = useMemo(() => noClassDays(snap, date, date).get(date), [snap, date]);
   const timed = occ.filter((o) => o.start_min != null);
   const allDay = occ.filter((o) => o.start_min == null);
-  const plan = snap.plans.find((p) => p.date === date);
+  // Warnings about tasks you've deleted, finished or moved drop out right away.
+  const livePlan = (d: ISODate) => {
+    const p = snap.plans.find((x) => x.date === d && !x.deleted);
+    return p && { ...p, summary: liveSummary(p.summary, snap) };
+  };
+  const plan = livePlan(date);
   // After tonight's plan (22:00), its warnings replace this morning's: they're newer.
-  const tonightPlan = date === now.date && now.minute >= s.planAt ? snap.plans.find((p) => p.date === addDays(date, 1) && !p.deleted) : undefined;
+  const tonightPlan = date === now.date && now.minute >= s.planAt ? livePlan(addDays(date, 1)) : undefined;
   const riskPlan = tonightPlan ?? plan;
   const habitIds = useMemo(() => habitBlockIds(snap.events, snap.commitments), [snap.events, snap.commitments]);
   const dueThatDay = snap.tasks.filter((t) => t.due_date === date);
@@ -110,6 +117,16 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     try {
       await undoable(`Re-planned ${relDay(date, now.date).toLowerCase()}`, () => runPlanner(date));
       void syncNow();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refresh() {
+    setBusy(true);
+    try {
+      const st = await refreshAll();
+      if (st.kind === 'offline' || st.kind === 'error') toast("Refreshed here, but it couldn't sync", { alone: true });
     } finally {
       setBusy(false);
     }
@@ -545,6 +562,8 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         <Seg value={String(offset)} onChange={(v) => setOffset(Number(v))}
           options={[{ value: '0', label: 'Today' }, { value: '1', label: 'Tomorrow' }]} />
         <div className="row" style={{ gap: 2 }}>
+          <button className="btn icon ghost" aria-label="Refresh" disabled={busy} onClick={() => void refresh()}
+            title="Refresh: sync, clear leftovers from anything you deleted, and work out the warnings again"><Icon name="sync" /></button>
           <button className="btn icon ghost" aria-label="Previous day" onClick={() => setOffset(offset - 1)}><Icon name="left" /></button>
           <button className="btn icon ghost" aria-label="Next day" onClick={() => setOffset(offset + 1)}><Icon name="right" /></button>
         </div>

@@ -12,6 +12,7 @@ import { setClock24 } from './core/dates';
 import { onLocalChange } from './lib/repo';
 import { migrateDefaults, seedIfEmpty } from './lib/seed';
 import { currentUserId } from './lib/supabase';
+import { applyWinterBreak } from './lib/vacation';
 import { getSyncState, onSyncState, syncNow, type SyncState } from './lib/sync';
 import { CalendarView } from './ui/CalendarView';
 import { Icon, IdColorProvider, ToastHost } from './ui/common';
@@ -48,6 +49,7 @@ async function boot() {
   }
   const fresh = await seedIfEmpty();
   if (!fresh) await migrateDefaults();
+  if (!fresh && !isTestDrive) await applyWinterBreak();
   const planned = await autoPlan();
   if (planned || hasCloud()) void syncNow();
 }

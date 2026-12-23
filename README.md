@@ -88,6 +88,9 @@ Everything is changed inside the app; nothing needs code or AI.
   Career & Law → Career, the rest → Personal). A new goal starts in the area of the filter you're on.
 - **New task** (Tasks): a form with every option. The quick-add line's **Show the full key** lists what it understands.
 - **Outline length** (Planner rules › Display): the calendar's faded outline reaches 1, 2, 4 (default) or 6 weeks ahead.
+- **Refresh** (the circular arrows on Today): syncs, removes blocks left by deleted or finished tasks, works out every
+  warning again and rebuilds tomorrow's plan if it's already made. Today's blocks stay where they are (use **Re-plan**
+  to change those). A warning about a task you delete, finish or re-date goes away by itself right away.
 - **Take today off** (Today): no work that day; it spreads over the coming days.
 - **Cheat sheet**: [`docs/planner-cheat-sheet.pdf`](docs/planner-cheat-sheet.pdf) (source: [`docs/cheatsheet.html`](docs/cheatsheet.html)) explains every rule and where to change it. Update it
   with each change and print it to PDF.

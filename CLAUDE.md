@@ -125,3 +125,9 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).
+- Refresh and live warnings (2026-12-22): warnings come from the saved plan, so they outlived deleted tasks. `liveSummary`
+  (`src/core/freshen.ts`) drops ones about deleted/done/re-dated tasks on display; the Refresh button on Today
+  (`src/lib/refresh.ts`) syncs, removes leftover blocks, recomputes today's warnings without moving its blocks, rebuilds tomorrow.
+- Winter break (2026-12-22, `src/lib/vacation.ts`): 23–27 Dec 2026 are days off and tasks due 22–27 Dec moved to 28 Dec (old
+  date in notes), except the NFL internship (real deadline). Runs once across devices: mark in `Settings.applied`. Safe to
+  delete the file after 28 Dec.
