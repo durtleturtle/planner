@@ -136,8 +136,8 @@ async function apply(e: Entry): Promise<RowState[]> {
       const cur = (await t.get(r.id)) as Row | undefined;
       current.unshift({ table: r.table, id: r.id, before: copy(cur) });
       const at = Date.now();
-      if (r.before) await t.put({ ...r.before, _dirty: 1, _local_at: at } as never);
-      else if (cur && !cur.deleted) await t.put({ ...cur, deleted: true, _dirty: 1, _local_at: at } as never);
+      if (r.before) await t.put({ ...r.before, _dirty: 1, _local_at: at, _only: undefined } as never);
+      else if (cur && !cur.deleted) await t.put({ ...cur, deleted: true, _dirty: 1, _local_at: at, _only: undefined } as never);
     }
   } finally {
     applying--;

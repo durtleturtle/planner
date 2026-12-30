@@ -1324,7 +1324,7 @@ function BackupPanel() {
   const toast = useToast();
   async function exportAll() {
     const out: Record<string, unknown[]> = {};
-    for (const t of TABLES) out[t] = (await tableOf(t).toArray()).filter((r) => !r.deleted).map(({ _dirty, _local_at, ...r }) => { void _dirty; void _local_at; return r; });
+    for (const t of TABLES) out[t] = (await tableOf(t).toArray()).filter((r) => !r.deleted).map(({ _dirty, _local_at, _only, ...r }) => { void _dirty; void _local_at; void _only; return r; });
     const blob = new Blob([JSON.stringify({ app: 'winter-planner', version: 1, exported: new Date().toISOString(), data: out }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

@@ -104,24 +104,22 @@ async function runNight(
     const { error } = await db.from('events').update({ deleted: true }).in('id', result.removeIds);
     if (error) throw new Error(error.message);
   }
+  // New tasks (exam reviews) go up whole; for the rest only the planner's two fields change, so a
+  // task you edited or deleted on a device while this ran keeps your change.
   const isNew = new Set(result.newTasks.map((t) => t.id));
-  const allTasks = [...snap.tasks, ...result.newTasks];
-  const changedTasks = result.taskUpdates
-    .map((u) => {
-      const t = allTasks.find((x) => x.id === u.id)!;
-      return isNew.has(u.id) || (t.predicted_min ?? null) !== u.predicted_min || (t.do_date ?? null) !== u.do_date
-        ? { ...t, predicted_min: u.predicted_min, do_date: u.do_date }
-        : null;
-    })
-    .filter(Boolean) as object[];
-  const updated = new Set(result.taskUpdates.map((u) => u.id));
-  // A task deleted on a device while this run was planning stays deleted.
-  const ids = (changedTasks as { id: string }[]).map((t) => t.id);
-  const { data: goneRows } = ids.length
-    ? await db.from('tasks').select('id').eq('deleted', true).in('id', ids)
-    : { data: [] as { id: string }[] };
-  const gone = new Set((goneRows ?? []).map((r: { id: string }) => r.id));
-  await upsert('tasks', userId, [...(changedTasks as { id: string }[]).filter((t) => !gone.has(t.id)), ...result.newTasks.filter((t) => !updated.has(t.id))]);
+  const changed = result.taskUpdates.filter((u) => {
+    if (isNew.has(u.id)) return false;
+    const t = snap.tasks.find((x) => x.id === u.id);
+    return !!t && ((t.predicted_min ?? null) !== u.predicted_min || (t.do_date ?? null) !== u.do_date);
+  });
+  for (let i = 0; i < changed.length; i += 10) {
+    const results = await Promise.all(changed.slice(i, i + 10).map((u) =>
+      db.from('tasks').update({ predicted_min: u.predicted_min, do_date: u.do_date }).eq('id', u.id)));
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw new Error(`tasks: ${failed.error.message}`);
+  }
+  const upd = new Map(result.taskUpdates.map((u) => [u.id, u]));
+  await upsert('tasks', userId, result.newTasks.map((t) => ({ ...t, predicted_min: upd.get(t.id)?.predicted_min ?? null, do_date: upd.get(t.id)?.do_date ?? null })));
 
   const plan: Plan = { ...result.plan, notified_night: existing?.notified_night ?? false, notified_morning: existing?.notified_morning ?? false };
   const sum = result.plan.summary;

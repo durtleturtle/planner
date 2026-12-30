@@ -1,4 +1,5 @@
 import { db, setMeta, tableOf, type TableName } from './db';
+import { remember } from './recent';
 import { captureBefore } from './undo';
 
 type Listener = () => void;
@@ -25,7 +26,9 @@ export async function save<T extends { id: string }>(table: TableName, rows: T |
   if (!list.length) return;
   await captureBefore(table, list.map((r) => r.id), byPlanner);
   const now = Date.now();
-  await tableOf(table).bulkPut(list.map((r) => ({ ...r, _dirty: 1, _local_at: now })));
+  const out = list.map((r) => ({ ...r, _dirty: 1 as const, _local_at: now, _only: undefined }));
+  await tableOf(table).bulkPut(out);
+  remember(table, out, byPlanner);
   changed(byPlanner);
 }
 
@@ -35,7 +38,12 @@ export async function patch(table: TableName, id: string, fields: Record<string,
   const cur = await t.get(id);
   if (!cur) return;
   await captureBefore(table, [id], byPlanner);
-  await t.put({ ...cur, ...fields, _dirty: 1, _local_at: Date.now() });
+  // The planner's own patch (planned date, estimate) of a row with nothing else waiting is sent on its own,
+  // so it can never overwrite a change you made on another device.
+  const only = byPlanner && (!cur._dirty || cur._only) ? [...new Set([...(cur._only ?? []), ...Object.keys(fields)])] : undefined;
+  const row = { ...cur, ...fields, _dirty: 1 as const, _local_at: Date.now(), _only: only };
+  await t.put(row);
+  remember(table, [row], byPlanner);
   changed(byPlanner);
 }
 
@@ -49,7 +57,11 @@ export async function remove(table: TableName, ids: string | string[], byPlanner
   await db.transaction('rw', t, async () => {
     for (const id of list) {
       const cur = await t.get(id);
-      if (cur) await t.put({ ...cur, deleted: true, _dirty: 1, _local_at: now });
+      if (cur) {
+        const row = { ...cur, deleted: true, _dirty: 1 as const, _local_at: now, _only: undefined };
+        await t.put(row);
+        remember(table, [row], byPlanner);
+      }
     }
   });
   changed(byPlanner);

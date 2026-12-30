@@ -1,4 +1,5 @@
 import { db, getMeta, OPTIONAL_TABLES, setMeta, tableOf, TABLES, type TableName } from './db';
+import { flushRecent, sentUpTo } from './recent';
 import { currentUserId, sb } from './supabase';
 
 export type SyncState =
@@ -22,11 +23,28 @@ function set(s: SyncState) {
 }
 
 const strip = (row: Record<string, unknown>) => {
-  const { _dirty, _local_at, ...rest } = row;
+  const { _dirty, _local_at, _only, ...rest } = row;
   void _dirty;
   void _local_at;
+  void _only;
   return rest;
 };
+
+type ServerRow = Record<string, unknown> & { id: string; updated_at: string; deleted?: boolean; user_id?: string };
+type Dirty = { id: string; _local_at?: number; deleted?: boolean };
+
+/** Rows sent: clean (or, for a delivered deletion, gone), unless they changed again meanwhile. */
+async function markSent(t: ReturnType<typeof tableOf>, rows: Dirty[]): Promise<void> {
+  await db.transaction('rw', t, async () => {
+    for (const r of rows) {
+      const cur = await t.get(r.id);
+      if (cur && cur._local_at === r._local_at) {
+        if (cur.deleted) await t.delete(r.id); // tombstone delivered
+        else await t.update(r.id, { _dirty: 0, _only: undefined });
+      }
+    }
+  });
+}
 
 /**
  * A local row as the server should store it. `deleted` is always sent: a row
@@ -64,6 +82,7 @@ async function doSync(only?: readonly TableName[]): Promise<SyncState> {
     return state;
   }
   set({ kind: 'syncing' });
+  const startedAt = Date.now();
   try {
     for (const name of only ?? TABLES) {
       try {
@@ -75,6 +94,7 @@ async function doSync(only?: readonly TableName[]): Promise<SyncState> {
         else throw e;
       }
     }
+    sentUpTo(startedAt);
     set({ kind: 'ok', at: Date.now() });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
@@ -89,45 +109,58 @@ export const isMissingTable = (e: unknown) =>
 
 async function syncTable(client: NonNullable<ReturnType<typeof sb>>, uid: string, name: TableName): Promise<void> {
   const t = tableOf(name);
-  // Push
+  // Push. The newest change wins, wherever it was made: a change waiting here is sent only if
+  // it's newer than the server's copy (often the server's is newer because this device was
+  // asleep with something unsent). The planner's own small updates (planned date, estimate)
+  // are sent as just those fields, so they never undo something you changed elsewhere.
   let dirty = await t.where('_dirty').equals(1).toArray();
-  // Deleted on another device after this one last changed it: the deletion wins. Otherwise an
-  // older change here (often the planner's own, waiting while the app was asleep) would bring it back.
-  const live = dirty.filter((r) => !r.deleted);
-  const gone = new Set<string>();
-  for (let i = 0; i < live.length; i += 100) {
-    const chunk = live.slice(i, i + 100);
-    const { data, error } = await client.from(name).select('id,updated_at').eq('deleted', true).in('id', chunk.map((r) => r.id));
+  const serverRows = new Map<string, ServerRow>();
+  for (let i = 0; i < dirty.length; i += 100) {
+    const ids = dirty.slice(i, i + 100).map((r) => r.id);
+    const { data, error } = await client.from(name).select('*').in('id', ids);
     if (error) throw new Error(`${name}: ${error.message}`);
-    for (const row of (data ?? []) as { id: string; updated_at: string }[]) {
-      const local = chunk.find((r) => r.id === row.id);
-      if (local && Date.parse(row.updated_at) > (local._local_at ?? 0)) gone.add(row.id);
-    }
+    for (const row of (data ?? []) as ServerRow[]) serverRows.set(row.id, row);
   }
-  if (gone.size) {
+  const takeServer: { local: (typeof dirty)[number]; server: ServerRow }[] = [];
+  const partial: (typeof dirty)[number][] = [];
+  const full: (typeof dirty)[number][] = [];
+  for (const r of dirty) {
+    const srv = serverRows.get(r.id);
+    if (!srv) full.push(r);
+    else if (r._only?.length && !r.deleted) (srv.deleted ? takeServer.push({ local: r, server: srv }) : partial.push(r));
+    else if (Date.parse(srv.updated_at) > (r._local_at ?? 0)) takeServer.push({ local: r, server: srv });
+    else full.push(r);
+  }
+  if (takeServer.length) {
     await db.transaction('rw', t, async () => {
-      for (const r of dirty.filter((x) => gone.has(x.id))) {
-        const cur = await t.get(r.id);
-        if (cur && cur._local_at === r._local_at) await t.delete(r.id);
+      for (const { local, server } of takeServer) {
+        const cur = await t.get(local.id);
+        if (!cur || cur._local_at !== local._local_at) continue; // changed again meanwhile: next sync
+        const { user_id, ...rest } = server;
+        void user_id;
+        if (server.deleted) await t.delete(local.id);
+        else await t.put({ ...rest, _dirty: 0 } as never);
       }
     });
-    dirty = dirty.filter((r) => !gone.has(r.id));
   }
-  for (let i = 0; i < dirty.length; i += 200) {
-    const chunk = dirty.slice(i, i + 200);
+  // Planner-only updates: just their fields, a few at a time.
+  for (let i = 0; i < partial.length; i += 10) {
+    const chunk = partial.slice(i, i + 10);
+    const results = await Promise.all(chunk.map((r) => {
+      const fields = Object.fromEntries((r._only as string[]).map((k: string) => [k, (r as Record<string, unknown>)[k] ?? null]));
+      return client.from(name).update(fields).eq('id', r.id);
+    }));
+    const failed = results.find((x) => x.error);
+    if (failed?.error) throw new Error(`${name}: ${failed.error.message}`);
+    await markSent(t, chunk);
+  }
+  for (let i = 0; i < full.length; i += 200) {
+    const chunk = full.slice(i, i + 200);
     const { error } = await client
       .from(name)
       .upsert(chunk.map((r) => toServerRow(r, uid)), { onConflict: 'id' });
     if (error) throw new Error(`${name}: ${error.message}`);
-    await db.transaction('rw', t, async () => {
-      for (const r of chunk) {
-        const cur = await t.get(r.id);
-        if (cur && cur._local_at === r._local_at) {
-          if (cur.deleted) await t.delete(r.id); // tombstone delivered
-          else await t.update(r.id, { _dirty: 0 });
-        }
-      }
-    });
+    await markSent(t, chunk);
   }
   // Pull
   let cursor = await getMeta<string>(`pull:${name}`, '1970-01-01T00:00:00Z');
@@ -159,4 +192,12 @@ async function syncTable(client: NonNullable<ReturnType<typeof sb>>, uid: string
 /** Forget sync progress (used after signing in to a different account). */
 export async function resetSyncCursors(): Promise<void> {
   for (const name of TABLES) await setMeta(`pull:${name}`, '1970-01-01T00:00:00Z');
+}
+
+/**
+ * The app is being hidden (phone locked, app switched): send your last changes now, in
+ * requests that finish even after iOS pauses the page. The next sync tidies up as usual.
+ */
+export function flushOnHide(): number {
+  return flushRecent(toServerRow);
 }

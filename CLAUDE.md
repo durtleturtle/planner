@@ -138,6 +138,13 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   server which dirty rows are deleted with `updated_at` > `_local_at` and drops them locally instead of pushing
   (tests/sync.test.ts, fake Supabase). nightly.ts skips tasks deleted mid-run. `migrateShortTaskTitles` moved the
   "(…)" details of planner-made tasks (paralegal/NFL/sports) into notes (`splitTitle`), only if untouched.
+- Sync rules (2026-12-29, his ask: "a change on one should affect all"): newest change wins. Push first fetches the
+  server copies of dirty rows: server newer than `_local_at` → take the server's (or its deletion); else upsert. Planner
+  patches (`patch(..., byPlanner)` on a clean row) set `_only` = the fields; those go up as an `update` of just those
+  fields, never a full row. nightly.ts does the same (update predicted_min/do_date only; new review tasks upserted).
+  Locking the phone right after a change: `src/lib/recent.ts` keeps your last 2 minutes of changes in memory;
+  `flushOnHide` (visibilitychange hidden / pagehide, both apps) POSTs them with `fetch(..., { keepalive: true })` using
+  the stored session token. Tests: tests/sync.test.ts (fake Supabase query builder).
 - Today › List: "What's next" card (`whats-next`, today only, not in Timeline): current items with time left + next.
 - Minimal UI (2026-12-29, his answers to a 4-round questionnaire): no tab bar/sidebar; one centered column (640 px) on
   every screen; `src/ui/shell.tsx` has `TopBar` (title, ⋯ `MoreMenu`, ☰), `Drawer`, `AddButton` (+ → `QuickAddSheet`

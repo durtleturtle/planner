@@ -10,7 +10,7 @@ import { useNow } from '../lib/data';
 import { db, type TableName } from '../lib/db';
 import { onLocalChange } from '../lib/repo';
 import { sb } from '../lib/supabase';
-import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
+import { flushOnHide, getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
 import { Field, ToastHost, useToast } from '../ui/common';
 import PracticeView from './PracticeView';
 import { PracticeSettings, SETTINGS_ID } from './PracticeSettings';
@@ -35,15 +35,17 @@ export default function PracticeApp() {
       clearTimeout(timer);
       timer = setTimeout(() => void sync(), 1500);
     });
-    const onVisible = () => document.visibilityState === 'visible' && void sync();
+    const onVisible = () => (document.visibilityState === 'hidden' ? flushOnHide() : void sync());
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onVisible);
+    window.addEventListener('pagehide', flushOnHide);
     const every = setInterval(() => void sync(), 5 * 60_000);
     return () => {
       off();
       offChange();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onVisible);
+      window.removeEventListener('pagehide', flushOnHide);
       clearInterval(every);
     };
   }, []);

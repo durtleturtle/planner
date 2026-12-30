@@ -8,6 +8,7 @@ import type {
 export interface Local {
   _dirty?: 0 | 1; // changed here, not yet uploaded
   _local_at?: number; // when it last changed here (ms)
+  _only?: string[]; // the unsent change is only these planner fields (planned date, estimate): sent alone
 }
 
 export type L<T> = T & Local;

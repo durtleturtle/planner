@@ -13,7 +13,7 @@ import { onLocalChange } from './lib/repo';
 import { migrateDefaults, seedIfEmpty } from './lib/seed';
 import { currentUserId } from './lib/supabase';
 import { applyWinterBreak } from './lib/vacation';
-import { getSyncState, onSyncState, syncNow, type SyncState } from './lib/sync';
+import { flushOnHide, getSyncState, onSyncState, syncNow, type SyncState } from './lib/sync';
 import { CalendarView } from './ui/CalendarView';
 import { IdColorProvider, ToastHost } from './ui/common';
 import { AddButton, Drawer, MenuProvider, useShortcuts } from './ui/shell';
@@ -83,17 +83,21 @@ export default function App() {
     });
     // Catch up whenever the app comes back to the foreground.
     const onVisible = async () => {
+      // Hidden (phone locked right after a change): send it now, before iOS pauses the app.
+      if (document.visibilityState === 'hidden') return void flushOnHide();
       if (document.visibilityState !== 'visible') return;
       await syncNow();
       if (await autoPlan()) void syncNow();
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onVisible);
+    window.addEventListener('pagehide', flushOnHide);
     const every = setInterval(() => void syncNow(), 5 * 60_000);
     return () => {
       window.removeEventListener('hashchange', onHash);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onVisible);
+      window.removeEventListener('pagehide', flushOnHide);
       offSync();
       offFeed();
       offChange();
