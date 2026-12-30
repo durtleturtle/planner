@@ -6,7 +6,7 @@ import { newId } from '../core/ids';
 import type { Snapshot } from '../core/recurrence';
 import type { ISODate, Size, Task, TaskType, Took } from '../core/types';
 import { patch, remove, save } from '../lib/repo';
-import { Check, ClockInput, Field, Icon, Seg, Sheet, TYPE_EMOJI, TYPE_LABEL, useToast } from './common';
+import { Check, ClockInput, Field, Icon, Seg, Sheet, TYPE_LABEL, useToast } from './common';
 
 export function blankTask(p: Partial<Task> = {}): Task {
   return { id: newId(), title: '', type: 'assignment', due_date: null, status: 'todo', ...p };
@@ -86,52 +86,22 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
           <div className="small" style={{ fontWeight: 600 }}>How long did it take compared to the plan?</div>
           <Seg<Took | ''> value={t.took ?? ''} onChange={(v) => set({ took: v || null })}
             options={[{ value: 'less', label: 'Less' }, { value: 'expected', label: 'About right' }, { value: 'more', label: 'More' }]} />
-          <div className="tiny muted">This tunes future estimates for {KIND_LABEL[est.kind].toLowerCase()} work.</div>
         </div>
       )}
 
-      {isNew && (
-        <div className="tiny muted">Only a name and a difficulty are needed. Everything else is optional: the planner estimates the time and picks the days.</div>
-      )}
       <div className="fields">
-        <Field label="Type" hint="Exams/quizzes: spaced reviews · long papers: split into stages">
-          <select value={t.type} onChange={(e) => set({ type: e.target.value as TaskType })}>
-            {(Object.keys(TYPE_LABEL) as TaskType[]).map((k) => <option key={k} value={k}>{TYPE_EMOJI[k]} {TYPE_LABEL[k]}</option>)}
-          </select>
-        </Field>
         <Field label="Course">
           <select value={t.course_id ?? ''} onChange={(e) => set({ course_id: e.target.value || null })}>
             <option value="">None</option>
             {snap.courses.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}
           </select>
         </Field>
-        <Field label="Area">
-          <select value={t.area_id ?? ''} onChange={(e) => set({ area_id: e.target.value || null })}>
-            <option value="">{t.course_id ? 'From course' : 'None'}</option>
-            {snap.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </Field>
         <Field label="Due date">
           <input type="date" value={t.due_date ?? ''} onChange={(e) => set({ due_date: (e.target.value || null) as ISODate | null })} />
         </Field>
-        <Field label="Due time (optional)" hint={`Blank = ${fmtTime(s.defaultDueMin, true)} that day`}>
-          <ClockInput value={t.due_min ?? null} allowEmpty placeholder={`${toHHMM(s.defaultDueMin)} (blank)`}
-            onChange={(m) => set({ due_min: m })} />
-        </Field>
-        <Field label="Don't start before" hint="Optional">
-          <input type="date" value={t.start_date ?? ''} onChange={(e) => set({ start_date: e.target.value || null })} />
-        </Field>
       </div>
 
-      <div className="card soft col" style={{ gap: 12 }}>
-        <div className="row wrap" style={{ gap: 16 }}>
-          <div className="col" style={{ gap: 4 }}>
-            <span className="small muted" style={{ fontWeight: 600 }}>Size</span>
-            <Seg<Size | ''> value={t.size ?? ''} onChange={(v) => set({ size: v || null })}
-              options={sizes.map((z) => ({ value: z, label: z || 'Auto' }))} />
-            <span className="tiny faint">Bigger = finished more days before it's due</span>
-          </div>
-          <div className="col" style={{ gap: 4 }}>
+      <div className="col" style={{ gap: 4 }}>
             <span className="small muted" style={{ fontWeight: 600 }}>
               Difficulty{!t.difficulty && <span style={{ color: 'var(--red, #d33)' }}> · required</span>}
               {!t.difficulty && usual && (
@@ -142,13 +112,41 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
             </span>
             <Seg<string> value={String(t.difficulty ?? '')} onChange={(v) => set({ difficulty: Number(v) as Task['difficulty'] })}
               options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
-            <span className="tiny faint">1 easy · 5 very hard</span>
+      </div>
+
+      <details className="adv">
+        <summary>More</summary>
+      <div className="fields" style={{ marginTop: 8 }}>
+        <Field label="Type" hint="Exams/quizzes: spaced reviews · long papers: split into stages">
+          <select value={t.type} onChange={(e) => set({ type: e.target.value as TaskType })}>
+            {(Object.keys(TYPE_LABEL) as TaskType[]).map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}
+          </select>
+        </Field>
+        <Field label="Area">
+          <select value={t.area_id ?? ''} onChange={(e) => set({ area_id: e.target.value || null })}>
+            <option value="">{t.course_id ? 'From course' : 'None'}</option>
+            {snap.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Due time (optional)" hint={`Blank = ${fmtTime(s.defaultDueMin, true)} that day`}>
+          <ClockInput value={t.due_min ?? null} allowEmpty placeholder={`${toHHMM(s.defaultDueMin)} (blank)`}
+            onChange={(m) => set({ due_min: m })} />
+        </Field>
+        <Field label="Don't start before" hint="Optional">
+          <input type="date" value={t.start_date ?? ''} onChange={(e) => set({ start_date: e.target.value || null })} />
+        </Field>
+      </div>
+      <div className="col" style={{ gap: 12, marginTop: 12 }}>
+        <div className="row wrap" style={{ gap: 16 }}>
+          <div className="col" style={{ gap: 4 }}>
+            <span className="small muted" style={{ fontWeight: 600 }}>Size</span>
+            <Seg<Size | ''> value={t.size ?? ''} onChange={(v) => set({ size: v || null })}
+              options={sizes.map((z) => ({ value: z, label: z || 'Auto' }))} />
           </div>
           <div className="col" style={{ gap: 4 }}>
             <span className="small muted" style={{ fontWeight: 600 }}>Dread</span>
             <Seg<string> value={String(t.dread ?? 1)} onChange={(v) => set({ dread: Number(v) as Task['dread'] })}
               options={['1', '2', '3', '4', '5'].map((d) => ({ value: d, label: d }))} />
-            <span className="tiny faint">1 don't mind · 5 will avoid it</span>
           </div>
         </div>
         <Field label="Project" hint="Its time counts toward the project's weekly minimum">
@@ -205,6 +203,7 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
       <Field label="Notes" wide>
         <textarea value={t.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} placeholder="Instructions, links, rubric…" />
       </Field>
+      </details>
 
       {blocks.length > 0 && (
         <div>

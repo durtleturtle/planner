@@ -5,7 +5,8 @@ import type { Snapshot } from '../core/recurrence';
 import { AREA_IDS } from '../core/defaults';
 import type { Area, Goal, GoalHorizon, GoalStep, ISODate } from '../core/types';
 import { patch, remove, save } from '../lib/repo';
-import { Check, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
+import { Check, Field, Icon, Seg, Sheet, useToast } from './common';
+import { isTouch, SwipeRow, TopBar } from './shell';
 
 const HORIZON: Record<GoalHorizon, { title: string; hint: string }> = {
   short: { title: 'Short-term', hint: 'This quarter or sooner' },
@@ -63,16 +64,15 @@ export async function toggleStep(g: Goal, stepId: string) {
 }
 
 export function GoalsView({ snap, today }: { snap: Snapshot; today: ISODate }) {
-  const wide = useMedia('(min-width: 900px)');
   const goals = snap.goals ?? [];
   const [edit, setEdit] = useState<{ g: Goal; isNew: boolean } | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [filter, setFilterState] = useState<GoalFilter>(readFilter);
   const setFilter = (f: GoalFilter) => {
     setFilterState(f);
     try { localStorage.setItem(FILTER_KEY, f); } catch { /* remembered for this visit only */ }
   };
-  const area = (id?: string | null) => snap.areas.find((a) => a.id === id);
   const shown = (g: Goal) => filter === 'all' || goalCategory(g, snap.areas) === filter;
   const CAT_LABEL: Record<GoalCategory, string> = { academic: 'academic', personal: 'personal', career: 'career' };
 
@@ -89,61 +89,49 @@ export function GoalsView({ snap, today }: { snap: Snapshot; today: ISODate }) {
   const column = (h: GoalHorizon) => {
     const list = goals.filter((g) => g.horizon === h && !g.done && shown(g));
     return (
-      <div className="col" style={{ gap: 10, minWidth: 0 }}>
-        <div className="row">
-          <div className="grow">
-            <h2>{HORIZON[h].title}</h2>
-            <div className="tiny faint">{HORIZON[h].hint}</div>
-          </div>
-          <button className="btn sm" onClick={() => setEdit({ g: newGoal(h), isNew: true })}><Icon name="plus" size={16} />Goal</button>
-        </div>
-        {list.length === 0 && (
-          <div className="card soft small muted">
-            No {HORIZON[h].title.toLowerCase()}{filter !== 'all' ? ` ${CAT_LABEL[filter]}` : ''} goals yet. Break each one into small steps you can check off.
-          </div>
-        )}
-        {list.map((g) => <GoalCard key={g.id} g={g} today={today} areaName={area(g.area_id)?.name}
-          onEdit={() => setEdit({ g, isNew: false })} />)}
-      </div>
+      <section className="sec">
+        <h4>{HORIZON[h].title}</h4>
+        {list.length === 0 && <div className="faint small" style={{ padding: '6px 0' }}>None yet.</div>}
+        {list.map((g) => <GoalRow key={g.id} g={g} today={today} open={openId === g.id}
+          onToggle={() => setOpenId(openId === g.id ? null : g.id)} onEdit={() => setEdit({ g, isNew: false })} />)}
+      </section>
     );
   };
 
   const done = goals.filter((g) => g.done && shown(g)).sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? ''));
+  const FILTERS: [GoalFilter, string][] = [['all', 'everything'], ['academic', 'academic'], ['personal', 'personal'], ['career', 'career']];
 
   return (
     <div className="page-inner">
-      <div className="page-head">
-        <h1 className="grow">Goals</h1>
-        <Seg<GoalFilter> value={filter} onChange={setFilter}
-          options={[{ value: 'all', label: 'Everything' }, { value: 'academic', label: 'Academic' }, { value: 'personal', label: 'Personal' }, { value: 'career', label: 'Career' }]} />
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: wide ? '1fr 1fr' : '1fr', gap: 24, alignItems: 'start' }}>
-        {column('short')}
-        {column('long')}
-      </div>
-      <div className="section-title row" style={{ marginTop: 24 }}>
-        <span className="grow">Achieved · {done.length}</span>
-        <button className="btn sm ghost" onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'}</button>
-      </div>
+      <TopBar title="Goals" sub={filter === 'all' ? undefined : CAT_LABEL[filter as GoalCategory][0].toUpperCase() + CAT_LABEL[filter as GoalCategory].slice(1)} actions={[
+        { label: 'New short-term goal', onClick: () => setEdit({ g: newGoal('short'), isNew: true }) },
+        { label: 'New long-term goal', onClick: () => setEdit({ g: newGoal('long'), isNew: true }) },
+        ...FILTERS.filter(([f]) => f !== filter).map(([f, l], i) => ({ label: `Show ${l}`, onClick: () => setFilter(f), divider: i === 0 })),
+        { label: showDone ? 'Hide achieved' : `Show achieved (${done.length})`, onClick: () => setShowDone(!showDone), divider: true },
+      ]} />
+      {column('short')}
+      {column('long')}
       {showDone && (
-        <div className="list card" style={{ padding: '2px 12px' }}>
+        <section className="sec">
+          <h4>Achieved</h4>
           {done.map((g) => (
-            <button key={g.id} className="item" onClick={() => setEdit({ g, isNew: false })}>
-              <Icon name="check" size={16} />
+            <button key={g.id} className="trow plain" onClick={() => setEdit({ g, isNew: false })}>
               <span className="grow ellipsis">{g.title}</span>
               <span className="tiny faint">{g.done_at ? fmtDay(g.done_at.slice(0, 10)) : ''}</span>
             </button>
           ))}
-          {!done.length && <div className="small muted" style={{ padding: 8 }}>Nothing yet.</div>}
-        </div>
+          {!done.length && <div className="faint small">Nothing yet.</div>}
+        </section>
       )}
       {edit && <GoalSheet snap={snap} goal={edit.g} isNew={edit.isNew} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 
-function GoalCard({ g, today, areaName, onEdit }: { g: Goal; today: ISODate; areaName?: string; onEdit: () => void }) {
+/** One goal: a single line until you tap it; then its steps. */
+function GoalRow({ g, today, open, onToggle, onEdit }: { g: Goal; today: ISODate; open: boolean; onToggle: () => void; onEdit: () => void }) {
   const [adding, setAdding] = useState('');
+  const touch = isTouch();
   const p = goalProgress(g);
   const left = g.target_date ? daysBetween(today, g.target_date) : null;
   const addStep = async () => {
@@ -153,36 +141,31 @@ function GoalCard({ g, today, areaName, onEdit }: { g: Goal; today: ISODate; are
     setAdding('');
   };
   return (
-    <div className="card col goal" style={{ gap: 8 }}>
-      <button className="row" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', alignItems: 'flex-start' }} onClick={onEdit}>
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 650 }}>{g.title}</div>
-          <div className="row wrap tiny muted" style={{ gap: 6, marginTop: 2 }}>
-            {areaName && <span className="chip">{areaName}</span>}
-            {g.target_date && (
-              <span className={left != null && left < 0 ? 'due late' : left != null && left <= 7 ? 'due soon' : ''}>
-                {left != null && left < 0 ? 'Was due' : 'By'} {fmtDay(g.target_date)}
-              </span>
-            )}
-            {p.total > 0 && <span>{p.done}/{p.total} steps</span>}
+    <div className={`goal${open ? ' open' : ''}`}>
+      <button className="trow plain" onClick={onToggle} aria-expanded={open}>
+        <span className="grow" style={{ minWidth: 0 }}>
+          <div className="title ellipsis">{g.title}</div>
+          <div className="sub">
+            {[p.total > 0 && `${p.done}/${p.total}`,
+              g.target_date && `${left != null && left < 0 ? 'was due' : 'by'} ${fmtDay(g.target_date)}`].filter(Boolean).join(' · ')}
+          </div>
+        </span>
+        <Icon name={open ? 'up' : 'down'} size={16} />
+      </button>
+      {open && (
+        <div className="goal-body">
+          {g.steps.map((st) => (
+            <SwipeRow key={st.id} className={`trow step${st.done ? ' done' : ''}`} done={st.done} onDone={() => void toggleStep(g, st.id)} check={!touch}>
+              <span className="grow small">{st.text}</span>
+            </SwipeRow>
+          ))}
+          <div className="row" style={{ padding: '6px 0' }}>
+            <input type="text" className="bare" value={adding} placeholder="Add a step" onChange={(e) => setAdding(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && addStep()} />
+            <button className="btn sm ghost" onClick={onEdit}>Edit</button>
           </div>
         </div>
-        <Icon name="edit" size={16} />
-      </button>
-      {p.total > 0 && <div className="progress wide"><div style={{ width: `${p.pct}%` }} /></div>}
-      <div className="col" style={{ gap: 2 }}>
-        {g.steps.map((s) => (
-          <label key={s.id} className={`row step${s.done ? ' done' : ''}`}>
-            <Check on={s.done} onClick={() => toggleStep(g, s.id)} label={`Done: ${s.text}`} />
-            <span className="grow small">{s.text}</span>
-          </label>
-        ))}
-      </div>
-      <div className="row">
-        <input type="text" value={adding} placeholder="Add a small step…" onChange={(e) => setAdding(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && addStep()} style={{ minHeight: 32, fontSize: 14, padding: '4px 8px' }} />
-        {adding.trim() && <button className="btn sm" onClick={addStep}>Add</button>}
-      </div>
+      )}
     </div>
   );
 }

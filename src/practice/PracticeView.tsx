@@ -8,7 +8,8 @@ import { newId } from '../core/ids';
 import type { ISODate, PracticeCardRow, PracticeLogRow, Settings } from '../core/types';
 import { db, getMeta } from '../lib/db';
 import { remove, save } from '../lib/repo';
-import { Check, Field, Icon, Seg, Sheet, useToast } from '../ui/common';
+import { Check, Field, Icon, Sheet, useToast } from '../ui/common';
+import { TopBar } from '../ui/shell';
 import { closeEnough, money, optionsFor, questionsFor, randomContract, type Contract, type Question } from './contract';
 import { FO_CARDS, FO_TOPICS, TRANSACTION_PROMPTS } from './decks/frontOffice';
 import { PARA_CARDS, PARA_DRILLS, PARA_TOPICS } from './decks/paralegal';
@@ -158,13 +159,12 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="page-head">
-        <h1 className="grow">Practice</h1>
-        <button className="btn icon ghost" title="Practice settings" aria-label="Practice settings"
-          onClick={() => { location.hash = 'setup/practice'; }}><Icon name="setup" /></button>
-      </div>
-      <Seg value={deck} onChange={setDeck} options={[{ value: 'fo', label: 'Front office' }, { value: 'para', label: 'Paralegal' }]} />
-      <div className="small muted">{DECKS[deck].blurb} {thisWeek ? `${thisWeek} session${thisWeek === 1 ? '' : 's'} this week.` : 'No sessions yet this week.'}</div>
+      <TopBar title="Practice" sub={`${DECKS[deck].name}${thisWeek ? ` · ${thisWeek} this week` : ''}`} actions={[
+        { label: deck === 'fo' ? 'Switch to Paralegal' : 'Switch to Front office', onClick: () => setDeck(deck === 'fo' ? 'para' : 'fo') },
+        { label: answerBy === 'tap' ? 'Answer by typing' : 'Answer by tapping', onClick: () => setAnswerBy(answerBy === 'tap' ? 'type' : 'tap') },
+        { label: 'Extra round', onClick: extraRound },
+        { label: 'Practice settings', onClick: () => { location.hash = 'setup/practice'; }, divider: true },
+      ]} />
       {missing && (
         <div className="card soft small">
           <b>Practice is saved on this device only for now.</b> To sync it across your devices, run the Practice section of
@@ -197,16 +197,6 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
           <span className="small muted" style={{ flex: '1 1 160px' }}>
             {counts.due} due · {counts.fresh} new · {counts.written}/{counts.total} past multiple choice{!queue.length && nextDue ? ` · next review ${fmtDay(nextDue)}` : ''}
           </span>
-          <button className="btn sm ghost" onClick={extraRound}>Extra round</button>
-        </div>
-        <div className="row wrap" style={{ gap: 8 }}>
-          <span className="small" style={{ flex: '1 1 150px' }}>On this device, answer by</span>
-          <Seg value={answerBy} onChange={setAnswerBy} options={[{ value: 'tap', label: 'Tapping' }, { value: 'type', label: 'Typing' }]} />
-        </div>
-        <div className="tiny faint">
-          New cards start as multiple choice. After {cfg.mcToWritten} right in a row, {answerBy === 'tap'
-            ? 'you recall the answer in your head, reveal it, and mark whether you had it'
-            : 'you type the answer'}. Reviews come back after {cfg.intervals.join(', ')} days.
         </div>
       </div>
 
@@ -214,21 +204,20 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
         <div className="card col" style={{ gap: 10 }}>
           <h2>Drills</h2>
           <div className="pr-drill">
-            <div className="grow"><b>Contract drill</b><div className="tiny muted">Work out cap hits, dead money and restructures, then check. About 15 min.</div></div>
+            <div className="grow"><b>Contract drill</b><div className="tiny faint">15 min</div></div>
             <div className="row" style={{ gap: 6 }}>
               <button className="btn sm" onClick={() => start({ kind: 'contract', contract: randomContract(String(Date.now())) })}>Random contract</button>
               <button className="btn sm ghost" onClick={() => start({ kind: 'contract', contract: null })}>Enter a real one</button>
             </div>
           </div>
           <div className="pr-drill">
-            <div className="grow"><b>Transaction of the day</b><div className="tiny muted">Explain one real move before reading any analysis. About 5 min.{answerBy === 'tap' ? ' Best with a keyboard, or use dictation.' : ''}</div></div>
+            <div className="grow"><b>Transaction of the day</b><div className="tiny faint">5 min</div></div>
             <button className="btn sm" onClick={() => start({ kind: 'transaction' })}>Write one</button>
           </div>
         </div>
       ) : (
         <div className="card col" style={{ gap: 10 }}>
           <h2>Drafting drills</h2>
-          <div className="tiny faint">Write it yourself, then compare with the model answer and tick each point you got.</div>
           {PARA_DRILLS.map((d) => {
             const last = logs.find((l) => l.kind === 'draft' && l.data.drill === d.id);
             return (
@@ -249,7 +238,7 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
           <h2 className="grow">Your cards</h2>
           <button className="btn sm" onClick={() => setAdding(true)}><Icon name="plus" size={16} />Add a card</button>
         </div>
-        <div className="tiny faint">{custom.length ? `${custom.length} card${custom.length === 1 ? '' : 's'} you wrote, mixed in with the rest.` : 'Add your own terms, rules or numbers. They join the same review schedule.'}</div>
+        {custom.length > 0 && <div className="tiny faint">{custom.length} card{custom.length === 1 ? '' : 's'} you wrote</div>}
         {custom.length > 0 && (
           <>
             <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setShowCustom(!showCustom)}>
@@ -595,10 +584,7 @@ function ContractDrill({ initial, today, answerBy, onDone }: { initial: Contract
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="page-head">
-        <button className="btn icon ghost" onClick={finish} aria-label="Back"><Icon name="left" /></button>
-        <h1 className="grow">Contract drill</h1>
-      </div>
+      <TopBar back={finish} title={"Contract drill"} />
       <div className="card col" style={{ gap: 8 }}>
         <div className="row"><b className="grow">{c.label}</b><span className="small muted">Signing bonus {money(c.signing)}, paid at signing</span></div>
         <div style={{ overflowX: 'auto' }}>
@@ -676,10 +662,7 @@ function RealContractForm({ onBack, onStart }: { onBack: () => void; onStart: (c
   const ok = years >= 1 && base.slice(0, years).every((b) => b.trim() !== '' && !Number.isNaN(Number(b))) && !Number.isNaN(n(signing));
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="page-head">
-        <button className="btn icon ghost" onClick={onBack} aria-label="Back"><Icon name="left" /></button>
-        <h1 className="grow">Enter a real contract</h1>
-      </div>
+      <TopBar back={onBack} title={"Enter a real contract"} />
       <div className="small muted">Copy the numbers from the player's page on OverTheCap or Spotrac (in millions), but don't look at the cap hits or dead money columns. Then predict them.</div>
       <div className="card col" style={{ gap: 12 }}>
         <div className="fields">
@@ -726,10 +709,7 @@ function TransactionEntry({ today, onDone }: { today: ISODate; onDone: () => voi
   };
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="page-head">
-        <button className="btn icon ghost" onClick={onDone} aria-label="Back"><Icon name="left" /></button>
-        <h1 className="grow">Transaction of the day</h1>
-      </div>
+      <TopBar back={onDone} title={"Transaction of the day"} />
       <div className="small muted">Pick one real move (a signing, cut, trade, restructure or tag). Answer from what you know before reading anyone's analysis.</div>
       <div className="card col" style={{ gap: 12 }}>
         <Field label="The move"><input type="text" value={move} placeholder="e.g. Browns restructure a WR's contract" onChange={(e) => setMove(e.target.value)} /></Field>
@@ -768,10 +748,7 @@ function DraftDrill({ drill, logs, today, answerBy, onDone }: { drill: Drill; lo
   };
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="page-head">
-        <button className="btn icon ghost" onClick={onDone} aria-label="Back"><Icon name="left" /></button>
-        <h1 className="grow">{drill.title}</h1>
-      </div>
+      <TopBar back={onDone} title={drill.title} />
       <div className="card col" style={{ gap: 10 }}>
         <div className="row" style={{ gap: 6 }}><span className="chip">{drill.topic}</span><span className="chip">About {drill.minutes} min</span>
           {past.length > 0 && <span className="tiny muted">Done {past.length}× · best {Math.max(...past.map((p) => Number(p.data.got) || 0))}/{drill.checks.length}</span>}</div>

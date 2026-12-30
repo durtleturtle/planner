@@ -11,6 +11,7 @@ import {
 } from '../core/types';
 import { FOCUS_LABEL, lowestFirst } from '../core/planner';
 import { morningSlots, morningTimes } from '../core/morning';
+import { TopBar } from './shell';
 import { getConnection, hasCloud, saveConnection } from '../lib/config';
 import { db, getMeta, TABLES, tableOf } from '../lib/db';
 import { enablePush, pushEnabledHere, pushSupport } from '../lib/push';
@@ -25,7 +26,7 @@ import plannerWidgetScript from '../../widgets/Planner.js?raw';
 import type { CalendarKind, MenubarSettings, TemplateStep } from '../core/types';
 import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
 import { ImportSheet } from './ImportSheet';
-import { CAL_LABEL, calClass, Check, ClockInput, COLOR_LABEL, Field, Icon, Seg, Sheet, useMedia, useToast } from './common';
+import { CAL_LABEL, calClass, Check, ClockInput, COLOR_LABEL, Field, Icon, Seg, Sheet, useToast } from './common';
 
 export type SetupSection =
   | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'practice' | 'account' | 'notifications' | 'menubar' | 'install' | 'backup' | 'testdrive';
@@ -45,15 +46,20 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'backup', label: 'Backup', hint: 'Export or import everything' },
 ];
 
+const GROUPS: { title: string; ids: SetupSection[]; folded?: boolean }[] = [
+  { title: 'School', ids: ['courses', 'terms'] },
+  { title: 'Your week', ids: ['routines', 'commitments', 'settings'] },
+  { title: 'App', ids: ['practice', 'notifications', 'account'] },
+  { title: 'Advanced', ids: ['menubar', 'testdrive', 'install', 'backup'], folded: true },
+];
+
 export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSection | null }) {
   pickerOrder = orderedDays(withDefaults(snap.settings?.data).weekStart);
-  const wide = useMedia('(min-width: 900px)');
-  const [sec, setSec] = useState<SetupSection | null>(initial ?? (wide ? 'courses' : null));
+  const [sec, setSec] = useState<SetupSection | null>(initial ?? null);
   useEffect(() => {
-    if (initial) setSec(initial);
+    setSec(initial ?? null);
   }, [initial]);
-  const showList = wide || !sec;
-  const showDetail = !!sec;
+  const open = (x: SetupSection | null) => { location.hash = x ? `setup/${x}` : 'setup'; };
 
   const panel: Record<SetupSection, ReactNode> = {
     courses: <CoursesPanel snap={snap} />,
@@ -69,32 +75,36 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
     install: <InstallPanel />,
     backup: <BackupPanel />,
   };
+  const label = (x: SetupSection) => SECTIONS.find((y) => y.id === x)!.label;
 
+  if (sec) {
+    return (
+      <div className="page-inner setup">
+        <TopBar back={() => open(null)} title={label(sec)} />
+        {panel[sec]}
+      </div>
+    );
+  }
+  const item = (x: SetupSection) => (
+    <button key={x} className="trow plain" onClick={() => open(x)}>
+      <span className="grow">{label(x)}</span>
+      <Icon name="right" size={15} />
+    </button>
+  );
   return (
-    <div className="page-inner">
-      <div className="page-head">
-        {!wide && sec && (
-          <button className="btn icon ghost" onClick={() => setSec(null)} aria-label="Back"><Icon name="left" /></button>
-        )}
-        <h1 className="grow">{!wide && sec ? SECTIONS.find((x) => x.id === sec)!.label : 'Setup'}</h1>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: wide ? '240px minmax(0,1fr)' : '1fr', gap: 24 }}>
-        {showList && (
-          <div className="list card" style={{ padding: '4px 8px', alignSelf: 'start' }}>
-            {SECTIONS.map((x) => (
-              <button key={x.id} className="item" onClick={() => setSec(x.id)}
-                style={sec === x.id && wide ? { background: 'var(--bg-soft)', borderRadius: 8 } : undefined}>
-                <div className="grow">
-                  <div style={{ fontWeight: 600 }}>{x.label}</div>
-                  <div className="tiny muted">{x.hint}</div>
-                </div>
-                {!wide && <Icon name="right" size={16} />}
-              </button>
-            ))}
-          </div>
-        )}
-        {showDetail && (!showList || wide) && <div style={{ minWidth: 0 }}>{panel[sec!]}</div>}
-      </div>
+    <div className="page-inner setup">
+      <TopBar title="Setup" />
+      {GROUPS.map((g) => g.folded ? (
+        <details key={g.title} className="adv">
+          <summary>{g.title}</summary>
+          {g.ids.map(item)}
+        </details>
+      ) : (
+        <section key={g.title} className="sec">
+          <h4>{g.title}</h4>
+          {g.ids.map(item)}
+        </section>
+      ))}
     </div>
   );
 }
@@ -153,12 +163,11 @@ function TimeInput({ value, onChange }: { value: number; onChange: (m: number) =
   return <ClockInput value={value} onChange={(m) => { if (m != null) onChange(m); }} />;
 }
 
-function PanelHead({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function PanelHead({ title, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div style={{ marginBottom: 12 }}>
-      <div className="row"><h2 className="grow">{title}</h2>{action}</div>
-      {children && <div className="small muted" style={{ marginTop: 4 }}>{children}</div>}
-    </div>
+    // The page title is in the top bar; only the panel's buttons show here.
+    action ? <div className="row" style={{ marginBottom: 12 }} aria-label={title}><span className="spacer" />{action}</div> : null
   );
 }
 
@@ -747,48 +756,29 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
       }>Everything the nightly planner uses. Times are when work may happen; estimates are in minutes, before scaling.</PanelHead>
 
       <div className="card col">
-        <h3>Display</h3>
+        <h3>Your day</h3>
         <div className="fields">
-          <Field label="Weeks start on">
-            <Seg<'Sun' | 'Mon'> value={st.weekStart} onChange={(v) => set({ weekStart: v })}
-              options={[{ value: 'Sun', label: 'Sunday' }, { value: 'Mon', label: 'Monday' }]} />
+          <Field label="Earliest work"><TimeInput value={st.dayStart} onChange={(v) => set({ dayStart: v })} /></Field>
+          <Field label="Aim to finish by"><TimeInput value={st.softEnd} onChange={(v) => set({ softEnd: v })} /></Field>
+          <Field label="Hard stop" hint="Only used when a deadline needs it"><TimeInput value={st.hardEnd} onChange={(v) => set({ hardEnd: v })} /></Field>
+          <Field label="Light work only before"><TimeInput value={st.lightMorningUntil} onChange={(v) => set({ lightMorningUntil: v })} /></Field>
+          <Field label="Best focus from"><TimeInput value={st.peakStart} onChange={(v) => set({ peakStart: v })} /></Field>
+          <Field label="Best focus until"><TimeInput value={st.peakEnd} onChange={(v) => set({ peakEnd: v })} /></Field>
+          <Field label="Most work per weekday (min)" hint={fmtDuration(st.weekdayCapMin)}>{num(st.weekdayCapMin, (n) => set({ weekdayCapMin: n }), 15)}</Field>
+          <Field label="Weekends">
+            <select value={st.weekendMode} onChange={(e) => set({ weekendMode: e.target.value as Settings['weekendMode'] })}>
+              <option value="deadline-only">Only if a deadline needs it</option>
+              <option value="half">Half a weekday</option>
+              <option value="normal">Like a weekday</option>
+            </select>
           </Field>
-          <Field label="Clock" hint="Every time in the app, the notifications, widgets and menu bar">
-            <Seg<'24' | '12'> value={st.clock24 ? '24' : '12'} onChange={(v) => set({ clock24: v === '24' })}
-              options={[{ value: '24', label: '24-hour' }, { value: '12', label: '12-hour' }]} />
-          </Field>
-          <Field label="Tag on class blocks" hint="Highlighted before the class name">
-            <Seg<'location' | 'code'> value={st.classTag} onChange={(v) => set({ classTag: v })}
-              options={[{ value: 'location', label: 'Room' }, { value: 'code', label: 'Course code' }]} />
-          </Field>
-          <Field label="Outline on the calendar reaches (weeks)" hint="Faded blocks showing how the coming days would go if every plan is met. The real plan is still made one day at a time.">
-            <Seg<string> value={String(st.outlineWeeks)} onChange={(v) => set({ outlineWeeks: Number(v) })}
-              options={['1', '2', '3', '4', '6'].map((w) => ({ value: w, label: w }))} />
-          </Field>
-          <Field label="Suggest difficulty" hint="From your past tasks in the same course and type">
-            <Seg<string> value={st.rememberDifficulty ? 'on' : 'off'} onChange={(v) => set({ rememberDifficulty: v === 'on' })}
-              options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
-          </Field>
-        </div>
-      </div>
-
-      <div className="card col">
-        <h3>Class days</h3>
-        <div className="small muted">
-          On days with class: commute in so you're seated a few minutes early, stay on campus between classes, head
-          home after the last one, then some time to decompress before any work.
-        </div>
-        <div className="fields">
-          <Field label="Plan commutes">
-            <Seg<string> value={st.campus.enabled ? 'on' : 'off'} onChange={(v) => setC({ enabled: v === 'on' })}
-              options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
-          </Field>
-          <Field label="Commute each way (min)" hint="Door to classroom">{fnum(st.campus.commuteMin, (n) => setC({ commuteMin: n }), 5)}</Field>
-          <Field label="Arrive early (min)">{fnum(st.campus.arriveEarlyMin, (n) => setC({ arriveEarlyMin: n }), 5)}</Field>
-          <Field label="Walk after class (min)" hint="Before the next thing on campus">{fnum(st.campus.walkMin, (n) => setC({ walkMin: n }), 5)}</Field>
-          <Field label="Decompress after getting home (min)">{fnum(st.campus.decompressMin, (n) => setC({ decompressMin: n }), 5)}</Field>
-          <Field label="Hard work in gaps of at least (min)" hint={`Shorter gaps between classes get light work only · ${fmtDuration(st.campus.hardGapMin)}`}>
-            {fnum(st.campus.hardGapMin, (n) => setC({ hardGapMin: n }), 15)}
+          <Field label="Longest block (min)">{num(st.maxBlockMin, (n) => set({ maxBlockMin: n }), 15)}</Field>
+          <Field label="Shortest block (min)">{num(st.minBlockMin, (n) => set({ minBlockMin: n }))}</Field>
+          <Field label="Big tasks per day">{num(st.maxBigTasksPerDay, (n) => set({ maxBigTasksPerDay: n }), 1)}</Field>
+          <Field label="“Quick” task is up to (min)" hint="Quick tasks don't count toward the limit">{num(st.smallTaskMin, (n) => set({ smallTaskMin: n }))}</Field>
+          <Field label="Plan tomorrow at"><TimeInput value={st.planAt} onChange={(v) => set({ planAt: v })} /></Field>
+          <Field label="Tasks with no due time are due at" hint="23:59 = midnight. A task's own due time always wins.">
+            <TimeInput value={st.defaultDueMin} onChange={(v) => set({ defaultDueMin: v })} />
           </Field>
         </div>
       </div>
@@ -824,6 +814,66 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
         ) : (
           <div className="small muted">No classes found for this quarter yet, so the times in Routines are used.</div>
         ))}
+      </div>
+
+      <div className="card col">
+        <h3>Class days</h3>
+        <div className="small muted">
+          On days with class: commute in so you're seated a few minutes early, stay on campus between classes, head
+          home after the last one, then some time to decompress before any work.
+        </div>
+        <div className="fields">
+          <Field label="Plan commutes">
+            <Seg<string> value={st.campus.enabled ? 'on' : 'off'} onChange={(v) => setC({ enabled: v === 'on' })}
+              options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+          </Field>
+          <Field label="Commute each way (min)" hint="Door to classroom">{fnum(st.campus.commuteMin, (n) => setC({ commuteMin: n }), 5)}</Field>
+          <Field label="Arrive early (min)">{fnum(st.campus.arriveEarlyMin, (n) => setC({ arriveEarlyMin: n }), 5)}</Field>
+          <Field label="Walk after class (min)" hint="Before the next thing on campus">{fnum(st.campus.walkMin, (n) => setC({ walkMin: n }), 5)}</Field>
+          <Field label="Decompress after getting home (min)">{fnum(st.campus.decompressMin, (n) => setC({ decompressMin: n }), 5)}</Field>
+          <Field label="Hard work in gaps of at least (min)" hint={`Shorter gaps between classes get light work only · ${fmtDuration(st.campus.hardGapMin)}`}>
+            {fnum(st.campus.hardGapMin, (n) => setC({ hardGapMin: n }), 15)}
+          </Field>
+        </div>
+      </div>
+
+      <div className="card col">
+        <h3>Breaks</h3>
+        <div className="fields">
+          <Field label="Short break between blocks (min)">{num(st.breakMin, (n) => set({ breakMin: n }), 5)}</Field>
+          <Field label="Longer break after hard work of (min)" hint={fmtDuration(st.focus.longBreakAfterMin) + ' in a row'}>
+            {fnum(st.focus.longBreakAfterMin, (n) => setFo({ longBreakAfterMin: n }), 15)}
+          </Field>
+          <Field label="Longer break length (min)">{fnum(st.focus.longBreakMin, (n) => setFo({ longBreakMin: n }), 5)}</Field>
+        </div>
+      </div>
+
+      <details className="adv">
+        <summary>Advanced</summary>
+      <div className="card col">
+        <h3>Display</h3>
+        <div className="fields">
+          <Field label="Weeks start on">
+            <Seg<'Sun' | 'Mon'> value={st.weekStart} onChange={(v) => set({ weekStart: v })}
+              options={[{ value: 'Sun', label: 'Sunday' }, { value: 'Mon', label: 'Monday' }]} />
+          </Field>
+          <Field label="Clock" hint="Every time in the app, the notifications, widgets and menu bar">
+            <Seg<'24' | '12'> value={st.clock24 ? '24' : '12'} onChange={(v) => set({ clock24: v === '24' })}
+              options={[{ value: '24', label: '24-hour' }, { value: '12', label: '12-hour' }]} />
+          </Field>
+          <Field label="Tag on class blocks" hint="Highlighted before the class name">
+            <Seg<'location' | 'code'> value={st.classTag} onChange={(v) => set({ classTag: v })}
+              options={[{ value: 'location', label: 'Room' }, { value: 'code', label: 'Course code' }]} />
+          </Field>
+          <Field label="Outline on the calendar reaches (weeks)" hint="Faded blocks showing how the coming days would go if every plan is met. The real plan is still made one day at a time.">
+            <Seg<string> value={String(st.outlineWeeks)} onChange={(v) => set({ outlineWeeks: Number(v) })}
+              options={['1', '2', '3', '4', '6'].map((w) => ({ value: w, label: w }))} />
+          </Field>
+          <Field label="Suggest difficulty" hint="From your past tasks in the same course and type">
+            <Seg<string> value={st.rememberDifficulty ? 'on' : 'off'} onChange={(v) => set({ rememberDifficulty: v === 'on' })}
+              options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+          </Field>
+        </div>
       </div>
 
       <div className="card col">
@@ -874,45 +924,6 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
             </div>
           </div>
         )}
-      </div>
-
-      <div className="card col">
-        <h3>Breaks</h3>
-        <div className="fields">
-          <Field label="Short break between blocks (min)">{num(st.breakMin, (n) => set({ breakMin: n }), 5)}</Field>
-          <Field label="Longer break after hard work of (min)" hint={fmtDuration(st.focus.longBreakAfterMin) + ' in a row'}>
-            {fnum(st.focus.longBreakAfterMin, (n) => setFo({ longBreakAfterMin: n }), 15)}
-          </Field>
-          <Field label="Longer break length (min)">{fnum(st.focus.longBreakMin, (n) => setFo({ longBreakMin: n }), 5)}</Field>
-        </div>
-      </div>
-
-      <div className="card col">
-        <h3>Your day</h3>
-        <div className="fields">
-          <Field label="Earliest work"><TimeInput value={st.dayStart} onChange={(v) => set({ dayStart: v })} /></Field>
-          <Field label="Aim to finish by"><TimeInput value={st.softEnd} onChange={(v) => set({ softEnd: v })} /></Field>
-          <Field label="Hard stop" hint="Only used when a deadline needs it"><TimeInput value={st.hardEnd} onChange={(v) => set({ hardEnd: v })} /></Field>
-          <Field label="Light work only before"><TimeInput value={st.lightMorningUntil} onChange={(v) => set({ lightMorningUntil: v })} /></Field>
-          <Field label="Best focus from"><TimeInput value={st.peakStart} onChange={(v) => set({ peakStart: v })} /></Field>
-          <Field label="Best focus until"><TimeInput value={st.peakEnd} onChange={(v) => set({ peakEnd: v })} /></Field>
-          <Field label="Most work per weekday (min)" hint={fmtDuration(st.weekdayCapMin)}>{num(st.weekdayCapMin, (n) => set({ weekdayCapMin: n }), 15)}</Field>
-          <Field label="Weekends">
-            <select value={st.weekendMode} onChange={(e) => set({ weekendMode: e.target.value as Settings['weekendMode'] })}>
-              <option value="deadline-only">Only if a deadline needs it</option>
-              <option value="half">Half a weekday</option>
-              <option value="normal">Like a weekday</option>
-            </select>
-          </Field>
-          <Field label="Longest block (min)">{num(st.maxBlockMin, (n) => set({ maxBlockMin: n }), 15)}</Field>
-          <Field label="Shortest block (min)">{num(st.minBlockMin, (n) => set({ minBlockMin: n }))}</Field>
-          <Field label="Big tasks per day">{num(st.maxBigTasksPerDay, (n) => set({ maxBigTasksPerDay: n }), 1)}</Field>
-          <Field label="“Quick” task is up to (min)" hint="Quick tasks don't count toward the limit">{num(st.smallTaskMin, (n) => set({ smallTaskMin: n }))}</Field>
-          <Field label="Plan tomorrow at"><TimeInput value={st.planAt} onChange={(v) => set({ planAt: v })} /></Field>
-          <Field label="Tasks with no due time are due at" hint="23:59 = midnight. A task's own due time always wins.">
-            <TimeInput value={st.defaultDueMin} onChange={(v) => set({ defaultDueMin: v })} />
-          </Field>
-        </div>
       </div>
 
       <div className="card col">
@@ -988,6 +999,7 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="Paper share: shape the argument" hint="Polish gets what's left">{fnum(st.formula.paperShapeShare, (n) => setF({ paperShapeShare: n }), 0.05)}</Field>
         </div>
       </div>
+      </details>
       <div className="row"><span className="spacer" /><button className="btn primary" onClick={saveIt}>Save rules</button></div>
     </div>
   );

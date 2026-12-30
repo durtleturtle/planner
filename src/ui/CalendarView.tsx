@@ -9,7 +9,8 @@ import { useOutline } from './useOutline';
 import type { ISODate, Task } from '../core/types';
 import { settingsOf } from '../lib/data';
 import { patch } from '../lib/repo';
-import { calClass, Icon, idClass, Seg, Tagged, useIdColors, useMedia } from './common';
+import { calClass, idClass, Tagged, useIdColors, useMedia } from './common';
+import { TopBar, useShortcuts, useSwipe } from './shell';
 import { TimeGrid, type AllDayItem } from './TimeGrid';
 
 export type Filter = 'all' | 'school' | 'personal';
@@ -139,6 +140,8 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
       setAnchor(d.toISOString().slice(0, 10));
     } else setAnchor(addDays(anchor, dir * step));
   };
+  const swipe = useSwipe(() => move(1), () => move(-1));
+  useShortcuts({ ArrowLeft: () => move(-1), ArrowRight: () => move(1), '0': () => { setAnchor(now.date); setSelected(now.date); }, v: () => setView(view === 'week' ? 'month' : 'week') });
   const title =
     view === 'month'
       ? `${monthName(anchor, true)} ${anchor.slice(0, 4)}`
@@ -146,33 +149,19 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
 
   return (
     <div className="page-inner" style={{ maxWidth: view === 'week' && !phone ? 1300 : undefined }}>
-      <div className="page-head">
-        <h1 className="grow">{title}</h1>
-        <Seg value={filter} onChange={setFilter}
-          options={[{ value: 'all', label: 'Everything' }, { value: 'school', label: 'School' }, { value: 'personal', label: 'Personal' }]} />
-        <Seg value={view} onChange={setView} options={[{ value: 'week', label: phone ? '3 days' : 'Week' }, { value: 'month', label: 'Month' }]} />
-        <div className="row" style={{ gap: 2 }}>
-          <button className="btn icon ghost" onClick={() => move(-1)} aria-label="Back"><Icon name="left" /></button>
-          <button className="btn sm" onClick={() => { setAnchor(now.date); setSelected(now.date); }}>Today</button>
-          <button className="btn icon ghost" onClick={() => move(1)} aria-label="Forward"><Icon name="right" /></button>
-        </div>
-        <button className={`btn sm${showOutline ? '' : ' ghost'}`} onClick={() => setShowOutline(!showOutline)}
-          title="Faded blocks: a rough outline of the week, assuming everything goes to plan">
-          <Icon name="sparkle" size={16} />Outline {showOutline ? 'on' : 'off'}
-        </button>
-        <button className="btn primary sm" onClick={() => onNewEvent(selected)}><Icon name="plus" size={16} />Event</button>
-      </div>
-      {showOutline && projected.length > 0 && (
-        <div className="tiny muted" style={{ margin: '-6px 0 8px' }}>
-          Faded blocks are the outline: a rough guess, assuming everything goes to plan and counting only tasks you've entered so far. The real plan is still made each night for the next day.
-          {outline && outline.atRisk.length > 0 && (
-            <b style={{ color: 'var(--red-ink, #a1221f)' }}> Heads-up: {outline.atRisk.map((a) => a.title).join(', ')} may not fit.</b>
-          )}
-        </div>
-      )}
-
+      <TopBar title={title} sub={filter === 'all' ? undefined : filter === 'school' ? 'School' : 'Personal'} actions={[
+        { label: 'Previous', onClick: () => move(-1) },
+        { label: 'Next', onClick: () => move(1) },
+        { label: 'Today', onClick: () => { setAnchor(now.date); setSelected(now.date); } },
+        { label: view === 'week' ? 'Month view' : phone ? '3-day view' : 'Week view', onClick: () => setView(view === 'week' ? 'month' : 'week'), divider: true },
+        { label: showOutline ? 'Hide the outline' : 'Show the outline', onClick: () => setShowOutline(!showOutline) },
+        ...(['all', 'school', 'personal'] as const).filter((f) => f !== filter)
+          .map((f) => ({ label: `Show ${f === 'all' ? 'everything' : f}`, onClick: () => setFilter(f) })),
+        { label: 'New event', onClick: () => onNewEvent(selected), divider: true },
+      ]} />
+      <div {...swipe}>
       {view === 'week' ? (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="tl">
           <TimeGrid days={days} items={shown.filter((o) => o.start_min != null)} allDay={allDay} today={now.date}
             nowMinute={now.minute} onOpen={openOcc} onEmpty={onNewEvent} noClass={noClass} seq={seq}
             missedAfter={withDefaults(snap.settings?.data).planAt} habitIds={habitIds}
@@ -211,6 +200,7 @@ export function CalendarView({ snap, now, onOpenOcc, onOpenTask, onNewEvent }: P
             due={dueTasks.filter((t) => t.due_date === selected)} onOpenOcc={openOcc} onOpenTask={onOpenTask} />
         </>
       )}
+      </div>
     </div>
   );
 }
@@ -221,24 +211,23 @@ function DayList({ date, occ, due, noClass, onOpenOcc, onOpenTask }: {
   const ids = useIdColors();
   return (
     <div style={{ marginTop: 16 }}>
-      <h3 style={{ marginBottom: 8 }}>
+      <h4 className="sec-h">
         {fmtDay(date, { long: true })}
-        {noClass && <span className="noclass" style={{ marginLeft: 8, verticalAlign: 'middle' }}>No classes · {noClass}</span>}
-      </h3>
+        {noClass && <span className="faint"> · No classes · {noClass}</span>}
+      </h4>
       <div className="agenda">
         {due.map((t) => (
           <button key={t.id} className={`ag ${t.type === 'exam' ? 'c-key' : 'c-gray'}${idClass(ids.colorOf({ course_id: t.course_id }))}`} onClick={() => onOpenTask(t)}>
-            <span className="bar" /><span className="time">Due</span><span className="grow title"><Tagged title={t.title} /></span>
+            <span className="time">Due</span><span className="grow title"><Tagged title={t.title} /></span>
           </button>
         ))}
         {occ.map((o) => (
           <button key={o.key} className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${idClass(ids.colorOf(o))}`} style={o.projected ? { opacity: 0.6 } : undefined} onClick={() => onOpenOcc(o)}>
-            <span className="bar" />
             <span className="time">{o.start_min == null ? 'All day' : fmtTime(o.start_min, true)}</span>
             <span className="grow title ellipsis"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></span>
           </button>
         ))}
-        {!occ.length && !due.length && <div className="muted small">Nothing on this day.</div>}
+        {!occ.length && !due.length && <div className="faint small">Nothing on this day.</div>}
       </div>
     </div>
   );

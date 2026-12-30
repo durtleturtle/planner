@@ -122,6 +122,16 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   (`expand` step 4); fixtures turn it off so older tests keep saved times. Workout plan he agreed to (bands, pull-up bar,
   25 lb vest): upper Mon/Wed/Fri ending with 10–15 min intervals, lower Tue/Thu/Sat, Sunday off; daily swim/run dropped.
 - Today › List: "What's next" card (`whats-next`, today only, not in Timeline): current items with time left + next.
+- Minimal UI (2026-12-29, his answers to a 4-round questionnaire): no tab bar/sidebar; one centered column (640 px) on
+  every screen; `src/ui/shell.tsx` has `TopBar` (title, ⋯ `MoreMenu`, ☰), `Drawer`, `AddButton` (+ → `QuickAddSheet`
+  in `src/ui/QuickAdd.tsx`), `PullSheet` (Today's rest of day + secondary sections), `SwipeRow` (swipe right = done on
+  touch; `mini-check` on hover with a fine pointer), `useSwipe` (days), `useShortcuts` (single keys, listed in the cheat
+  sheet). Today shows only the date, What's next and a one-line warning (`warn-line` → Heads-up sheet). Removed: stats
+  tiles, type emojis, all hint text (`Field` ignores `hint`; `.setup .card > .small.muted` hidden). Compact Linear-like
+  styles, soft course tints, dark mode follows the device (`--surface` etc.). Setup: grouped list (School, Your week, App,
+  Advanced folded); Planner rules shows Your day, Mornings, Class days, Breaks, the rest under Advanced. Task form:
+  course, due date, difficulty; the rest under More. Rows show due + estimate + planned slot (no course chip).
+  Keep new UI to this: anything new goes behind ⋯, the pull-up sheet, or a fold, never as extra on-screen controls.
 - LSAT: project "LSAT" (focus Practice, 30 min every day, mornings) added 2026-12-06 by migration `addLsatPractice`.
   First cold practice test (LawHub PrepTest 140): 161. Still deciding the deferral route (Harvard JDP / Columbia LEAD,
   test by mid-2027) vs the regular route (LSAT in the 2028 gap year).

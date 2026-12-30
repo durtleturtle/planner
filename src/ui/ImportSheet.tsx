@@ -201,7 +201,6 @@ export function ImportSheet({ snap, onClose }: { snap: Snapshot; onClose: () => 
           </div>
         </div>
       )}
-      {data && <div className="tiny faint">Importing the same file again later updates class times instead of making duplicates.</div>}
     </Sheet>
   );
 }

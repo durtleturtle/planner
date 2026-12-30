@@ -31,6 +31,8 @@ const paths: Record<string, ReactNode> = {
   up: <path d="m18 15-6-6-6 6" />,
   repeat: <><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></>,
   down: <path d="m6 9 6 6 6-6" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  more: <><circle cx="5.5" cy="12" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /><circle cx="18.5" cy="12" r="1.3" fill="currentColor" /></>,
   practice: <><rect x="3" y="7" width="14" height="14" rx="2.5" /><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v11.5" /><path d="M7 12h6M7 16h4" /></>,
 };
 
@@ -123,12 +125,13 @@ export function Sheet({ title, onClose, children, footer, wide }: {
   );
 }
 
-export function Field({ label, children, wide, hint }: { label: string; children: ReactNode; wide?: boolean; hint?: string }) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function Field({ label, children, wide, hint: _hint }: { label: string; children: ReactNode; wide?: boolean; hint?: string }) {
   return (
     <label className={`field${wide ? ' wide' : ''}`}>
       {label}
       {children}
-      {hint && <span className="tiny faint" style={{ fontWeight: 400 }}>{hint}</span>}
+      {/* Hints live in the cheat sheet, not on screen. */}
     </label>
   );
 }

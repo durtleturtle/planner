@@ -1,5 +1,4 @@
-import { isTestDrive } from '../lib/clock';
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { weekendLimit } from '../core/defaults';
 import { addDays, fmtDay, fmtDue, fmtDuration, fmtTime, relDay, weekday } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
@@ -11,7 +10,8 @@ import { SETTINGS_ID } from '../lib/seed';
 import { syncNow } from '../lib/sync';
 import { refreshAll } from '../lib/refresh';
 import { liveSummary } from '../core/freshen';
-import { calClass, Check, courseLabel, Icon, idClass, Seg, Sheet, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
+import { calClass, Icon, idClass, Sheet, Tagged, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
+import { isTouch, PullSheet, SwipeRow, TopBar, useShortcuts, useSwipe } from './shell';
 import { setDone } from './TaskSheet';
 import { nextSteps, toggleStep } from './GoalsView';
 import { outlineWeek } from '../core/outline';
@@ -37,6 +37,9 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [offConfirm, setOffConfirm] = useState(false);
+  const [pull, setPull] = useState(false);
+  const [showAlerts, setShowAlerts] = useState(false);
+  const touch = useMemo(isTouch, []);
   const wide = useMedia('(min-width: 1021px)');
   const date = addDays(now.date, offset);
   const occ = useMemo(() => expand(snap, date, date), [snap, date]);
@@ -63,8 +66,6 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     .filter((t) => t.due_date === addDays(date, 1))
     .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.due_min ?? s.defaultDueMin) - (b.due_min ?? s.defaultDueMin));
   const workBlocks = timed.filter((o) => o.calendar === 'work');
-  const workMin = workBlocks.reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
-  const doneMin = workBlocks.filter((o) => o.done).reduce((a, o) => a + (o.end_min! - o.start_min!), 0);
   const isToday = date === now.date;
   const todayIsOver = isToday && now.minute >= s.hardEnd - s.minBlockMin;
   // Sunday: a rough outline of Monday–Saturday, assuming everything goes to plan.
@@ -72,6 +73,12 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const week = useMemo(() => (isSunday ? outlineWeek(snap, now) : null), [snap, now.date, isSunday]);
   const isTomorrow = date === addDays(now.date, 1);
+  const swipe = useSwipe(() => setOffset((o) => o + 1), () => setOffset((o) => o - 1));
+  useShortcuts({
+    ArrowLeft: () => setOffset((o) => o - 1), ArrowRight: () => setOffset((o) => o + 1),
+    '0': () => setOffset(0), r: () => void refresh(), v: () => setMode((m) => (m === 'list' ? 'grid' : 'list')),
+    ' ': () => setPull((x) => !x),
+  });
 
   // Weekend days that would need more than your weekend limit: a quick look
   // ahead from tomorrow (as tonight's plan would see it), so the question is current.
@@ -170,48 +177,44 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const nowItems = isToday ? byStart.filter((o) => o.start_min! <= now.minute && o.end_min! > now.minute && !o.done) : [];
   const nextAt = isToday ? byStart.find((o) => o.start_min! > now.minute)?.start_min : undefined;
   const nextItems = nextAt == null ? [] : byStart.filter((o) => o.start_min === nextAt);
-  const whatsNext = isToday && (
-    <div className="card whats-next">
-      <h3 style={{ marginBottom: 6 }}>What's next</h3>
-      {nowItems.length === 0 && nextItems.length === 0 && <div className="small muted">Nothing else today.</div>}
-      {[...nowItems.map((o) => ['now', o] as const), ...nextItems.map((o) => ['next', o] as const)].map(([when, o]) => (
-        <div key={`${when}:${o.key}`} className={`ag ${calClass(o.calendar)}${idClass(ids.colorOf(o))}`}
-          role="button" tabIndex={0} onClick={() => onOpenOcc(o)} onKeyDown={(e) => e.key === 'Enter' && onOpenOcc(o)}>
-          <span className="bar" />
-          <span className="time">
-            {when === 'now' ? 'Now' : fmtTime(o.start_min!, true)}
-            <div className="tiny" style={{ fontWeight: 500 }}>
-              {when === 'now' ? `${fmtDuration(o.end_min! - now.minute)} left` : `in ${fmtDuration(o.start_min! - now.minute)}`}
-            </div>
-          </span>
-          <span className="grow" style={{ minWidth: 0 }}>
-            <div className="title clamp2"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></div>
-            <div className="small ellipsis" style={{ opacity: 0.8 }}>
-              {when === 'now' ? `Until ${fmtTime(o.end_min!, true)}` : nowItems.length ? 'Up next' : 'Nothing on right now'}
-              {o.location && o.location !== o.tag ? ` · ${o.location}` : ''}
-            </div>
-          </span>
-          {o.calendar === 'work' && <Check on={!!o.done} round onClick={() => toggleBlock(o)} label="Mark block done" />}
-        </div>
-      ))}
+  // In the pull-up sheet, today shows what's still ahead (and work you haven't ticked yet).
+  const shownTimed = isToday ? timed.filter((o) => o.end_min! > now.minute || (o.calendar === 'work' && !o.done)) : timed;
+  const workRow = (o: Occurrence, children: React.ReactNode, cls = '') => {
+    const cn = `ag ${calClass(o.calendar)}${idClass(ids.colorOf(o))}${cls}`;
+    return o.calendar === 'work' && o.eventId
+      ? <SwipeRow key={o.key} className={cn} done={!!o.done} onDone={() => void toggleBlock(o)} check={!touch} onOpen={() => onOpenOcc(o)}>{children}</SwipeRow>
+      : <div key={o.key} className={cn} role="button" tabIndex={0} onClick={() => onOpenOcc(o)} onKeyDown={(e) => e.key === 'Enter' && onOpenOcc(o)}>{children}</div>;
+  };
+  const whatsNext = (
+    <div className="wn">
+      {nowItems.length === 0 && nextItems.length === 0 && <div className="wn-empty">Nothing else today.</div>}
+      {[...nowItems.map((o) => ['now', o] as const), ...nextItems.map((o) => ['next', o] as const)].map(([when, o]) =>
+        workRow(o, (
+          <>
+            <span className="wn-when">{when === 'now' ? 'Now' : 'Next'}</span>
+            <span className="grow" style={{ minWidth: 0 }}>
+              <div className="title ellipsis"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></div>
+              {o.location && o.location !== o.tag && <div className="sub ellipsis">{o.location}</div>}
+            </span>
+            <span className="wn-time">{when === 'now' ? `${fmtDuration(o.end_min! - now.minute)} left` : fmtTime(o.start_min!, true)}</span>
+          </>
+        ), `${o.done ? ' done' : ''} wn-row`))}
     </div>
   );
 
   const agenda = (
     <div className="agenda">
-      {whatsNext}
       {allDay.map((o) => (
         <button key={o.key} className={`ag ${calClass(o.calendar)}`} onClick={() => onOpenOcc(o)}>
-          <span className="bar" />
           <span className="time">All day</span>
           <span className="grow title"><Tagged title={o.title} /></span>
         </button>
       ))}
       {timed.length === 0 && allDay.length === 0 && (
-        <div className="card soft muted">Nothing scheduled. {isTomorrow && !plan ? `The plan is built at ${fmtTime(s.planAt, true)}.` : ''}</div>
+        <div className="faint small" style={{ padding: '8px 0' }}>Nothing scheduled.</div>
       )}
-      {timed.map((o, i) => {
-        const prev = timed[i - 1];
+      {shownTimed.map((o, i) => {
+        const prev = shownTimed[i - 1];
         const gap = prev ? o.start_min! - prev.end_min! : 0;
         const past = (isToday && o.end_min! <= now.minute) || date < now.date;
         // Moved only once the day is over or tonight's plan has run; until then you can still do it.
@@ -219,29 +222,24 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         return (
           <div key={o.key}>
             {gap >= 30 && <div className="gap-note">{fmtDuration(gap)} free</div>}
-            <div className={`ag ${calClass(o.calendar)}${o.done ? ' done' : ''}${past && !o.done ? ' past' : ''}${missed ? ' missed' : ''}${idClass(ids.colorOf(o))}`}
-              role="button" tabIndex={0} onClick={() => onOpenOcc(o)} onKeyDown={(e) => e.key === 'Enter' && onOpenOcc(o)}>
-              <span className="bar" />
-              <span className="time">
-                {fmtTime(o.start_min!, true)}
-                <div className="tiny" style={{ fontWeight: 500 }}>{fmtDuration(o.end_min! - o.start_min!)}</div>
-              </span>
-              <span className="grow" style={{ minWidth: 0 }}>
-                <div className="title clamp2">
-                  {!missed && o.eventId && seq.get(o.eventId) && <span className="seq" title="Session number for this task">{seq.get(o.eventId)}</span>}
-                  {missed && (o.eventId && habitIds.has(o.eventId)
-                    ? <span className="moved-tag" title="Not done. A daily habit isn't doubled up the next day: tomorrow keeps its usual session.">✕ missed</span>
-                    : <span className="moved-tag" title="Not done: the plan gave this time a new slot">↻ moved</span>)}
-                  <Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} />
-                </div>
-                {((o.location && o.location !== o.tag) || o.calendar === 'work') && (
-                  <div className="small ellipsis" style={{ opacity: 0.8 }}>
-                    {o.location && o.location !== o.tag ? o.location : blockLabel(o)}
+            {workRow(o, (
+              <>
+                <span className="time">{fmtTime(o.start_min!, true)}</span>
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <div className="title ellipsis">
+                    {!missed && o.eventId && seq.get(o.eventId) && <span className="seq">{seq.get(o.eventId)}</span>}
+                    {missed && (o.eventId && habitIds.has(o.eventId)
+                      ? <span className="moved-tag">✕ missed</span>
+                      : <span className="moved-tag">↻ moved</span>)}
+                    <Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} />
                   </div>
-                )}
-              </span>
-              {o.calendar === 'work' && <Check on={!!o.done} round onClick={() => toggleBlock(o)} label="Mark block done" />}
-            </div>
+                  <div className="sub ellipsis">
+                    {fmtDuration(o.end_min! - o.start_min!)}
+                    {o.location && o.location !== o.tag ? ` · ${o.location}` : o.calendar === 'work' ? ` · ${blockLabel(o)}` : ''}
+                  </div>
+                </span>
+              </>
+            ), `${o.done ? ' done' : ''}${past && !o.done ? ' past' : ''}${missed ? ' missed' : ''}`)}
           </div>
         );
       })}
@@ -256,70 +254,14 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     overdue.length > 0 && isToday,
     plan && (plan.summary.skipped ?? []).length > 0,
   ].filter(Boolean).length + (plan?.summary.notes.length ?? 0);
-  const side = (
-    <div className="col today-side" style={{ gap: 12 }}>
-      <div className="summary-grid">
-        <div className="stat"><div className="v">{fmtDuration(workMin)}</div><div className="k">planned work</div></div>
-        <div className="stat"><div className="v">{fmtDuration(doneMin)}</div><div className="k">done</div></div>
-      </div>
-      {week && (
-        <div className="card">
-          <div className="row" style={{ marginBottom: 2 }}>
-            <h3 className="grow">The week ahead</h3>
-            <span className="small muted">{fmtDuration(week.totalWorkMin)} of work</span>
-          </div>
-          <div className="tiny muted" style={{ marginBottom: 6 }}>
-            A rough outline, assuming everything goes to plan. It changes as you add work; the real plan is still made each night.
-          </div>
-          {week.days.map((d) => {
-            const most = Math.max(...week.days.map((x) => x.workMin), 1);
-            return (
-              <div key={d.date} className="row" style={{ gap: 8, padding: '3px 0', alignItems: 'center' }}>
-                <span className="small" style={{ width: 34, fontWeight: 600 }}>{weekday(d.date)}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="wk-bar" style={{ width: `${Math.max(2, (d.workMin / most) * 100)}%` }} />
-                  {d.due.length > 0 && <div className="tiny muted ellipsis">Due: {d.due.map((x) => x.title).join(', ')}</div>}
-                </div>
-                <span className="tiny muted" style={{ width: 52, textAlign: 'right' }}>{fmtDuration(d.workMin)}</span>
-              </div>
-            );
-          })}
-          {week.atRisk.length > 0 && (
-            <div className="small" style={{ marginTop: 6, color: 'var(--red-ink, #a1221f)' }}>
-              <b>Heads-up:</b> {week.atRisk.map((a) => `${a.title} (~${fmtDuration(a.shortMin)} short)`).join(', ')} may not fit as things stand.
-            </div>
-          )}
-          {week.projects.some((p) => p.status === 'weekend' || p.status === 'dropped') && (
-            <div className="small" style={{ marginTop: 4 }}>
-              <b>Tight week:</b> {week.projects.filter((p) => p.status === 'weekend' || p.status === 'dropped').map((p) => `${p.name} ${p.status === 'weekend' ? 'moves to the weekend' : 'skipped'}`).join(', ')}.
-            </div>
-          )}
-          <a className="small" href="#calendar" style={{ display: 'inline-block', marginTop: 6 }}>See it on the calendar</a>
-        </div>
-      )}
-      {dayOff && (
-        <div className="callout info">
-          <Icon name="skip" size={18} />
-          <div className="grow">
-            <b>Day off</b>
-            <div className="small">No work is planned today. Classes and routines stay.</div>
-          </div>
-          <button className="btn sm" disabled={busy} onClick={() => setDayOff(false)}>Undo</button>
-        </div>
-      )}
-      {/* Warnings and alerts scroll inside their own box, so they never push the page longer than the day. */}
-      {alertCount > 1 && <div className="tiny muted" style={{ marginBottom: -6 }}>{alertCount} alerts · scroll the box to see them all</div>}
-      <div className="alerts">
+
+  const alerts = (
+    <div className="col" style={{ gap: 10 }}>
       {riskPlan && riskPlan.summary.atRisk.length > 0 && (
         <div className="callout danger">
           <Icon name="warn" size={18} />
           <div className="grow" style={{ minWidth: 0 }}>
             <b>Doesn't fit before its deadline</b>
-            <div className="tiny" style={{ marginBottom: 6 }}>
-              {tonightPlan
-                ? "From tonight's plan for tomorrow. Even with evenings and weekends, these are short. Pick a fix for each, then rebuild tomorrow's plan."
-                : 'Even with evenings and weekends, these are short. Pick a fix for each; the plan updates tonight.'}
-            </div>
             {riskPlan.summary.atRisk.map((a) => {
               const t = taskOf(a.id);
               return (
@@ -402,186 +344,141 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         </div>
       )}
         {plan?.summary.notes.map((n) => <div key={n} className="callout info small">{n}</div>)}
-      </div>
-      {plan && (plan.summary.projects ?? []).length > 0 && (
-        <div className="card">
-          <h3 style={{ marginBottom: 6 }}>Projects this week</h3>
-          {(plan.summary.projects ?? []).map((p) => (
-            <div key={p.id} className="col" style={{ gap: 3, padding: '4px 0' }}>
-              <div className="row small">
-                <span className="grow">{p.name}</span>
-                <span className="muted">{p.status === 'paused' ? 'paused for an article' : `${fmtDuration(p.doneMin)} of ${fmtDuration(p.targetMin)}`}</span>
-              </div>
-              <div className="progress wide"><div style={{ width: `${Math.min(100, (p.doneMin / Math.max(1, p.targetMin)) * 100)}%` }} /></div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="card">
-        <div className="row" style={{ marginBottom: 6 }}>
-          <h3 className="grow">{isToday ? 'Check off today' : `On ${relDay(date, now.date).toLowerCase()}'s plan`}{!isToday && <span className="muted" style={{ fontWeight: 500 }}> · {fmtDay(date)}</span>}</h3>
-        </div>
-        {isToday && (
-          <div className="small muted" style={{ marginBottom: 8 }}>
-            Tick blocks and tasks as you finish them. At {fmtTime(s.planAt, true)} the planner reads this and builds tomorrow.
-          </div>
-        )}
-        {reviewTasks.length === 0 && <div className="small muted">Nothing due.</div>}
-        <div className="list">
-          {reviewTasks.map((t) => (
-            <div key={t.id} className="item" style={{ alignItems: 'flex-start' }}>
-              <Check on={t.status === 'done'} onClick={() => setDone(t, t.status !== 'done')} />
-              <div className="grow" role="button" tabIndex={0} style={{ cursor: 'pointer', minWidth: 0 }}
-                onClick={() => onOpenTask(t)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpenTask(t)}>
-                <div style={{ fontWeight: 560 }} className={t.status === 'done' ? 'faint' : ''}>
-                  {TYPE_EMOJI[t.type]} <Tagged title={t.title} color={ids.colorOf({ course_id: t.course_id })} />
-                </div>
-                <div className="tiny muted">
-                  {[
-                    courseLabel(snap.courses, t.course_id),
-                    t.due_date
-                      ? `due ${fmtDue(t.due_date, t.due_min, now.date, s.defaultDueMin)}`
-                      : null,
-                  ].filter(Boolean).join(' · ')}
-                </div>
-                {t.status !== 'done' && isToday && (
-                  <div className="row wrap" style={{ marginTop: 6, gap: 4 }}>
-                    <span className="tiny muted">Progress</span>
-                    {[25, 50, 75].map((p) => (
-                      <button key={p} className={`chip click${t.progress === p ? ' on' : ''}`}
-                        onClick={(e) => { e.stopPropagation(); void patch('tasks', t.id, { progress: t.progress === p ? null : p }); }}>
-                        {p}%
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {isToday && (
-        <div className="card">
-          <h3 style={{ marginBottom: 6 }}>Due tomorrow <span className="muted" style={{ fontWeight: 500 }}>· {fmtDay(addDays(date, 1))}</span></h3>
-          {dueNext.length === 0 && <div className="small muted">Nothing due tomorrow.</div>}
-          <div className="list">
-            {dueNext.map((t) => (
-              <div key={t.id} className="item" style={{ alignItems: 'flex-start' }}>
-                <Check on={t.status === 'done'} onClick={() => setDone(t, t.status !== 'done')} />
-                <div className="grow" role="button" tabIndex={0} style={{ cursor: 'pointer', minWidth: 0 }}
-                  onClick={() => onOpenTask(t)} onKeyDown={(e) => e.key === 'Enter' && onOpenTask(t)}>
-                  <div style={{ fontWeight: 560 }} className={t.status === 'done' ? 'faint' : ''}>
-                    {TYPE_EMOJI[t.type]} <Tagged title={t.title} color={ids.colorOf({ course_id: t.course_id })} />
-                  </div>
-                  <div className="tiny muted">
-                    {[courseLabel(snap.courses, t.course_id), `due ${fmtTime(t.due_min ?? s.defaultDueMin, true)}`,
-                      t.status !== 'done' && t.progress ? `${t.progress}% done` : null].filter(Boolean).join(' · ')}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {steps.length > 0 && (
-        <div className="card">
-          <div className="row" style={{ marginBottom: 6 }}>
-            <h3 className="grow">Next goal steps</h3>
-            <a className="small" href="#goals">All goals</a>
-          </div>
-          <div className="col" style={{ gap: 4 }}>
-            {steps.map(({ goal, step }) => (
-              <label key={step.id} className="row" style={{ gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
-                <Check on={step.done} onClick={() => toggleStep(goal, step.id)} label={`Done: ${step.text}`} />
-                <span className="grow" style={{ minWidth: 0 }}>
-                  <div className="small" style={{ fontWeight: 560 }}>{step.text}</div>
-                  <div className="tiny faint ellipsis">{goal.title}</div>
-                </span>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {plan && plan.summary.tasks.length > 0 && (
-        <div className="card">
-          <h3 style={{ marginBottom: 2 }}>Where the time goes</h3>
-          <div className="tiny muted" style={{ marginBottom: 6 }}>
-            This day's work time by task, and how much of each is still left after it (planned for later days).
-          </div>
-          <div className="list">
-            {plan.summary.tasks.map((x) => (
-              <div key={x.id} className="item small">
-                <span className="grow ellipsis"><Tagged title={x.title} /></span>
-                <span className="muted">{fmtDuration(x.minutes)}</span>
-                {x.remainingAfter > 0 && <span className="faint tiny">{fmtDuration(x.remainingAfter)} left after</span>}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="row wrap">
-        {(isTomorrow || isToday) && (
-          // After the hard stop there's nothing left of today to plan.
-          <button className="btn" disabled={busy || todayIsOver} onClick={() => (plan ? setConfirming(true) : rebuild())}
-            title={todayIsOver ? `Nothing is planned after ${fmtTime(s.hardEnd, true)}. Re-plan tomorrow instead.` : undefined}>
-            <Icon name="sparkle" size={16} />
-            {todayIsOver ? `Today's done (after ${fmtTime(s.hardEnd, true)})` : !plan ? 'Plan this day now' : isToday ? 'Re-plan rest of today' : 'Rebuild this plan'}
-          </button>
-        )}
-        {!dayOff && date >= now.date && (
-          <button className="btn ghost" disabled={busy} onClick={() => setOffConfirm(true)}>
-            <Icon name="skip" size={16} />{isToday ? 'Take today off' : 'Take this day off'}
-          </button>
-        )}
-        <button className="btn ghost" onClick={() => onNewEvent(date)}><Icon name="plus" size={16} />Event</button>
-      </div>
-      {plan && !isTestDrive && (
-        <div className="tiny faint">
-          Planned {new Date(plan.generated_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
-          {plan.generated_by === 'cloud' ? ' by the nightly run' : ' on this device'}.
-        </div>
-      )}
     </div>
   );
 
-  return (
-    <div className="page-inner">
-      <div className="page-head">
-        <div className="grow">
-          <h1>{relDay(date, now.date)}</h1>
-          <div className="muted">
-            {fmtDay(date, { long: true })}
-            {noClass && <span className="noclass" style={{ marginLeft: 8 }}>No classes · {noClass}</span>}
-          </div>
-        </div>
-        <Seg value={String(offset)} onChange={(v) => setOffset(Number(v))}
-          options={[{ value: '0', label: 'Today' }, { value: '1', label: 'Tomorrow' }]} />
-        <div className="row" style={{ gap: 2 }}>
-          <button className="btn icon ghost" aria-label="Refresh" disabled={busy} onClick={() => void refresh()}
-            title="Refresh: sync, clear leftovers from anything you deleted, and work out the warnings again"><Icon name="sync" /></button>
-          <button className="btn icon ghost" aria-label="Previous day" onClick={() => setOffset(offset - 1)}><Icon name="left" /></button>
-          <button className="btn icon ghost" aria-label="Next day" onClick={() => setOffset(offset + 1)}><Icon name="right" /></button>
-        </div>
-        <Seg value={mode} onChange={setMode} options={[{ value: 'list', label: 'List' }, { value: 'grid', label: 'Timeline' }]} />
+  const taskLine = (t: Task, meta: (string | null | false)[]) => (
+    <SwipeRow key={t.id} className="trow" done={t.status === 'done'} onDone={() => void setDone(t, t.status !== 'done')} check={!touch} onOpen={() => onOpenTask(t)}>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className={`title ellipsis${t.status === 'done' ? ' faint' : ''}`}><Tagged title={t.title} color={ids.colorOf({ course_id: t.course_id })} /></div>
+        <div className="sub">{meta.filter(Boolean).join(' · ')}</div>
       </div>
-      <div className="two-col">
-        <div>
-          {mode === 'list' ? agenda : (
-            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <TimeGrid days={[date]} items={timed} today={now.date} nowMinute={now.minute} showHeader={false} seq={seq} missedAfter={s.planAt} habitIds={habitIds}
-                allDay={{ [date]: allDay.map((o) => ({ key: o.key, label: o.title, cls: calClass(o.calendar), onClick: () => onOpenOcc(o) })) }}
-                onOpen={onOpenOcc} onToggle={toggleBlock} onEmpty={(d, m) => onNewEvent(d, m)}
-                startHour={6} endHour={23} hourHeight={wide ? 52 : 46} />
+    </SwipeRow>
+  );
+
+  // Everything that isn't "what's next": inside the pull-up sheet.
+  const extras = (
+    <>
+      {week && (
+        <section className="sec">
+          <h4>The week ahead <span className="faint">· {fmtDuration(week.totalWorkMin)}</span></h4>
+          {week.days.map((d) => {
+            const most = Math.max(...week.days.map((x) => x.workMin), 1);
+            return (
+              <div key={d.date} className="row" style={{ gap: 8, padding: '3px 0' }}>
+                <span className="small" style={{ width: 34 }}>{weekday(d.date)}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="wk-bar" style={{ width: `${Math.max(2, (d.workMin / most) * 100)}%` }} />
+                  {d.due.length > 0 && <div className="tiny faint ellipsis">Due: {d.due.map((x) => x.title).join(', ')}</div>}
+                </div>
+                <span className="tiny faint" style={{ width: 52, textAlign: 'right' }}>{fmtDuration(d.workMin)}</span>
+              </div>
+            );
+          })}
+        </section>
+      )}
+      {reviewTasks.length > 0 && (
+        <section className="sec">
+          <h4>{isToday ? 'Check off today' : `On ${relDay(date, now.date).toLowerCase()}'s plan`}</h4>
+          {reviewTasks.map((t) => taskLine(t, [
+            t.due_date ? `due ${fmtDue(t.due_date, t.due_min, now.date, s.defaultDueMin)}` : null,
+            t.status !== 'done' && t.progress ? `${t.progress}% done` : null,
+          ]))}
+        </section>
+      )}
+      {isToday && dueNext.length > 0 && (
+        <section className="sec">
+          <h4>Due tomorrow</h4>
+          {dueNext.map((t) => taskLine(t, [`due ${fmtTime(t.due_min ?? s.defaultDueMin, true)}`, t.status !== 'done' && t.progress ? `${t.progress}% done` : null]))}
+        </section>
+      )}
+      {steps.length > 0 && (
+        <section className="sec">
+          <h4>Next goal steps</h4>
+          {steps.map(({ goal, step }) => (
+            <SwipeRow key={step.id} className="trow" done={step.done} onDone={() => void toggleStep(goal, step.id)} check={!touch}>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="title">{step.text}</div>
+                <div className="sub ellipsis">{goal.title}</div>
+              </div>
+            </SwipeRow>
+          ))}
+        </section>
+      )}
+      {plan && (plan.summary.projects ?? []).length > 0 && (
+        <section className="sec">
+          <h4>Projects this week</h4>
+          {(plan.summary.projects ?? []).map((p) => (
+            <div key={p.id} className="row small" style={{ padding: '4px 0' }}>
+              <span className="grow">{p.name}</span>
+              <span className="faint">{p.status === 'paused' ? 'paused' : `${fmtDuration(p.doneMin)} of ${fmtDuration(p.targetMin)}`}</span>
             </div>
-          )}
+          ))}
+        </section>
+      )}
+      {plan && plan.summary.tasks.length > 0 && (
+        <section className="sec">
+          <h4>Where the time goes</h4>
+          {plan.summary.tasks.map((x) => (
+            <div key={x.id} className="row small" style={{ padding: '4px 0' }}>
+              <span className="grow ellipsis"><Tagged title={x.title} /></span>
+              <span className="faint">{fmtDuration(x.minutes)}{x.remainingAfter > 0 ? ` · ${fmtDuration(x.remainingAfter)} left after` : ''}</span>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
+
+  const remaining = shownTimed.length;
+  const sub = [
+    !isToday && relDay(date, now.date),
+    dayOff && 'Day off',
+    noClass && `No classes · ${noClass}`,
+  ].filter(Boolean).join(' · ');
+
+  return (
+    <div className="page-inner today" {...swipe}>
+      <TopBar title={fmtDay(date, { long: true })} sub={sub || undefined} actions={[
+        { label: 'Refresh', onClick: () => void refresh(), disabled: busy },
+        (isTomorrow || isToday) && !todayIsOver && {
+          label: !plan ? 'Plan this day now' : isToday ? 'Re-plan rest of today' : 'Rebuild this plan',
+          onClick: () => (plan ? setConfirming(true) : void rebuild()), disabled: busy,
+        },
+        { label: mode === 'list' ? 'Timeline view' : 'List view', onClick: () => setMode(mode === 'list' ? 'grid' : 'list') },
+        { label: 'Previous day', onClick: () => setOffset(offset - 1), divider: true },
+        { label: 'Next day', onClick: () => setOffset(offset + 1) },
+        offset !== 0 && { label: 'Back to today', onClick: () => setOffset(0) },
+        { label: 'New event', onClick: () => onNewEvent(date), divider: true },
+        date >= now.date && (dayOff
+          ? { label: 'Remove the day off', onClick: () => void setDayOff(false), disabled: busy }
+          : { label: isToday ? 'Take today off' : 'Take this day off', onClick: () => setOffConfirm(true), disabled: busy }),
+      ]} />
+
+      {mode === 'grid' ? (
+        <div className="tl">
+          <TimeGrid days={[date]} items={timed} today={now.date} nowMinute={now.minute} showHeader={false} seq={seq} missedAfter={s.planAt} habitIds={habitIds}
+            allDay={{ [date]: allDay.map((o) => ({ key: o.key, label: o.title, cls: calClass(o.calendar), onClick: () => onOpenOcc(o) })) }}
+            onOpen={onOpenOcc} onToggle={toggleBlock} onEmpty={(d, m) => onNewEvent(d, m)}
+            startHour={6} endHour={23} hourHeight={wide ? 52 : 46} />
         </div>
-        {side}
-      </div>
+      ) : isToday ? whatsNext : agenda}
+
+      {alertCount > 0 && (
+        <button className="warn-line" onClick={() => setShowAlerts(true)}>
+          <Icon name="warn" size={15} />
+          <span className="grow">{alertCount === 1 ? '1 thing needs a look' : `${alertCount} things need a look`}</span>
+          <Icon name="right" size={15} />
+        </button>
+      )}
+
+      <PullSheet open={pull} onOpen={setPull}
+        label={isToday && mode === 'list' ? `Rest of today${remaining ? ` · ${remaining}` : ''}` : 'More'}>
+        {isToday && mode === 'list' && agenda}
+        {extras}
+      </PullSheet>
+
+      {showAlerts && <Sheet title="Heads-up" onClose={() => setShowAlerts(false)}>{alerts}</Sheet>}
       {offConfirm && (
         <Sheet title={isToday ? 'Take today off?' : `Take ${relDay(date, now.date).toLowerCase()} off?`} onClose={() => setOffConfirm(false)} footer={
           <>
@@ -590,11 +487,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
             <button className="btn primary" onClick={() => setDayOff(true)}>Take the day off</button>
           </>
         }>
-          <div className="small">
-            No work is planned{isToday ? ' for the rest of today' : ' that day'}. Classes, meals and routines stay. The work moves to the
-            coming days, and anything that no longer fits before its deadline shows up as a warning.
-          </div>
-          <div className="small muted">You can undo it from the same screen.</div>
+          <div className="small">Work moves to the coming days. Classes, meals and routines stay.</div>
         </Sheet>
       )}
       {confirming && (
@@ -606,12 +499,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               <button className="btn primary" onClick={rebuild}>{isToday ? 'Re-plan' : 'Rebuild'}</button>
             </>
           }>
-          <div className="small">
-            {isToday
-              ? 'Blocks you\'ve checked off stay on the day, but no longer hold their time: finished early, the next work from later days is pulled into the rest of today, on top of the blocks you ticked ahead of time (shown next to them), to keep the streak going. Work you did in its own time still counts toward your daily limit. Everything from about 15 minutes from now until the end of the day is planned again from your current tasks. Work from blocks that already passed without a check mark is fit into what\'s left of today, or moved to later days.'
-              : 'This day\'s blocks are planned again from your current tasks. Anything you\'ve already checked off stays.'}
-          </div>
-          <div className="small muted">The plan never changes on its own once a day has started. This is only for when your day goes off track.</div>
+          <div className="small">{isToday ? 'Plans the rest of today again from your current tasks. Ticked blocks stay.' : 'Plans this day again from your current tasks. Ticked blocks stay.'}</div>
         </Sheet>
       )}
     </div>

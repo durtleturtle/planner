@@ -15,7 +15,9 @@ import { currentUserId } from './lib/supabase';
 import { applyWinterBreak } from './lib/vacation';
 import { getSyncState, onSyncState, syncNow, type SyncState } from './lib/sync';
 import { CalendarView } from './ui/CalendarView';
-import { Icon, IdColorProvider, ToastHost } from './ui/common';
+import { IdColorProvider, ToastHost } from './ui/common';
+import { AddButton, Drawer, MenuProvider, useShortcuts } from './ui/shell';
+import { QuickAddSheet } from './ui/QuickAdd';
 import { EventSheet, type EventTarget } from './ui/EventSheet';
 import { GoalsView } from './ui/GoalsView';
 import { SetupView, type SetupSection } from './ui/SetupView';
@@ -27,13 +29,13 @@ import { TodayView } from './ui/TodayView';
 const PracticeView = lazy(() => import('./practice/PracticeView'));
 
 type Tab = 'today' | 'calendar' | 'tasks' | 'goals' | 'practice' | 'setup';
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'today', label: 'Today', icon: 'today' },
-  { id: 'calendar', label: 'Calendar', icon: 'calendar' },
-  { id: 'tasks', label: 'Tasks', icon: 'tasks' },
-  { id: 'goals', label: 'Goals', icon: 'target' },
-  { id: 'practice', label: 'Practice', icon: 'practice' },
-  { id: 'setup', label: 'Setup', icon: 'setup' },
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'goals', label: 'Goals' },
+  { id: 'practice', label: 'Practice' },
+  { id: 'setup', label: 'Setup' },
 ];
 
 function readHash(): { tab: Tab; section: SetupSection | null } {
@@ -63,6 +65,8 @@ export default function App() {
   const [evt, setEvt] = useState<EventTarget | null>(null);
   const [task, setTask] = useState<{ t: Task; isNew?: boolean } | null>(null);
   const [sync, setSync] = useState<SyncState>(getSyncState());
+  const [menu, setMenu] = useState(false);
+  const [adding, setAdding] = useState(false);
   useUndoKeys();
 
   useEffect(() => {
@@ -103,6 +107,13 @@ export default function App() {
   const go = useCallback((t: Tab, sec?: SetupSection) => {
     location.hash = sec ? `${t}/${sec}` : t;
   }, []);
+  const openMenu = useCallback(() => setMenu(true), []);
+  const closeMenu = useCallback(() => setMenu(false), []);
+  // Single keys (listed in the cheat sheet).
+  useShortcuts({
+    t: () => go('today'), c: () => go('calendar'), l: () => go('tasks'), g: () => go('goals'), p: () => go('practice'),
+    ',': () => go('setup'), n: () => setAdding(true), m: () => setMenu((x) => !x),
+  });
 
   if (!snap) return <div className="page-inner muted">Loading…</div>;
 
@@ -117,19 +128,8 @@ export default function App() {
   return (
     <ToastHost extra={(takeRecent) => <UndoBar takeRecent={takeRecent} />}>
      <IdColorProvider courses={snap.courses} tasks={snap.tasks}>
+     <MenuProvider value={openMenu}>
       <div className="app">
-        <nav className="nav">
-          <div className="brand"><span className="logo" />Planner{isTestDrive && <span className="td-label" style={{ marginLeft: 8 }}>TEST</span>}</div>
-          {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
-              <Icon name={t.icon} />{t.label}
-            </button>
-          ))}
-          <div style={{ marginTop: 'auto' }}><UndoButtons /></div>
-          <div className="foot row small muted" role="button" onClick={() => go('setup', 'account')} style={{ cursor: 'pointer' }}>
-            <span className={`sync-dot ${syncDot}`} />{syncText}
-          </div>
-        </nav>
         <main className="main">
           {isTestDrive && <TestDriveBar now={now} />}
           <div className="page">
@@ -149,14 +149,21 @@ export default function App() {
             {tab === 'setup' && <SetupView snap={snap} initial={section} />}
           </div>
         </main>
-        <div className="tabbar">
-          {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
-              <Icon name={t.icon} size={22} />{t.label}
-            </button>
-          ))}
-        </div>
+        {tab !== 'setup' && tab !== 'practice' && <AddButton onClick={() => setAdding(true)} />}
+        <Drawer open={menu} items={TABS} current={tab} onGo={(id) => go(id as Tab)} onClose={closeMenu}
+          footer={
+            <>
+              <UndoButtons />
+              <button className="drawer-sync" onClick={() => { closeMenu(); go('setup', 'account'); }}>
+                <span className={`sync-dot ${syncDot}`} />{syncText}{isTestDrive ? ' · test drive' : ''}
+              </button>
+            </>
+          } />
       </div>
+      {adding && (
+        <QuickAddSheet snap={snap} today={now.date} onClose={() => setAdding(false)}
+          onOpenTask={openTask} onNewEvent={() => newEvent(now.date)} />
+      )}
       {evt && (
         <EventSheet target={evt} snap={snap} onClose={() => setEvt(null)}
           onOpenTask={(id) => {
@@ -167,6 +174,7 @@ export default function App() {
           onGoSetup={(sec) => { setEvt(null); go('setup', sec); }} />
       )}
       {task && <TaskSheet task={task.t} isNew={task.isNew} snap={snap} onClose={() => setTask(null)} />}
+     </MenuProvider>
      </IdColorProvider>
     </ToastHost>
   );

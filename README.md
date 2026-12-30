@@ -27,14 +27,14 @@ Everything is changed inside the app; nothing needs code or AI.
 - **New quarter:** in WebReg click **Export to Calendar (.ics)**, then **Setup › Courses › Import .ics**. Courses, class
   times, rooms and finals come in; importing again later updates times instead of duplicating. Update the quarter's dates
   in **Setup › Quarter dates** (holidays like MLK Day are built in and cancel classes automatically).
-- **Deadlines:** type them one at a time in Tasks, or paste a syllabus's list into **Tasks › From syllabus**.
+- **Deadlines:** type them one at a time in Tasks, or paste a syllabus's list into **Tasks ⋯ › Add from a syllabus**.
 - **Course colors:** each course gets its own color, shown as a stripe on its classes, tasks and work blocks. Change it
   in the course's settings.
 - **Tags:** text before a colon is highlighted ("ECON 100A: Problem set 2", "Guardian: News meeting"). Class blocks show
   the room as their tag; switch to the course code in **Planner rules › Display**.
 - **Clubs and meetings on some weeks only:** in a routine or commitment, pick weeks 1–10 or finals (or odd/even weeks).
-- **Goals:** the Goals tab has short- and long-term goals, each broken into small steps to check off. Today shows the
-  next few steps.
+- **Goals:** short- and long-term goals (☰ › Goals), each a single line until you tap it, broken into small steps.
+  Today's pull-up sheet shows the next few steps.
 - **Difficulty:** required for each task, but after a few tasks the app suggests the rating you usually give that course
   and type (turn off in **Planner rules › Display**). Time estimates learn from your "took less / about right / more"
   ratings.
@@ -60,9 +60,9 @@ Everything is changed inside the app; nothing needs code or AI.
   the planner and is rescheduled. With nothing left of any kind, even a meal, it says "Done for the day" (your wording). Pick which calendars count and how long titles can
   be; changes reach the Mac within 5 minutes.
 - **Undo anything:** every add, edit, delete, check-off, re-plan and day off can be undone. ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y
-  elsewhere), the Undo/Redo buttons at the bottom of the sidebar, or the pop-up that appears after each change. The
+  elsewhere), the Undo/Redo buttons at the bottom of the ☰ menu, or the pop-up that appears after each change. The
   history lasts until you close the app (up to 100 steps); undone changes sync like any edit.
-- **Task order** (Tasks › Order): **Priority** lists tasks in the order the planner will get to them (today's plan,
+- **Task order** (Tasks ⋯): **Priority** lists tasks in the order the planner will get to them (today's plan,
   then the outline's next few weeks, then later work with its start day); **Due date** lists them by deadline. A red
   "after it's due" means the task was added after today's plan was made: **Re-plan rest of today** fits it in.
 - **Re-plan rest of today** plans from about 15 minutes from now. Ticked blocks stay on the day but no longer hold
@@ -103,7 +103,23 @@ Everything is changed inside the app; nothing needs code or AI.
   (08:00 → workout 06:00–07:00, get ready, breakfast, leave 07:35). Only each routine's length counts. On class days the
   commute in follows breakfast, so you leave at the same time every day (or switch to *Just before class*). Between
   quarters the next quarter's times are used; with no classes entered, the routines' own times.
-- **What's next** (Today › List only): what's on now with the time left, and the next thing with how long until it.
+- **What's next**: Today shows only what's on now (with the time left) and the next thing, plus one quiet line when
+  something needs a look (tap it for the warnings and their fixes).
+
+## Layout (minimal by design)
+
+- **No tabs.** Each screen is one centered column. **☰** (top right) opens the menu: Today, Calendar, Tasks, Goals,
+  Practice, Setup, plus Undo/Redo and sync status. **⋯** holds the screen's less-used actions (Today: refresh, re-plan,
+  timeline, other days, new event, day off; Tasks: order, filters, done, syllabus, start a piece; Calendar: views,
+  outline, filters).
+- **Today:** pull up the bar at the bottom (or tap it, or press Space) for the rest of today, check-off, due tomorrow,
+  goal steps and projects. Swipe left/right (or ← →) for other days.
+- **One + button** (or N) opens a one-line quick add; **Details** opens the full form, **Event** adds an event.
+- **Ticking off:** swipe a row right on phone and iPad; on a computer a small circle appears when you hover.
+- **Forms:** the basics show first; everything else is under **More** (task form) or **Advanced** (Setup, Planner rules).
+- **No hint text in the app:** explanations live in the cheat sheet and this guide. Light or dark follows the device.
+- **Keyboard (Mac):** N new · T Today · C Calendar · L Tasks · G Goals · P Practice · , Setup · M menu · ← → day/week ·
+  0 back to today · R refresh · V list/timeline · Space rest of today · Esc close · ⌘Z/⇧⌘Z undo/redo.
 - **Breaks** (Planner rules › Breaks): 10 minutes between blocks, and 15 minutes after 2 hours of hard work in a row.
 - **Meals** stay in their window, but on a packed day (classes until 7) they can slide up to an hour so they're never
   dropped.

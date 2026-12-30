@@ -14,7 +14,8 @@ import { StartSheet } from './StartSheet';
 import { runPlanner } from '../lib/autoplan';
 import { syncNow } from '../lib/sync';
 import { undoable } from '../lib/undo';
-import { Check, courseLabel, Field, Icon, Seg, Sheet, Tagged, TYPE_EMOJI, TYPE_LABEL, useIdColors, useToast } from './common';
+import { Field, Icon, Seg, Sheet, Tagged, TYPE_LABEL, useIdColors, useToast } from './common';
+import { isTouch, SwipeRow, TopBar } from './shell';
 import { useFilter, type Filter } from './CalendarView';
 import { blankTask, setDone } from './TaskSheet';
 
@@ -25,40 +26,17 @@ interface Props {
 }
 
 export function TasksView({ snap, now, onOpenTask }: Props) {
-  const toast = useToast();
   const ids = useIdColors();
-  const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [showDone, setShowDone] = useState(false);
   const [syllabus, setSyllabus] = useState(false);
   const [justDone, setJustDone] = useState<string | null>(null);
-  const [showKey, setShowKey] = useState(false);
   const [starting, setStarting] = useState(false);
   const pass = useFilter(snap);
+  const touch = useMemo(isTouch, []);
   const s = withDefaults(snap.settings?.data);
   const courses = useMemo(() => new Map(snap.courses.map((c) => [c.id, c])), [snap.courses]);
   const learned = useMemo(() => learnedMultipliers(snap.tasks), [snap.tasks]);
-
-  const raw = text.trim() ? parseQuickAdd(text, { today: now.date, courses: snap.courses, areas: snap.areas }) : null;
-  // No d1–d5 typed: use the difficulty you usually give this kind of task, if there's history.
-  const usual = raw && !raw.difficulty && s.rememberDifficulty
-    ? suggestDifficulty(snap.tasks, { id: '', course_id: raw.course_id ?? null, type: raw.type })
-    : null;
-  const parsed = raw && usual ? { ...raw, difficulty: usual, chips: [...raw.chips, `difficulty ${usual} (usual)`] } : raw;
-
-  async function quickAdd() {
-    if (!parsed) return;
-    if (!parsed.difficulty) {
-      // Difficulty is required: finish the task in the form.
-      onOpenTask(parsedToTask(parsed, newId()), true);
-      setText('');
-      toast('Rate how hard it is, then add it');
-      return;
-    }
-    await save('tasks', parsedToTask(parsed, newId()));
-    setText('');
-    toast(`Added: ${parsed.title}${parsed.due_date ? ` · due ${fmtDue(parsed.due_date, parsed.due_min, now.date, s.defaultDueMin)}` : ''}`);
-  }
 
   const visible = snap.tasks.filter((t) => pass(filter, t));
   // A task you just ticked stays in place so you can say how long it took.
@@ -120,146 +98,86 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
     const est = estimateTotal(t, s, courses, learned);
     const dd = t.due_date ? daysBetween(now.date, t.due_date) : null;
     const dueCls = dd == null ? '' : dd < 0 ? 'late' : dd <= 1 ? 'soon' : '';
-    const course = courseLabel(snap.courses, t.course_id);
     const idc = ids.colorOf({ course_id: t.course_id });
+    const q = sort === 'priority' && t.status !== 'done' ? nextOf.get(t.id) : undefined;
+    const slot = q?.next
+      ? `${q.next.projected ? '≈ ' : ''}${relDay(q.next.date, now.date)} ${fmtTime(q.next.start_min, true)}`
+      : sort === 'due' && t.do_date && t.status !== 'done' && t.do_date >= now.date ? relDay(t.do_date, now.date) : null;
     return (
-      <div key={t.id} className={`trow${t.status === 'done' ? ' done' : ''}`}>
-        <Check on={t.status === 'done'} onClick={async () => {
+      <SwipeRow key={t.id} className={`trow${t.status === 'done' ? ' done' : ''}${idc ? ` tint id-${idc}` : ''}`} done={t.status === 'done'} check={!touch}
+        onOpen={() => onOpenTask(t)}
+        onDone={async () => {
           const d = t.status !== 'done';
           await setDone(t, d);
           setJustDone(d ? t.id : null);
-        }} />
-        <button className="grow" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', minWidth: 0 }}
-          onClick={() => onOpenTask(t)}>
-          <div className="title">{TYPE_EMOJI[t.type]} <Tagged title={t.title} color={idc} />{t.urgent ? ' ❗' : ''}</div>
-          <div className="meta small">
-            {course && <span className={`chip${idc ? ` id id-${idc}` : ''}`}>{idc && <span className="cdot" />}{course}</span>}
-            {t.due_date && (
-              <span className={`due ${dueCls}`}>
-                {fmtDue(t.due_date, t.due_min, now.date, s.defaultDueMin)}
-              </span>
-            )}
-            {t.status !== 'done' && <span className="faint">· {fmtDuration(est.minutes)}{est.source === 'yours' ? '' : ' est.'}</span>}
-            {t.size && <span className="faint">· {t.size}</span>}
-            {!!t.progress && t.status !== 'done' && (
-              <span className="row" style={{ gap: 4 }}><span className="progress"><div style={{ width: `${t.progress}%` }} /></span><span className="faint tiny">{t.progress}%</span></span>
-            )}
-            {sort === 'priority' && t.status !== 'done' && (() => {
-              const q = nextOf.get(t.id);
-              if (q?.next) {
-                const when = `${relDay(q.next.date, now.date)} ${fmtTime(q.next.start_min, true)}`;
-                return <span className={`chip pill ${q.late ? 'c-key' : 'c-work'}`} style={{ fontSize: 11 }}
-                  title={q.late ? "That's after it's due" : q.next.projected ? 'From the outline: a guess, if everything goes to plan' : 'In the real plan'}>
-                  {q.next.projected ? '≈ ' : ''}{when}{q.late ? ' · after it\'s due' : ''}</span>;
-              }
-              if (q?.startBy) return <span className="faint">· starts {q.startBy <= now.date ? 'now' : relDay(q.startBy, now.date).toLowerCase()}</span>;
-              return null;
-            })()}
-            {sort === 'due' && t.do_date && t.status !== 'done' && t.do_date >= now.date && (
-              <span className="chip c-work pill" style={{ fontSize: 11 }}>Planned {relDay(t.do_date, now.date).toLowerCase()}</span>
-            )}
+        }}>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="title ellipsis"><Tagged title={t.title} color={idc} />{t.urgent ? ' !' : ''}</div>
+          <div className="sub">
+            {t.due_date && <span className={`due ${dueCls}`}>{fmtDue(t.due_date, t.due_min, now.date, s.defaultDueMin)}</span>}
+            {t.status !== 'done' && <span>{t.due_date ? ' · ' : ''}{fmtDuration(est.minutes)}</span>}
+            {slot && <span className={q?.late ? 'due late' : ''}> · {slot}</span>}
           </div>
           {justDone === t.id && t.status === 'done' && (
             <div className="row wrap" style={{ marginTop: 6, gap: 4 }} onClick={(e) => e.stopPropagation()}>
-              <span className="tiny muted">How long did it take?</span>
+              <span className="tiny faint">Took</span>
               {(['less', 'expected', 'more'] as Took[]).map((k) => (
                 <button key={k} className={`chip click${t.took === k ? ' on' : ''}`} onClick={async () => {
                   await setDone(t, true, k);
                   setJustDone(null);
-                  toast('Thanks, estimates will adjust');
                 }}>{k === 'expected' ? 'About right' : k === 'less' ? 'Less' : 'More'}</button>
               ))}
             </div>
           )}
-        </button>
-      </div>
+        </div>
+      </SwipeRow>
     );
   };
 
+  const FILTER_LABEL: Record<Filter, string> = { all: 'Everything', school: 'School', personal: 'Personal' };
   return (
-    <div className="page-inner" style={{ maxWidth: 860 }}>
-      <div className="page-head">
-        <h1 className="grow">Tasks</h1>
-        <Seg value={filter} onChange={setFilter}
-          options={[{ value: 'all', label: 'Everything' }, { value: 'school', label: 'School' }, { value: 'personal', label: 'Personal' }]} />
-        <button className="btn sm" onClick={() => setSyllabus(true)}><Icon name="list" size={16} />From syllabus</button>
-        <button className="btn sm" onClick={() => setStarting(true)}><Icon name="list" size={16} />Start a piece…</button>
-        <button className="btn sm primary" onClick={() => onOpenTask(blankTask(), true)}><Icon name="plus" size={16} />New task</button>
-      </div>
+    <div className="page-inner">
+      <TopBar title="Tasks" sub={filter === 'all' ? undefined : FILTER_LABEL[filter]} actions={[
+        ...(['all', 'school', 'personal'] as Filter[]).filter((f) => f !== filter).map((f) => ({ label: `Show ${FILTER_LABEL[f].toLowerCase()}`, onClick: () => setFilter(f) })),
+        { label: sort === 'priority' ? 'Order by due date' : 'Order by priority', onClick: () => void setSort(sort === 'priority' ? 'due' : 'priority'), divider: true },
+        { label: showDone ? 'Hide done' : `Show done (${done.length})`, onClick: () => setShowDone(!showDone) },
+        { label: 'Add from a syllabus', onClick: () => setSyllabus(true), divider: true },
+        { label: 'Start a piece…', onClick: () => setStarting(true) },
+        { label: 'New task (full form)', onClick: () => onOpenTask(blankTask(), true) },
+      ]} />
 
-      <div className="qa">
-        <span className="plus"><Icon name="plus" /></span>
-        <input type="text" value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && quickAdd()}
-          placeholder="ECON 181 essay 3 due fri L d4" aria-label="Quick add a task" enterKeyHint="done" />
-      </div>
-      {parsed ? (
-        <div className="row wrap" style={{ marginTop: 8 }}>
-          <span className="small" style={{ fontWeight: 600 }}>{TYPE_EMOJI[parsed.type]} {parsed.title}</span>
-          {parsed.chips.map((c) => <span key={c} className="chip">{c.startsWith('due ') ? `due ${fmtDay(c.slice(4))}` : c}</span>)}
-          <span className="spacer" />
-          <button className="btn sm ghost" onClick={() => {
-            onOpenTask(parsedToTask(parsed, newId()), true);
-            setText('');
-          }}>More details</button>
-          <button className="btn sm primary" onClick={quickAdd}>{parsed.difficulty ? 'Add' : 'Rate & add'}</button>
-        </div>
-      ) : (
-        <div className="tiny faint" style={{ marginTop: 6 }}>
-          Type it in one line, e.g. <span className="kbd">ECON 100A problem set 3 due fri d3</span>, or use <b>New task</b> for a form with every option.{' '}
-          <button className="linkish" onClick={() => setShowKey(!showKey)}>{showKey ? 'Hide the key' : 'Show the full key'}</button>
-        </div>
+      {late.length > 0 && !todayOver && (
+        <button className="warn-line" onClick={() => setConfirmReplan(true)}>
+          <Icon name="warn" size={15} />
+          <span className="grow ellipsis">{late.length === 1 ? `${late[0].task.title} won't get time before it's due` : `${late.length} tasks won't get time before they're due`}</span>
+          <Icon name="right" size={15} />
+        </button>
       )}
-      {showKey && <QuickAddKey />}
-
-      {late.length > 0 && (
-        <div className="callout warn" style={{ marginTop: 14 }}>
-          <div className="grow">
-            <b>{late.map((q) => q.task.title).join(', ')}</b> {late.length === 1 ? 'is' : 'are'} due before {late.length === 1 ? 'it' : 'they'}'d get any time.
-            <div className="small muted">
-              {todayOver
-                ? "Today's work hours are over, so it's down to tonight's plan: consider moving the due date or making it urgent."
-                : "Today's plan was made before you added " + (late.length === 1 ? 'it' : 'them') + '. Re-plan the rest of today to fit ' + (late.length === 1 ? 'it' : 'them') + ' in.'}
-            </div>
-          </div>
-          {!todayOver && (confirmReplan
-            ? <span className="row" style={{ gap: 6 }}>
-              <button className="btn sm" onClick={() => setConfirmReplan(false)}>Cancel</button>
-              <button className="btn sm primary" onClick={() => void replanToday()}>Yes, re-plan</button>
-            </span>
-            : <button className="btn sm primary" onClick={() => setConfirmReplan(true)}>Re-plan rest of today…</button>)}
-        </div>
-      )}
-
-      <div className="row wrap" style={{ marginTop: 14, gap: 8 }}>
-        <span className="small muted" style={{ fontWeight: 600 }}>Order</span>
-        <Seg<'priority' | 'due'> value={sort} onChange={(v) => void setSort(v)}
-          options={[{ value: 'priority', label: 'Priority' }, { value: 'due', label: 'Due date' }]} />
-        <span className="tiny faint grow">
-          {sort === 'priority'
-            ? <>The order the planner will get to them. Ahead of schedule? Start at the top of <b>Up next</b>. <span className="kbd">≈</span> times are from the outline, a guess.</>
-            : 'By deadline, soonest first.'}
-        </span>
-      </div>
 
       {groups.map((g) => g.tasks.length > 0 && (
-        <div key={g.title}>
-          <div className="section-title">{g.title} · {g.tasks.length}</div>
+        <section key={g.title} className="sec">
+          <h4>{g.title}</h4>
           {g.tasks.map(row)}
-        </div>
+        </section>
       ))}
-      {open.length === 0 && (
-        <div className="card soft" style={{ marginTop: 18 }}>
-          <b>No open tasks.</b>
-          <div className="small muted">Add this quarter's deadlines above, or paste a whole syllabus with “From syllabus”.</div>
-        </div>
+      {open.length === 0 && <div className="faint small" style={{ padding: '16px 0' }}>No open tasks.</div>}
+      {showDone && done.length > 0 && (
+        <section className="sec">
+          <h4>Done</h4>
+          {done.map(row)}
+        </section>
       )}
-
-      <div className="section-title row">
-        <span className="grow">Done</span>
-        <button className="btn sm ghost" onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : `Show (${done.length})`}</button>
-      </div>
-      {showDone && done.map(row)}
+      {confirmReplan && (
+        <Sheet title="Re-plan the rest of today?" onClose={() => setConfirmReplan(false)} footer={
+          <>
+            <span className="spacer" />
+            <button className="btn" onClick={() => setConfirmReplan(false)}>Cancel</button>
+            <button className="btn primary" onClick={() => void replanToday()}>Re-plan</button>
+          </>
+        }>
+          <div className="small">{late.map((q) => q.task.title).join(', ')} {late.length === 1 ? 'was' : 'were'} added after today's plan was made.</div>
+        </Sheet>
+      )}
 
       {starting && <StartSheet snap={snap} today={now.date} onClose={() => setStarting(false)} />}
       {syllabus && <SyllabusSheet snap={snap} today={now.date} onClose={() => setSyllabus(false)} />}
@@ -327,7 +245,6 @@ function SyllabusSheet({ snap, today, onClose }: { snap: Snapshot; today: ISODat
         <div className="list">
           {parsed.map((p, i) => (
             <div key={i} className="item small">
-              <span style={{ width: 22 }}>{TYPE_EMOJI[p.type]}</span>
               <span className="grow ellipsis"><b>{p.title}</b> <span className="faint">{TYPE_LABEL[p.type]}</span></span>
               <span className={p.due_date ? '' : 'faint'}>{p.due_date ? fmtDay(p.due_date) : 'no date'}</span>
               {p.size && <span className="chip">{p.size}</span>}
@@ -339,42 +256,5 @@ function SyllabusSheet({ snap, today, onClose }: { snap: Snapshot; today: ISODat
         </div>
       )}
     </Sheet>
-  );
-}
-
-/** Everything the one-line quick add understands. */
-function QuickAddKey() {
-  const rows: [string, string, string][] = [
-    ['Course', 'Its code, anywhere in the line', 'ECON 100A …'],
-    ['What it is', 'Whatever words are left become the title', 'problem set 3'],
-    ['Due date', 'today, tomorrow, a weekday, next + weekday, 1/22, jan 22, in 5 days (“due” or “by” in front is optional)', 'due fri · next tue · 1/22'],
-    ['Due time', 'A 24-hour time, or with am/pm. None = 23:59 (Setup)', '09:00 · 14:00 · 11:59pm'],
-    ['Difficulty (required)', 'd1 easy … d5 very hard. Left out: your usual for this course and type, or it asks', 'd4'],
-    ['Dread', 'dr1 don\'t mind … dr5 will avoid it. Higher starts it earlier, with a short first session', 'dr4'],
-    ['Size', 'S M L XL (capital letters). Bigger means finished more days before the deadline', 'L'],
-    ['Pages', 'To read or write: sets the estimate from your reading/writing speed', '40p · 12 pages'],
-    ['Your estimate', 'How long you think it takes, if you know better than the planner', '2h · 90m · 1h30'],
-    ['Urgent', 'Scheduled before anything else', '!'],
-    ['Area', 'For non-class tasks', '#writing #career #health #home #school'],
-  ];
-  return (
-    <div className="card soft" style={{ marginTop: 8, padding: 12 }}>
-      <table className="small" style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <tbody>
-          {rows.map(([what, how, ex]) => (
-            <tr key={what} style={{ borderTop: '1px solid var(--line)' }}>
-              <td style={{ padding: '5px 8px 5px 0', fontWeight: 600, whiteSpace: 'nowrap', verticalAlign: 'top' }}>{what}</td>
-              <td style={{ padding: '5px 8px', verticalAlign: 'top' }} className="muted">{how}</td>
-              <td style={{ padding: '5px 0', verticalAlign: 'top', whiteSpace: 'nowrap' }}><span className="kbd">{ex}</span></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="tiny muted" style={{ marginTop: 8 }}>
-        The type is guessed from the words: exam, midterm, final → exam (spaced reviews) · quiz · read, chapter, ch 4 → reading ·
-        article, op-ed → writing · study, review → study session · buy, pick up → errand · email, submit, apply → admin task.
-        Everything can be changed after with <b>More details</b>.
-      </div>
-    </div>
   );
 }
