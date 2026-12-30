@@ -87,10 +87,15 @@ export function perTaskDayCap(d: number, s: Settings): number {
 }
 
 /** Runway multiplier: how many times the needed sessions to allow before the finish-by date. */
-export function runwayMultiplier(d: number, r: number, s: Settings): number {
+export function runwayMultiplier(d: number, r: number, s: Settings, heavy = false): number {
   const f = s.formula;
-  return Math.max(1, f.runwayBase + f.runwayPerDifficulty * (d - 3) + f.runwayPerDread * (r - 1));
+  return Math.max(1, f.runwayBase + f.runwayPerDifficulty * (d - 3) + f.runwayPerDread * (r - 1) + (heavy ? f.weightRunway : 0));
 }
+
+/** Worth a big share of the grade (Setup: "Heavy at"). */
+export const isHeavy = (t: Pick<Task, 'weight'>, s: Settings) => t.weight != null && t.weight >= s.formula.weightHighAt;
+/** Worth only a little of the grade: gives way first when time is short. */
+export const isLightWeight = (t: Pick<Task, 'weight'>, s: Settings) => t.weight != null && t.weight > 0 && t.weight <= s.formula.weightLowAt;
 
 /** Step back n workdays (weekends skipped unless you work weekends). */
 export function backWorkdays(from: ISODate, n: number, s: Settings): ISODate {
@@ -109,10 +114,20 @@ export function workloadOf(task: Task, courses: Map<string, Course>): Workload {
 
 /** "Took" ratings turn into a per-kind correction. */
 const TOOK_RATIO = { less: 0.8, expected: 1, more: 1.3 } as const;
+/**
+ * Timed minutes ÷ the estimate, for a finished task you timed for at least half of it
+ * (kept between 0.5 and 2 so one odd day doesn't swing things).
+ */
+export function timedRatio(t: Pick<Task, 'timed_min' | 'est_min' | 'predicted_min'>): number | null {
+  const est = t.est_min ?? t.predicted_min;
+  if (!t.timed_min || !est || t.timed_min < est * 0.5) return null;
+  return Math.min(2, Math.max(0.5, t.timed_min / est));
+}
+
 export function learnedMultipliers(tasks: Task[]): Partial<Record<Kind, number>> {
   const byKind = new Map<Kind, Task[]>();
   for (const t of tasks) {
-    if (t.deleted || t.status !== 'done' || !t.took) continue;
+    if (t.deleted || t.status !== 'done' || (!t.took && timedRatio(t) == null)) continue;
     const k = classify(t);
     if (!byKind.has(k)) byKind.set(k, []);
     byKind.get(k)!.push(t);
@@ -120,7 +135,8 @@ export function learnedMultipliers(tasks: Task[]): Partial<Record<Kind, number>>
   const out: Partial<Record<Kind, number>> = {};
   for (const [k, list] of byKind) {
     const recent = list.sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? '')).slice(0, 8);
-    const sum = recent.reduce((s, t) => s + TOOK_RATIO[t.took!], 0);
+    // Your rating if you gave one, else what the block timer measured.
+    const sum = recent.reduce((s, t) => s + (t.took ? TOOK_RATIO[t.took] : timedRatio(t)!), 0);
     // Shrink toward 1 so a single rating doesn't swing things too far.
     out[k] = (3 + sum) / (3 + recent.length);
   }
@@ -260,7 +276,8 @@ export function workWindow(
   s: Settings,
   _courses: Map<string, Course>,
   planDate: ISODate,
-): { start: ISODate; target: ISODate; overdue: boolean; sessions: ISODate[] | null } {
+  opts: { flexible?: boolean } = {},
+): { start: ISODate; target: ISODate; overdue: boolean; sessions: ISODate[] | null; slipping?: boolean } {
   const kind = classify(task);
   const d = difficultyOf(task, kind);
   const r = dreadOf(task);
@@ -272,6 +289,9 @@ export function workWindow(
     // No due date: treat as two weeks out so it gets steady attention.
     return { start: notBefore(floor(planDate)), target: addDays(planDate, 14), overdue: false, sessions: null };
   }
+  // A flexible deadline that has passed is still in its slip days: planned soon, but not ahead of everything.
+  if (due < planDate && opts.flexible && !isExam(kind) && kind !== 'quiz' && addDays(due, s.formula.flexSlipDays) >= planDate)
+    return { start: planDate, target: addDays(due, s.formula.flexSlipDays), overdue: false, sessions: null, slipping: true };
   if (due < planDate) return { start: planDate, target: planDate, overdue: true, sessions: null };
   const dayBefore = addDays(due, -1) < planDate ? planDate : addDays(due, -1);
 
@@ -299,12 +319,13 @@ export function workWindow(
     return { start: catchUp < sessions[0] ? catchUp : sessions[0], target: dayBefore, overdue: false, sessions };
   }
 
-  const lead = s.leadDays[sizeOf(task, totalMin)] + (d >= 4 ? s.formula.hardExtraLeadDays : 0);
+  const heavy = isHeavy(task, s);
+  const lead = s.leadDays[sizeOf(task, totalMin)] + (d >= 4 ? s.formula.hardExtraLeadDays : 0) + (heavy ? s.formula.weightLeadDays : 0);
   let target = addDays(due, -lead);
   if (target < planDate) target = due === planDate ? planDate : dayBefore;
   // Sessions from the whole task, so the start date doesn't slide later as you make progress.
   const n = Math.max(1, Math.ceil(totalMin / perTaskDayCap(d, s)));
-  const runway = Math.ceil(n * runwayMultiplier(d, r, s));
+  const runway = Math.ceil(n * runwayMultiplier(d, r, s, heavy));
   // The finish-by day itself is a workday, so step back runway − 1 more.
   let start = notBefore(floor(backWorkdays(target, Math.max(0, runway - 1), s)));
   if (start > target) start = target;

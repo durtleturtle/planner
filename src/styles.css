@@ -639,3 +639,14 @@ h1 { letter-spacing: -0.015em; }
 .nowrap { white-space: nowrap; flex-shrink: 0; }
 .sec.late > h4 { color: var(--danger); }
 .callout > svg { flex-shrink: 0; }
+
+/* Evening check-in line (quiet, not a warning) and the block timer. */
+.warn-line.info { color: var(--text-2); }
+.warn-line.info + .warn-line { margin-top: 0; }
+.timer-btn {
+  border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 999px;
+  font-size: 12px; padding: 3px 9px; margin-left: 6px; flex-shrink: 0; white-space: nowrap; align-self: center;
+}
+.timer-btn.on { color: var(--accent); border-color: currentColor; }
+.wn-timer { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.wk-bar.heavy { background: var(--warn); }

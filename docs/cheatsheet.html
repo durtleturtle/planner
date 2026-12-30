@@ -6,7 +6,7 @@
 <style>
   @page { size: letter landscape; margin: 0.32in; }
   * { box-sizing: border-box; }
-  body { font: 8.1pt/1.32 -apple-system, "Inter", "Helvetica Neue", Arial, sans-serif; color: #1f1f1d; margin: 0; }
+  body { font: 7.9pt/1.3 -apple-system, "Inter", "Helvetica Neue", Arial, sans-serif; color: #1f1f1d; margin: 0; }
   header { display: flex; align-items: baseline; gap: 10px; border-bottom: 2px solid #1f1f1d; padding-bottom: 3px; margin-bottom: 6px; }
   header h1 { font-size: 15pt; margin: 0; letter-spacing: -0.2px; }
   header .sub { color: #666; font-size: 8pt; }
@@ -40,184 +40,176 @@
 <body>
 <header>
   <h1>Planner cheat sheet</h1>
-  <span class="sub">How it decides · what happens when things go wrong · where to change it</span>
-  <span class="ver">Updated Dec 2026 · every number here is a default you can change in <b>Setup</b></span>
+  <span class="sub">How it decides · how to use it well · what to do when things go wrong · where to change it</span>
+  <span class="ver">Updated 30 Dec 2026 · every number is a default you can change in <b>Setup</b></span>
 </header>
 
 <div class="cols">
 
 <div class="box blue"><h2>1 · The daily rhythm</h2><div class="in">
-<ul>
-  <li><b>22:00</b>: the planner reads what you checked off and builds <b>tomorrow only</b>. The notification lists the plan plus any warnings (Sundays: the week ahead too, box 10).</li>
-  <li><b>After 21:00</b>: editing anything rebuilds tomorrow automatically (it hasn't started yet).</li>
-  <li><b>During the day nothing moves on its own.</b> Blocks have short names; the stage or step and due date are in their notes (shown under the name). Tick blocks (repeats numbered); 22:00: unticked go gray, <span style="color:#c4271e;font-weight:700">↻ moved</span> (habits: <span style="color:#c4271e;font-weight:700">✕ missed</span>). <span class="k">⋯ › Re-plan rest of today</span>: finished early? It pulls later work into the freed time.</li>
-  <li><b>Today</b> = What's next + one warning line. <b>Pull up the bar</b> at the bottom: rest of today, check-off, due tomorrow, goal steps. <b>›</b> beside the date (or swipe, ← →) for other days. A day with no plan gets one when you open the app.</li>
-</ul>
-<span class="where">Setup › Notifications</span> (22:00 plan, 07:30 summary)
+<table>
+<tr><td><b>Day</b></td><td>Nothing moves on its own. Today = <b>What's next</b> + one quiet line per thing to look at. <b>Pull up</b> the bottom bar for the rest of the day. <b>›</b> by the date (or swipe, ← →) for other days.</td></tr>
+<tr><td><b>Now row</b></td><td><b>▶</b> times the block; <b>■</b> stops and logs the minutes (box 11). Tick blocks with a <b>swipe right</b> (phone/iPad) or the small circle (Mac).</td></tr>
+<tr><td><b>20:00</b></td><td><b>Evening check-in</b> (notification + a line on Today): each unticked block <b>Done · Partly (¼ ½ ¾) · Not done</b>; tasks due today <b>Finished</b> or edit.</td></tr>
+<tr><td><b>22:00</b></td><td>Reads what you did, builds <b>tomorrow only</b>, notifies (plan, warnings, overdue). After 21:00, any edit rebuilds tomorrow.</td></tr>
+<tr><td><b>Sun 19:00</b></td><td><b>Week ahead</b>: each day's hours, deadlines, days over your limit, what may not fit, weekend OKs. Also ⋯ › Week ahead.</td></tr>
+</table>
+Finished early? <span class="k">⋯ › Re-plan rest of today</span> pulls later work into the freed time. Unticked blocks go gray at 22:00: <span style="color:#c4271e;font-weight:700">↻ moved</span> (habits <span style="color:#c4271e;font-weight:700">✕ missed</span>). Blocks have short names; stage, step and due date are in the notes under the name.
+<span class="where">Setup › Notifications</span> (22:00 plan · morning summary · 20:00 check-in · Sunday 19:00 week)
 </div></div>
 
-<div class="box green"><h2>2 · How a task gets scheduled</h2><div class="in">
-<div class="h"><b>a. Real time needed (H)</b></div>
-<span class="f">H = estimate × 1.25 overrun × learned × difficulty pad
-pad = 1 + 0.08 × (difficulty − 3), only above 3</span>
-Estimate = yours, or from type, pages, size and the course's workload (Light ×0.75 · Avg ×1 · Heavy ×1.4).
-<div class="h"><b>b. Finish-by (F)</b></div>
-<span class="f">F = due − lead days (S 1 · M 2 · L 3 · XL 4) − 1 more if difficulty ≥ 4</span>
-<div class="h"><b>c. Most per day on one task (C):</b> 3 h at difficulty 1 → 2 h at 5.</div>
-<div class="h"><b>d. Start date (S)</b>, the "push it earlier" rule:</div>
-<span class="f">sessions N = H ÷ C
-runway  = 1.5 + 0.25×(difficulty−3) + 0.25×(dread−1)
-S = F − N × runway workdays</span>
-Easy &amp; liked → starts ~1× its work days early. Difficulty 5 + dread 5 → 3×.
-<div class="h"><b>e. Front-loaded:</b> as much as C allows from S onward, so most is done early.</div>
+<div class="box green"><h2>2 · How a task gets its dates</h2><div class="in">
+<span class="f">H = estimate × 1.25 overrun × learned × pad      pad = +8% per difficulty point above 3
+F = due − lead (S 1 · M 2 · L 3 · XL 4) − 1 if difficulty ≥ 4 − 1 if heavy
+C = most per day: 3 h at difficulty 1 → 2 h at 5     N = H ÷ C sessions
+M = 1.5 + 0.25×(difficulty−3) + 0.25×(dread−1) + 0.25 if heavy
+S = F − N × M workdays   (the "start it earlier" rule)</span>
+<b>Heavy</b> = 20%+ of the grade · <b>light</b> = 5% or less. Estimate = yours, or from type, pages, size and course workload (Light ×0.75 · Avg ×1 · Heavy ×1.4).
 <ul>
-  <li><b>Dread ≥ 3</b>: first block is a 30-min <i>Get started</i>.</li>
-  <li><b>Exams</b>: 4–5 h in 3 sessions (~5, ~3 days out + day before). <b>Quizzes</b>: 2 × 1 h. Events named exam/quiz (or set in the event's <i>Review sessions</i>) get a <i>Review:</i> task.</li>
-  <li><b>Essays &gt; 4 h</b>: <b>Messy start</b> 30 min by 10 days out → Rough draft → Shape → Polish.</li>
-  <li><b>Do after</b>: waits until the other is done or its time used.</li>
+  <li><b>Front-loaded</b>: up to C a day from S, so the end has slack.</li>
+  <li><b>Dread ≥ 3</b>: the first block is a 30-min <i>Get started</i>.</li>
+  <li><b>Exams</b> 4–5 h in 3 sessions (~5, ~3 days out, day before); <b>quizzes</b> 2 × 1 h. Calendar events named exam/quiz get a <i>Review:</i> task; deleting the event deletes it.</li>
+  <li><b>Essays &gt; 4 h</b>: <b>Messy start</b> (30 min, by 10 days out) → Rough draft (write as you read) → Shape the argument → Polish.</li>
 </ul>
-<span class="where">Planner rules › Scheduling formula · How long things take you · Scaling &amp; lead time</span>
 </div></div>
 
 <div class="box purple"><h2>3 · Who gets time first</h2><div class="in">
 <ol>
+  <li><b>Do next</b>, in the order you marked them</li>
   <li>Overdue or urgent (<code>!</code>)</li>
-  <li>Project milestones (tasks in a project with a weekly minimum)</li>
-  <li>Projects' weekly minimums</li>
+  <li>Project milestones, then exam/quiz reviews, then project weekly minimums</li>
   <li>Personal tasks due today/tomorrow</li>
-  <li>Class work, plus Guardian/Prospect/thesis tasks <span class="muted">(projects "Like class work")</span></li>
+  <li>Class work (and thesis, Guardian, Prospect: "Like class work")</li>
   <li>Personal tasks</li>
 </ol>
-Within a group: least slack first. <span class="k">CR = workdays left before F ÷ sessions still needed</span>, smallest first.
-<div class="muted">About 35 min/weekday (3 h/week) stays protected for personal work; project minimums count toward it. School takes it back when a class task is due within 2 days.</div>
+Within a group: <b>least room first</b>, <span class="k">CR = workdays left before F ÷ sessions needed</span>. Heavy counts as ½ day tighter, light as ½ day looser; then bigger grade share, then your project order. ~35 min/weekday stays for personal work unless a class task is due within 2 days.
 </div></div>
 
-<div class="box orange"><h2>4 · Projects (thesis, writing, clubs)</h2><div class="in">
+<div class="box orange"><h2>4 · Per-task settings (task › More)</h2><div class="in">
 <table>
-<tr><th>Project</th><th>Kind</th><th>Minimum</th><th>Sessions</th></tr>
-<tr><td>Thesis (to Mar 12)</td><td>class</td><td>4 h/wk</td><td>drafting</td></tr>
-<tr><td>Paralegal practice ⏸</td><td>class</td><td>2.5 h/wk from Jan 4</td><td>next portfolio step</td></tr>
-<tr><td>Club work</td><td>club</td><td>2 h/wk</td><td>mixed</td></tr>
-<tr><td>Guardian · Prospect</td><td>class</td><td>0 (tasks only)</td><td>drafting · editing</td></tr>
-<tr><td>LSAT · Spanish (paused)</td><td>class · personal</td><td>30 min/day</td><td>practice</td></tr>
+<tr><th>Setting</th><th>Use it when</th><th>Effect</th></tr>
+<tr><td><b>Difficulty</b> 1–5</td><td>always (required)</td><td>pad, per-day cap, runway, peak hours</td></tr>
+<tr><td><b>Dread</b> 1–5</td><td>you'll avoid it</td><td>earlier start, short first block</td></tr>
+<tr><td><b>Share of grade %</b></td><td>it's on the syllabus</td><td>heavy: +1 lead day, more runway, wins ties; light: gives way first</td></tr>
+<tr><td><b>Deadline</b> Auto · Hard · Flexible</td><td>Auto: class, project, career, writing = hard; personal = flexible</td><td>flexible slips up to <b>3 days</b> instead of taking evenings or weekends</td></tr>
+<tr><td><b>One sitting</b></td><td>timed quiz, take-home exam</td><td>one unbroken block on a day with a long enough gap</td></tr>
+<tr><td><b>Do next</b></td><td>you want it out of the way now</td><td>from today, before everything; Tasks › <i>Do next</i> list</td></tr>
+<tr><td><b>Urgent</b></td><td>something blew up</td><td>with overdue, ahead of normal work</td></tr>
+<tr><td><b>Do after</b></td><td>needs another task first</td><td>waits until that one is done (or its time used)</td></tr>
+<tr><td><b>Don't start before</b></td><td>not ready yet</td><td>nothing planned before that date</td></tr>
 </table>
-<b>Start a piece</b> (Tasks) turns a project's template into tasks due 23:59 on their day. <b>⏸</b> = pauses in weeks with a <b>main push</b> (Guardian/Prospect drafting). Paralegal sessions = next portfolio step (Goals). Paralegal drills, Front office practice: 1 h/wk each, done in the separate <b>Practice app</b> (Setup › Practice app; iPhone: Safari › Share › Add to Home Screen).
-<ul>
-  <li><b>Weekly minimum</b>: spread as 1 h+ sessions over weekdays, never evenings/weekends in a normal week.</li>
-  <li><b>Milestones</b> = tasks with the project picked. Their time counts toward the minimum (no double-booking).</li>
-  <li><b>Catch-up</b>: set <i>hours left in all</i> + due date → weekly time = max(minimum, hours left ÷ weeks left).</li>
-  <li><b>Session type</b> = difficulty: drafting 4 · research 3 · editing/practice 2 · mixed 3. Set days = daily habit (LSAT: 30 min/day).</li>
-  <li><b>List = priority order</b> (↑↓; classes first). Ties go to the higher one. Personal/club can move to Sat; class-like can't.</li>
-</ul>
-<span class="where">Setup › Projects</span> · milestones: <span class="where">Tasks › task › Project</span>
 </div></div>
 
-<div class="box red"><h2>5 · When you're behind (the crunch ladder)</h2><div class="in">
-<ol class="ladder">
-  <li>Work days inside each task's window, then days <b>before</b> it opens; a deadline may break the 3-big-tasks limit.</li>
-  <li><b>Saturday, up to 3 h</b> (up to the real due date), <b>from 09:00</b>: 09:00–11:00, 11:15–12:15, then lunch. <b>Sunday: 0</b> (reset day).</li>
-  <li><b>Weeknight evenings 20:00–22:00.</b> Class work needs them → <b>lowest personal/club minimum moves to Saturday</b>, one at a time. <span class="chip c3">Tight week</span></li>
-  <li><b>More weekend, only if you say yes</b> (Today asks; 22:00 notification), Saturday before Sunday, after lunch. Class work still needs it → <b>minimums skipped from the bottom of your order up</b>, until it fits. <span class="chip c3">Tight week</span></li>
-  <li>Days between the finish-early date and the <b>real</b> due date.</li>
-  <li>Still short → <span class="chip c4">Doesn't fit</span> card with fixes (box 6). You decide.</li>
-</ol>
-<b>Hard limits:</b> nothing past <b>22:00</b> · no hard work before 12:00 on weekdays (unless you allow it) · no weekend work in normal weeks · no Saturday past <b>3 h</b> or Sunday work without your OK (LSAT habit exempt).
-<span class="where">Planner rules › When you're behind</span>
-</div></div>
-
-<div class="box pink"><h2>6 · Warnings on Today &amp; their fixes</h2><div class="in">
+<div class="box teal"><h2>5 · Your day and how it's shaped</h2><div class="in">
 <table>
-<tr><td><span class="chip c4">Doesn't fit</span></td><td>X min short before its due date. Buttons: <b>Due +1 day</b> · <b>Urgent</b> · <b>Edit</b> (estimate, drop).</td></tr>
-<tr><td><span class="chip c3">Tight week</span></td><td>A project minimum moved to the weekend or skipped this week.</td></tr>
-<tr><td><span class="chip c3">Weekend?</span></td><td>Saturday would need more than 3 h, or Sunday any work: <b>Yes, allow it</b> or <b>Keep it to 3h</b> / <b>Keep it free</b>. Answers listed (and removable) in Rules › When you're behind.</td></tr>
-<tr><td><span class="chip c3">Overdue</span></td><td>Past due, not done: planned again every day (top priority), shown under <b>Late</b> in Tasks and in the 22:00 note until you tick it, re-date or delete it.</td></tr>
-<tr><td><span class="chip">Skipped</span></td><td>2+ planned blocks (or LSAT days) missed in 2 weeks. Just a flag.</td></tr>
-<tr><td><span class="chip c1">Day off</span></td><td><b>Take today off</b>: no work that day; classes, meals, routines stay; work spreads over coming days. Undo on Today or Planner rules.</td></tr>
-</table>
-Tap the warning line on Today to see these. Delete, finish or re-date a task (or delete an exam: its reviews go too) and its warnings go away, on every device. Sync: the newest change wins on every device; locking the phone right after a change still sends it. <span class="k">⋯ › Refresh</span>: syncs, clears leftovers, rechecks warnings, rebuilds tomorrow; today's blocks stay put.
-</div></div>
-
-<div class="box teal"><h2>7 · Your day</h2><div class="in">
-<table>
-<tr><td>06:00–07:00</td><td>Workout (M/W/F upper + intervals, T/Th/Sa lower)</td></tr>
-<tr><td>07:00–07:15</td><td>Get ready</td></tr>
-<tr><td>07:15–07:35</td><td>Breakfast (Sun 08:00)</td></tr>
+<tr><td>06:00–07:35</td><td>Workout (M/W/F upper, T/Th/Sa lower) · get ready · breakfast</td></tr>
 <tr><td>08:00–12:00</td><td>Light work only (readings, admin, editing)</td></tr>
 <tr><td>12:00–16:00</td><td>Peak: hard work goes here first</td></tr>
-<tr><td>20:00</td><td>Work normally ends</td></tr>
-<tr><td>20:00–22:00</td><td>Only for deadlines</td></tr>
-<tr><td><b>22:00</b></td><td><b>Hard stop, always</b></td></tr>
+<tr><td>20:00 · 22:00</td><td>Work normally ends · <b>hard stop, always</b></td></tr>
 </table>
-~5.5 h of work/weekday · blocks 30 min–2 h · 10-min breaks · <b>15-min break after 2 h of hard work in a row</b> · max 3 big tasks/day · weekends only for deadlines.
-<div class="muted">Meals stay in their window but may slide up to 1 h on a packed day (e.g. Tuesday dinner at 19:40).</div>
-<span class="where">Planner rules › Your day · Breaks · Mornings (timed from earliest class) · Routines</span>
+<ul>
+  <li><b>Limit</b> 5.5 h/weekday; <b>15% kept free</b> (daily slack) unless a deadline needs it.</li>
+  <li><b>Day after an exam or big paper</b> (8 h+ or heavy): limit 60%.</li>
+  <li><b>Small tasks</b> (≤ 20 min left) go <b>back to back</b> as one stretch of <i>Quick tasks</i>.</li>
+  <li>Blocks 30 min–2 h · 10-min breaks · 15-min break after 2 h of hard work · max 3 big tasks a day.</li>
+  <li>Meals keep their window, sliding up to 1 h on a packed day.</li>
+</ul>
+<span class="where">Rules › Your day · Breaks · Mornings · Advanced › Grade weight, deadlines and day shape</span>
 </div></div>
 
-<div class="box brown"><h2>8 · Class days</h2><div class="in">
-<span class="f">leave = earliest class − 5 early − 20 commute (08:00 → 07:35)
-home  = right after the last class, + 20 commute, then 30 decompress</span>
-<ul>
-  <li>Stays on campus between classes. 10 min to walk after each class; seated 5 min before the next.</li>
-  <li><b>Gaps &lt; 2.5 h</b> between classes: light work only. Longer gaps: hard work OK.</li>
-  <li>No class (Wed, weekends, holidays): no commute. Add one as an event if you go in.</li>
-  <li>Holidays inside class weeks show <span class="chip c2">No classes</span>; their classes and commutes disappear.</li>
-</ul>
-<span class="where">Planner rules › Class days</span>
+<div class="box brown"><h2>6 · Class days</h2><div class="in">
+<span class="f">leave = earliest class − 5 early − 20 commute · home = last class + 20, then 30 decompress</span>
+Stays on campus between classes (10-min walk after each). Gaps under 2.5 h: light work only. No class (Wed, weekends, holidays): no commute; holidays show <span class="chip c2">No classes</span>.
+<span class="where">Rules › Class days</span>
+</div></div>
+
+<div class="box red"><h2>7 · When you're behind (the crunch ladder)</h2><div class="in">
+<ol class="ladder">
+  <li>Days in the task's window, then days before it; a deadline may break the 3-big-tasks limit and use the daily slack.</li>
+  <li><b>Flexible deadlines stop here</b>: up to 3 days after the date, daytime only. <span class="chip c1">Finishing after its date</span></li>
+  <li><b>Saturday up to 3 h</b> from 09:00. <b>Sunday 0</b> (reset day).</li>
+  <li><b>Weeknights 20:00–22:00.</b> If class work needs them, the lowest personal/club minimum moves to Saturday. <span class="chip c3">Tight week</span></li>
+  <li><b>More weekend only if you say yes</b>; still short → minimums skipped from the bottom of your order up. <span class="chip c3">Tight week</span></li>
+  <li>Days between finish-early and the real due date.</li>
+  <li>Still short → <span class="chip c4">Doesn't fit</span>. You decide.</li>
+</ol>
+<b>Never</b>: past 22:00 · hard work before 12:00 on weekdays (unless allowed) · Saturday past 3 h or any Sunday without your OK (LSAT exempt).
+<span class="where">Rules › When you're behind</span>
+</div></div>
+
+<div class="box pink"><h2>8 · Warnings on Today &amp; fixes</h2><div class="in">
+<table>
+<tr><td><span class="chip c4">Doesn't fit</span></td><td>X short before its due date: <b>Due +1 day</b> · <b>Urgent</b> · <b>Edit</b></td></tr>
+<tr><td><span class="chip c1">After its date</span></td><td>Flexible task will finish late (Fri → Mon): <b>Make it hard</b> or edit</td></tr>
+<tr><td><span class="chip c3">Overdue</span></td><td>Planned every day, listed under <b>Late</b> in Tasks and at 22:00, until you tick, re-date or delete it</td></tr>
+<tr><td><span class="chip c3">Tight week</span></td><td>A project minimum moved to Saturday or skipped</td></tr>
+<tr><td><span class="chip c3">Weekend?</span></td><td>Needs more than your limit: <b>Yes, allow it</b> or keep it</td></tr>
+<tr><td><span class="chip">Skipped</span></td><td>2+ blocks (or habit days) missed in 2 weeks</td></tr>
+<tr><td><span class="chip c1">Day off</span></td><td>⋯ › Take today off: work spreads over coming days</td></tr>
+</table>
+Done, deleted or re-dated → its warnings go, on every device (the newest change wins; locking the phone right after still sends it). <span class="k">⋯ › Refresh</span>: sync, clear leftovers, recheck, rebuild tomorrow.
 </div></div>
 
 <div class="box gray"><h2>9 · Adding things fast</h2><div class="in">
-<b>Quick-add</b>: <code>ECON 100A essay 2 due fri L d4 dr3</code>
+<b>+</b> (or <span class="k">N</span>): <code>ECON 100A essay 2 due fri L d4 dr3 25%</code>
 <table>
-<tr><td><code>due fri</code> <code>1/22</code> <code>tomorrow</code></td><td>due date. <b>No time = due 23:59</b>; add <code>09:00</code> if it's due before class</td></tr>
-<tr><td><code>d1</code>–<code>d5</code></td><td>difficulty (required; app suggests your usual)</td></tr>
-<tr><td><code>dr1</code>–<code>dr5</code></td><td>dread (optional)</td></tr>
+<tr><td><code>due fri</code> <code>1/22</code> <code>tomorrow</code></td><td>no time = due 23:59; add <code>09:00</code> if due before class</td></tr>
+<tr><td><code>d1</code>–<code>d5</code> · <code>dr1</code>–<code>dr5</code></td><td>difficulty (app suggests your usual) · dread</td></tr>
 <tr><td><code>S M L XL</code> · <code>40p</code> · <code>2h</code></td><td>size · pages · your estimate</td></tr>
+<tr><td><code>25%</code> · <code>flex</code> / <code>hard</code> · <code>1sit</code></td><td>share of grade · deadline · one sitting</td></tr>
 <tr><td><code>!</code> · <code>#writing</code></td><td>urgent · area</td></tr>
 </table>
-<b>+</b> (or <span class="k">N</span>) opens it; <b>Details</b> = full form, <b>Event</b> = calendar event. Tick: <b>swipe right</b> (phone/iPad) or the small circle (Mac). Tasks <b>⋯</b>: order, filters, done, syllabus, start a piece. Time fields: <b>15:30</b>, <b>1530</b> or <b>3pm</b>.
-<b>Syllabus</b>: Tasks ⋯ › Add from a syllabus, one deadline per line. <b>New quarter</b>: WebReg › Export to Calendar → Setup › Courses › <b>Import .ics</b> (re-import updates, no duplicates).
-<div><b>Tags</b>: text before a colon is highlighted (<span class="chip c1">ECON 100A</span>Problem set). Class blocks show the room. Each course has a color stripe on its classes, tasks and work.</div>
+<b>Details</b> = full form, <b>Event</b> = calendar event. Syllabus: Tasks ⋯ › Add from a syllabus. New quarter: WebReg › Export to Calendar → Setup › Courses › Import .ics. Text before a colon is a tag (<span class="chip c1">ECON 100A</span>Problem set).
 </div></div>
 
-<div class="box purple"><h2>10 · Outline, menu bar &amp; widgets</h2><div class="in">
-<ul>
-  <li><b>Sunday</b>: the pull-up sheet shows <i>The week ahead</i> (Mon–Sat): hours of work per day, deadlines, and heads-ups for anything that may not fit. The Sunday 22:00 notification sums it up.</li>
-  <li><b>Calendar</b>: faded, dashed blocks on days with no real plan yet, <b>4 weeks ahead</b> by default (Rules › Display: 1–6 weeks). Calendar <span class="k">⋯</span> hides them. Tap one to open its task. Further out = rougher: it only knows tasks you've entered.</li>
-  <li>A <b>guess assuming everything goes to plan</b>, recalculated whenever you look; the real plan is still built each night.</li>
-</ul>
-<p style="margin:4px 0 0"><b>Mac menu bar</b>: what's on with time left, or the next thing today; <i>Done for the day</i> when nothing's left. Click it for the rest of today and tomorrow.</p>
-<p style="margin:4px 0 0"><b>Keys</b> (Mac): <span class="k">N</span> new · <span class="k">T</span> Today · <span class="k">C</span> Calendar · <span class="k">L</span> Tasks · <span class="k">G</span> Goals · <span class="k">,</span> Setup · <span class="k">M</span> menu · <span class="k">← →</span> day/week · <span class="k">0</span> back to today · <span class="k">R</span> refresh · <span class="k">V</span> list/timeline · <span class="k">Space</span> rest of today · <span class="k">Esc</span> close · <span class="k">⌘Z</span>/<span class="k">⇧⌘Z</span> undo/redo</p>
+<div class="box orange"><h2>10 · Projects (thesis, writing, clubs)</h2><div class="in">
+<table>
+<tr><th>Project</th><th>Minimum</th><th>Sessions</th></tr>
+<tr><td>History honors thesis (to 12 Mar)</td><td>4 h/wk from 4 Jan</td><td>drafting</td></tr>
+<tr><td>Paralegal practice ⏸</td><td>2.5 h/wk from 4 Jan</td><td>next portfolio step</td></tr>
+<tr><td>LSAT · Spanish (paused)</td><td>30 min/day</td><td>practice</td></tr>
+<tr><td>Paralegal drills · Front office</td><td>1 h/wk each</td><td>in the <b>Practice app</b></td></tr>
+</table>
+Minimums: 1 h+ sessions on weekdays, never evenings in a normal week. Tasks with the project picked count toward it. <b>⏸</b> pauses in a <b>main push</b> week. List order = priority (↑↓). Practice app: Setup › Practice app › Open (iPhone: Safari › Share › Add to Home Screen).
+<span class="where">Setup › Projects</span>
 </div></div>
 
 <div class="box green"><h2>11 · What it learns</h2><div class="in">
 <ul>
-  <li><b>Time</b>: rate finished tasks <i>took less / about right / more</i> → estimates for that kind of task adjust.</li>
-  <li><b>Difficulty</b>: suggests your usual for the same course + type (median of your last 5). Quick-add uses it if you leave out <code>d#</code>.</li>
+  <li><b>Time</b>: finished tasks rated <i>took less / about right / more</i>, or timed with <b>▶</b> for at least half their estimate, tune estimates for that kind of task (last 8, eased toward 1).</li>
+  <li><b>Partly / timed minutes</b> count as work done (even on an unticked block), so tomorrow plans only what's left.</li>
+  <li><b>Difficulty</b>: suggests your usual for the course + type (median of your last 5).</li>
 </ul>
 </div></div>
 
-<div class="box blue brk"><h2>12 · "I want to change…" → where</h2><div class="in">
+<div class="box purple"><h2>12 · Using it well</h2><div class="in">
+<ol>
+  <li><b>Enter every deadline the day you get it</b>, with difficulty and, for class work, the share of the grade. Early entries get early starts.</li>
+  <li><b>Trust the 22:00 plan</b>; don't drag blocks around. To change the plan, change the task (estimate, due date, Do next) and let it re-plan.</li>
+  <li><b>Do the 20:00 check-in</b> (1 minute). <i>Partly</i> beats leaving blocks unticked.</li>
+  <li><b>Time the blocks you're unsure about</b> (essays, problem sets): a few weeks of real minutes make estimates match you.</li>
+  <li><b>Raise the estimate</b> instead of adding your own blocks when something is bigger than planned.</li>
+  <li><b>Keep Do next short</b> (1–3 items). If everything is next, nothing is.</li>
+  <li><b>Personal = flexible</b>, so errands give way before your evenings do. Make a personal task hard only if the date is real.</li>
+  <li><b>Read the Sunday week ahead</b>: OK weekend time or move things before a heavy day, not on it.</li>
+  <li><b>Start the Messy start blocks</b>: 30 rough minutes is the whole job.</li>
+</ol>
+</div></div>
+
+<div class="box blue brk"><h2>13 · "I want to change…" → where</h2><div class="in">
 <table>
-<tr><th>Change</th><th>Go to</th></tr>
-<tr><td>How early things start</td><td>Rules › Advanced › Formula › Runway</td></tr>
-<tr><td>How long tasks take</td><td>Rules › How long things take you · Scaling › Usual overrun</td></tr>
-<tr><td>Max per day on one task</td><td>Formula › Most per day (easy/hard)</td></tr>
+<tr><td>How early things start · grade-weight rules · slip days · slack · batching · day after exams</td><td>Rules › Advanced</td></tr>
+<tr><td>How long tasks take</td><td>Rules › How long things take you · Scaling</td></tr>
 <tr><td>Work hours, hard stop, weekends</td><td>Rules › Your day</td></tr>
-<tr><td>Commute, walking, decompress, light-only gaps</td><td>Rules › Class days</td></tr>
-<tr><td>Long-break rule</td><td>Rules › Breaks</td></tr>
-<tr><td>Crunch mornings, days off, weekend limit &amp; start</td><td>Rules › When you're behind</td></tr>
-<tr><td>Projects: minimum, template, ⏸, goal</td><td>Setup › Projects</td></tr>
-<tr><td>Club only some weeks</td><td>Routines/Projects › Weeks of quarter</td></tr>
-<tr><td>Class times, workload, color</td><td>Setup › Courses</td></tr>
-<tr><td>Workout, meals, routines, mornings</td><td>Setup › Routines · Rules › Mornings</td></tr>
-<tr><td>Quarter dates</td><td>Setup › Quarter dates</td></tr>
-<tr><td>Practice run, menu bar, widgets, backup</td><td>Setup › Advanced</td></tr>
-<tr><td>Week start, class tag, outline</td><td>Rules › Display · Calendar</td></tr>
-<tr><td>Task order (priority / due date)</td><td>Tasks ⋯</td></tr>
-<tr><td>Goal: academic / personal / career</td><td>the goal's Area</td></tr>
-<tr><td><b>Undo / redo anything</b></td><td>⌘Z · ⇧⌘Z · ☰ menu · pop-up</td></tr>
-<tr><td>Back to all defaults</td><td>Planner rules › Reset</td></tr>
+<tr><td>Commute, walking, light-only gaps · long-break rule</td><td>Rules › Class days · Breaks</td></tr>
+<tr><td>Crunch mornings, days off, weekend limit</td><td>Rules › When you're behind</td></tr>
+<tr><td>Projects · courses · routines · quarter dates</td><td>Setup › Projects · Courses · Routines · Quarter dates</td></tr>
+<tr><td>Check-in and week-ahead times</td><td>Setup › Notifications</td></tr>
+<tr><td>Practice run, menu bar, backup · sync status</td><td>Setup › Advanced · Sync &amp; account</td></tr>
+<tr><td><b>Undo / redo anything</b> · all defaults</td><td>⌘Z · ⇧⌘Z · ☰ · Rules › Reset</td></tr>
 </table>
+<p style="margin:3px 0 0"><b>Keys</b> (Mac): <span class="k">N</span> new · <span class="k">T</span> Today · <span class="k">C</span> Calendar · <span class="k">L</span> Tasks · <span class="k">G</span> Goals · <span class="k">,</span> Setup · <span class="k">M</span> menu · <span class="k">← →</span> day/week · <span class="k">0</span> today · <span class="k">R</span> refresh · <span class="k">V</span> list/timeline · <span class="k">Space</span> rest of today · <span class="k">Esc</span> close</p>
+<p style="margin:3px 0 0"><b>Calendar</b>: faded blocks = a 4-week guess (⋯ hides them). <b>Mac menu bar</b>: what's on and time left.</p>
 </div></div>
 
 </div>

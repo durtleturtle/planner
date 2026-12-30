@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Row = Record<string, unknown> & { id: string; updated_at: string; deleted?: boolean };
 const server = new Map<string, Map<string, Row>>();
 let tick = Date.parse('2027-01-12T10:00:00Z');
+// Columns the fake database doesn't have yet (the SQL hasn't been run).
+const noColumn = new Set<string>();
 const table = (n: string) => server.get(n) ?? server.set(n, new Map()).get(n)!;
 function from(name: string) {
   const filters: ((r: Row) => boolean)[] = [];
@@ -19,6 +21,8 @@ function from(name: string) {
     order: () => q,
     limit: (n: number) => ((limit = n), q),
     upsert: async (rows: Row[]) => {
+      const bad = rows.flatMap((r) => Object.keys(r)).find((k) => noColumn.has(k));
+      if (bad) return { error: { message: `Could not find the '${bad}' column of '${name}' in the schema cache` } };
       for (const r of rows) table(name).set(r.id, { ...r, updated_at: new Date(++tick).toISOString() });
       return { error: null };
     },
@@ -40,6 +44,7 @@ const { syncNow } = await import('../src/lib/sync');
 
 beforeEach(async () => {
   server.clear();
+  noColumn.clear();
   await Promise.all([db.tasks.clear(), db.meta.clear()]);
 });
 
@@ -110,5 +115,17 @@ describe('locking the phone right after a change', () => {
     expect(calls[0][1].keepalive).toBe(true);
     expect(JSON.parse(calls[0][1].body as string)[0]).toMatchObject({ id: 'new1', title: 'Read ch. 5', user_id: 'me', deleted: false });
     vi.unstubAllGlobals();
+  });
+});
+
+describe('a new field before its SQL is run', () => {
+  it('syncs everything else and keeps the value on this device', async () => {
+    noColumn.add('weight');
+    await db.tasks.put({ id: 'w', title: 'Essay', status: 'todo', weight: 30, _dirty: 1, _local_at: tick + 1000 } as never);
+    await syncNow(['tasks']);
+    expect(table('tasks').get('w')).toMatchObject({ title: 'Essay' });
+    expect(table('tasks').get('w')!.weight).toBeUndefined();
+    // Pulled back without the column: the value here stays.
+    expect(await db.tasks.get('w')).toMatchObject({ weight: 30, _dirty: 0 });
   });
 });

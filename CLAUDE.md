@@ -145,6 +145,23 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   Locking the phone right after a change: `src/lib/recent.ts` keeps your last 2 minutes of changes in memory;
   `flushOnHide` (visibilitychange hidden / pagehide, both apps) POSTs them with `fetch(..., { keepalive: true })` using
   the stored session token. Tests: tests/sync.test.ts (fake Supabase query builder).
+- Scheduling upgrade (2026-12-30, his picks after Motion/Reclaim/Sunsama/Morgen/SkedPal research): Task fields
+  `weight` (% of grade; heavy ≥ `formula.weightHighAt` 20: +`weightLeadDays` lead, +`weightRunway` runway, ratio −0.5,
+  tie-break; light ≤ `weightLowAt` 5: ratio +0.5), `deadline` hard/flexible/null (`isFlexible` in planner.ts: Auto = hard
+  for course/project/school/Academics/Career/Writing, flexible otherwise — his words "anything personal"), flexible
+  skips weekend/evening overflow and uses `flexSlipDays` (3) after due, daytime only (`summary.slipped`; workWindow
+  `slipping` within slip days), `one_sitting` (no split/stages/starter, needs `longestGap`, layout ignores maxBlock and
+  break rule), `next_rank` (tier −1, start = planDate; `nextRankAfter`; Tasks "Do next" section), `timed_min`.
+  Events `actual_min` (timer/check-in Partly) counts instead of length in doneMinByTask, even unticked.
+  `formula.slackPct` 15 (weekday capacity, released in squeeze c2 and slip), `batchSmallMin` 20 (layout: ≥2 small items
+  back to back, notes "Quick tasks"), `afterExamPct` 60 (`afterBig` days in dayCap). Fixtures turn slack/batch/after-exam
+  off; tests in tests/shaping.test.ts. Check-in (`Settings.checkIn` 20:00) / week ahead (`Settings.weekAhead` Sun 19:00):
+  `checkInBlocks`, `checkInMessage`, `weekAheadMessage` in core/notify.ts, sent by nightly.ts (FORCE=checkin|week),
+  UI in src/ui/CheckIn.tsx (sheets open from ⋯ or `#checkin`/`#week`). Timer: src/lib/timer.ts (localStorage
+  `wp.timer`); `timedRatio` feeds learnedMultipliers when no `took` rating. Quick-add `25%`, `flex`/`hard`, `1sit`.
+  SQL block at the end of schema.sql (he must run it); sync strips missing columns (`missingCols:<table>` meta,
+  rechecked hourly, rows re-queued once the column exists; pull keeps local-only fields). He said a "too much"
+  warning duplicates his existing Doesn't-fit warnings: not built.
 - Today › List: "What's next" card (`whats-next`, today only, not in Timeline): current items with time left + next.
 - Minimal UI (2026-12-29, his answers to a 4-round questionnaire): no tab bar/sidebar; one centered column (640 px) on
   every screen; `src/ui/shell.tsx` has `TopBar` (title, ⋯ `MoreMenu`, ☰), `Drawer`, `AddButton` (+ → `QuickAddSheet`

@@ -4,8 +4,9 @@ import type {
 import { addDays, dateRange, daysBetween, fmtDay, fmtDuration, fmtTime, isWeekend, startOfWeek, weekday } from './dates';
 import { weekendLimit, withDefaults } from './defaults';
 import {
-  difficultyOf, dreadOf, estimateTotal, isLight, learnedMultipliers, perTaskDayCap, workWindow, type Kind,
+  classify, difficultyOf, dreadOf, estimateTotal, isExam, isHeavy, isLight, isLightWeight, learnedMultipliers, perTaskDayCap, workWindow, type Kind,
 } from './estimate';
+import { AREA_IDS } from './defaults';
 import { stableId } from './ids';
 import { expand, inChosenWeeks, type Snapshot } from './recurrence';
 import { examPrepTasks, orphanReviewIds } from './examprep';
@@ -72,6 +73,18 @@ interface WorkItem {
   stage?: number; // paper stages: 0 messy start, 1 rough draft, 2 shape the argument, 3 polish
   /** What this block is for (a paper stage, a project's goal step): goes in the block's notes, so its name stays short. */
   detail?: string;
+  /** Flexible deadline: in a full week it slips a few days instead of taking evenings or weekend time. */
+  flexible?: boolean;
+  /** Share of the grade (%), and whether that makes it heavy or light. */
+  weight?: number | null;
+  heavy?: boolean;
+  weightLow?: boolean;
+  /** One sitting: never split across blocks or days. */
+  oneSitting?: boolean;
+  /** "Do next": ahead of everything, lowest first. */
+  nextRank?: number | null;
+  /** The due date has passed but a flexible deadline is still within its slip days. */
+  slipping?: boolean;
   project?: string; // project this work belongs to
   floor?: { week: ISODate; days: ISODate[]; weekend: boolean }; // a project's weekly minimum
 }
@@ -115,6 +128,25 @@ export function isSchoolTask(
   if (t.course_id) return true;
   if (t.project_id && projects.get(t.project_id)?.category === 'class') return true;
   return !!t.area_id && areas.get(t.area_id)?.kind === 'school';
+}
+
+/**
+ * Flexible deadline? Your choice on the task, else: class work, project tasks and anything in
+ * Academics, Career & Law or Writing are hard; personal tasks are flexible.
+ */
+export function isFlexible(
+  t: Pick<Task, 'deadline' | 'course_id' | 'area_id' | 'project_id'>,
+  areas: Map<string, Area>,
+  projects: Map<string, Commitment> = new Map(),
+): boolean {
+  if (t.deadline) return t.deadline === 'flexible';
+  if (t.course_id || t.project_id || isSchoolTask(t, areas, projects)) return false;
+  return !t.area_id || ![AREA_IDS.academics, AREA_IDS.career, AREA_IDS.writing].includes(t.area_id);
+}
+
+/** "Do next" places: a new one goes to the end of the line. */
+export function nextRankAfter(tasks: Pick<Task, 'next_rank' | 'status' | 'deleted'>[]): number {
+  return Math.max(0, ...tasks.filter((t) => !t.deleted && t.status !== 'done' && t.next_rank != null).map((t) => t.next_rank!)) + 1;
 }
 
 /** Where a project sits in your priority order (classes are 0). Unranked projects come after the ranked ones. */
@@ -223,8 +255,11 @@ export function planDay(input: PlanInput): PlanResult {
   // ---------- 1. Review: minutes already done per task ----------
   const doneMinByTask = new Map<string, number>();
   for (const e of plannerRows) {
-    if (!e.task_id || !e.done) continue;
-    doneMinByTask.set(e.task_id, (doneMinByTask.get(e.task_id) ?? 0) + len(e));
+    if (!e.task_id) continue;
+    // Minutes you actually worked (timer, evening check-in) count instead of the block's length,
+    // even on a block you didn't tick.
+    const m = e.done ? (e.actual_min ?? len(e)) : (e.actual_min ?? 0);
+    if (m > 0) doneMinByTask.set(e.task_id, (doneMinByTask.get(e.task_id) ?? 0) + m);
   }
 
   // Rows for the plan date we keep: anything already marked done, and when
@@ -268,7 +303,11 @@ export function planDay(input: PlanInput): PlanResult {
     remaining = r5(remaining);
     if (t.due_date && t.due_date < now.date && !t.urgent && remaining <= 0) continue;
     const kind = est.kind;
-    const win = workWindow(t, remaining, est.minutes, s, courses, planDate);
+    const flexible = isFlexible(t, areas, allProjects);
+    const win = workWindow(t, remaining, est.minutes, s, courses, planDate, { flexible });
+    // "Do next": as soon as possible, whatever its start date would have been.
+    if (t.next_rank != null && !win.sessions) win.start = planDate;
+    const oneSitting = !!t.one_sitting;
     const difficulty = difficultyOf(t, kind);
     const started = doneMin > 0 || (t.progress ?? 0) > 0;
     const base: WorkItem = {
@@ -291,18 +330,25 @@ export function planDay(input: PlanInput): PlanResult {
       school: isSchoolTask(t, areas, allProjects),
       rank: taskRank(t, areas, allProjects),
       project: t.project_id ?? undefined,
-      cap: perTaskDayCap(difficulty, s),
+      cap: oneSitting ? Math.max(remaining, perTaskDayCap(difficulty, s)) : perTaskDayCap(difficulty, s),
       starter:
-        !started && !win.sessions && dreadOf(t) >= s.formula.starterDreadAt && remaining > s.formula.starterMin
+        !oneSitting && !started && !win.sessions && dreadOf(t) >= s.formula.starterDreadAt && remaining > s.formula.starterMin
           ? s.formula.starterMin
           : 0,
-      sessions: win.sessions,
+      sessions: oneSitting ? null : win.sessions,
       after: [],
+      flexible,
+      weight: t.weight ?? null,
+      heavy: isHeavy(t, s),
+      weightLow: isLightWeight(t, s),
+      oneSitting,
+      nextRank: t.next_rank ?? null,
+      slipping: !!win.slipping,
     };
     // Big writing (papers, essays, articles) becomes messy start → rough draft → shape the argument → polish.
     // A class "writing" task is an essay too; articles for Guardian/Prospect keep their own main-push flow.
     const writing = kind === 'paper' || kind === 'short' || (kind === 'article' && !!t.course_id);
-    if (writing && est.minutes >= s.formula.splitPapersOverMin && !win.overdue) {
+    if (writing && !oneSitting && est.minutes >= s.formula.splitPapersOverMin && !win.overdue) {
       let consumed = est.minutes - remaining;
       let prev: string | null = null;
       // The messy start is due by a fixed day before the due date (skipping it doesn't push it back),
@@ -408,8 +454,19 @@ export function planDay(input: PlanInput): PlanResult {
     routines.filter((r) => r.flexible && routineActiveOn(r, d, snap.terms)).reduce((a, r) => a + (r.duration_min ?? 30), 0);
 
   const daysOff = new Set(s.daysOff ?? []);
+  // The day after an exam, a midterm or a big paper is lighter (Setup: "Day after an exam").
+  const afterBig = new Set<ISODate>();
+  if (s.formula.afterExamPct < 100) {
+    for (const t of alive(snap.tasks)) {
+      if (!t.due_date) continue;
+      const k = classify(t);
+      const bigPaper = k === 'paper' && (isHeavy(t, s) || (t.est_min ?? t.predicted_min ?? 0) >= s.formula.splitPapersOverMin);
+      if (isExam(k) || bigPaper) afterBig.add(addDays(t.due_date, 1));
+    }
+  }
   const dayCap = (d: ISODate) => {
     if (daysOff.has(d)) return 0;
+    if (!isWeekend(d) && afterBig.has(d)) return r5((s.weekdayCapMin * s.formula.afterExamPct) / 100);
     if (!isWeekend(d)) return s.weekdayCapMin;
     if (s.weekendMode === 'normal') return s.weekdayCapMin;
     if (s.weekendMode === 'half') return Math.round(s.weekdayCapMin / 2);
@@ -481,6 +538,20 @@ export function planDay(input: PlanInput): PlanResult {
       weekendSoft[d] = Math.min(reserve, Math.max(0, weekendLimit(s, d) - ticked(d) - capacity[d]));
       weekendExtra[d] = reserve - weekendSoft[d];
     }
+    // Daily slack: part of each weekday stays unplanned, so a block that runs long doesn't push
+    // everything later. A deadline that needs it gets it back before any evening or weekend.
+    const slack: Record<ISODate, number> = {};
+    for (const d of days) {
+      slack[d] = !isWeekend(d) && capacity[d] > 0 ? r5((capacity[d] * s.formula.slackPct) / 100) : 0;
+      capacity[d] -= slack[d];
+      hardCap[d] = Math.min(hardCap[d], capacity[d]);
+    }
+    const releaseSlack = (d: ISODate) => {
+      if (!slack[d]) return;
+      capacity[d] += slack[d];
+      hardCap[d] += slack[d];
+      slack[d] = 0;
+    };
     const extraUsed: Record<ISODate, number> = {};
 
     const personalReserve: Record<ISODate, number> = {};
@@ -526,6 +597,9 @@ export function planDay(input: PlanInput): PlanResult {
       const free = morningOk ? total : Math.min(total, hardCap[d] - hardUsed[d]);
       return Math.max(0, free - held);
     };
+    // One sitting needs one stretch long enough (meals can move, so they don't count).
+    const longestGap = (it: WorkItem, d: ISODate) =>
+      Math.max(0, ...gaps(it.light ? fixedBusy.get(d)! : hardBusy(d, fixedBusy.get(d)!), it.light ? s.dayStart : s.lightMorningUntil, s.hardEnd).map(([a, b]) => b - a));
     const capLeft = (it: WorkItem, d: ISODate) => Math.max(0, it.cap - (taskDay[bigKey(it)]?.[d] ?? 0));
 
     const firstDay = new Map<string, ISODate>();
@@ -583,6 +657,8 @@ export function planDay(input: PlanInput): PlanResult {
           if (tail <= 15 && most === Infinity && room(it, d) >= left) m = left; // up to 15 min over the cap
           else if (m - (s.minBlockMin - tail) >= s.minBlockMin) m -= s.minBlockMin - tail;
         }
+        // One sitting: all of it on one day, or none.
+        if (it.oneSitting && (m < left || longestGap(it, d) < left)) return;
         if (m > 0 && m >= Math.min(left, s.minBlockMin)) give(d, m);
       };
 
@@ -627,11 +703,17 @@ export function planDay(input: PlanInput): PlanResult {
       const dueLast = it.due ? (it.dueMin != null && it.dueMin >= s.lightMorningUntil ? it.due : addDays(it.due, -1)) : null;
       const extDays = dueLast && it.due && it.due > target ? days.filter((d) => d > target && d <= dueLast) : [];
       const squeeze = (win: ISODate[], weekendFirst: ISODate[] = win) => {
-        // c2. A deadline beats the "3 big tasks a day" limit: use free daytime before evenings.
+        // c2. A deadline beats the "3 big tasks a day" limit and the daily slack: use free daytime before evenings.
         for (const d of win) {
           if (left <= 0) break;
           tryDay(d, Infinity, true);
+          if (left > 0 && slack[d]) {
+            releaseSlack(d);
+            tryDay(d, Infinity, true);
+          }
         }
+        // A flexible deadline doesn't take evenings or weekend time: it slips instead (below).
+        if (it.flexible) return;
         // d. Overflow, in your order: weekend days up to your weekend limit (3h),
         //    then evenings (8-10 pm), then more weekend time only on days you've OK'd.
         const useWeekend = (pool: Record<ISODate, number>, isExtra: boolean, over: ISODate[] = win) => {
@@ -679,9 +761,24 @@ export function planDay(input: PlanInput): PlanResult {
         }
         squeeze(extDays);
       }
+      // f. Flexible: the few days after the due date, daytime only (and their slack if needed).
+      let lastPossible = dueLast ?? target;
+      if (left > 0 && it.flexible && it.due) {
+        const until = addDays(it.due, s.formula.flexSlipDays);
+        const slipDays = days.filter((d) => d > (dueLast ?? target) && d <= until && d >= floor);
+        for (const d of slipDays) {
+          if (left <= 0) break;
+          tryDay(d, Infinity, true);
+          if (left > 0 && slack[d]) {
+            releaseSlack(d);
+            tryDay(d, Infinity, true);
+          }
+        }
+        lastPossible = until;
+      }
       // Only short if the last day it could be worked on is within the look-ahead;
       // days past it aren't modelled yet, so what's left simply comes later.
-      if (left > 0 && (dueLast ?? target) <= horizon) {
+      if (left > 0 && lastPossible <= horizon) {
         shortfall.set(it.id, left);
         if (it.school) weekendInvaded.add(weekOf(target));
       }
@@ -692,12 +789,12 @@ export function planDay(input: PlanInput): PlanResult {
     // each, the least slack first (critical ratio = workdays left before
     // finish-by ÷ sessions still needed).
     const sorted = (xs: WorkItem[]) => withDepsFirst([...xs].sort(byPriority));
-    const urgent = items.filter((i) => tier(i) === 0);
-    const milestones = items.filter((i) => tier(i) !== 0 && isMilestone(i));
+    const urgent = items.filter((i) => tier(i) <= 0);
+    const milestones = items.filter((i) => tier(i) > 0 && isMilestone(i));
     // Exam and quiz reviews claim their session days before project minimums.
     const isReview = (i: WorkItem) => !!i.sessions && (i.kind === 'exam' || i.kind === 'midterm' || i.kind === 'quiz');
-    const reviews = items.filter((i) => tier(i) !== 0 && !isMilestone(i) && isReview(i));
-    const rest = items.filter((i) => tier(i) !== 0 && !isMilestone(i) && !isReview(i));
+    const reviews = items.filter((i) => tier(i) > 0 && !isMilestone(i) && isReview(i));
+    const rest = items.filter((i) => tier(i) > 0 && !isMilestone(i) && !isReview(i));
     sorted(urgent).forEach(allocate);
     sorted(milestones).forEach(allocate);
     sorted(reviews).forEach(allocate);
@@ -814,24 +911,30 @@ export function planDay(input: PlanInput): PlanResult {
   }
 
   const tier = (i: WorkItem) => {
+    if (i.nextRank != null) return -1; // "Do next" comes before everything
     if (i.overdue || i.urgent) return 0;
     if (!i.school && i.due != null && i.due <= addDays(planDate, 1)) return 1;
     return i.school ? 2 : 3;
   };
   const workdaysBetween = (a: ISODate, b: ISODate) =>
     a > b ? 0 : dateRange(a, b).filter((d) => isWorkday(d)).length || 1;
+  // Room left (critical ratio). Grade weight nudges it: a heavy task counts as a little tighter,
+  // a light one as a little looser, so between similar deadlines the light one gives way.
   const ratio = (i: WorkItem) =>
-    workdaysBetween(i.start > planDate ? i.start : planDate, i.target) / Math.max(1, Math.ceil(i.remaining / i.cap));
+    workdaysBetween(i.start > planDate ? i.start : planDate, i.target) / Math.max(1, Math.ceil(i.remaining / i.cap)) +
+    (i.weightLow ? 0.5 : 0) - (i.heavy ? 0.5 : 0);
   const byPriority = (a: WorkItem, b: WorkItem) => {
     const ta = tier(a);
     const tb = tier(b);
     if (ta !== tb) return ta - tb;
+    if (ta === -1 && a.nextRank !== b.nextRank) return (a.nextRank ?? 0) - (b.nextRank ?? 0);
     const ra = ratio(a);
     const rb = ratio(b);
     // Deadlines first: the one with less room goes first. When two have about
     // the same room (within your tolerance), your priority order decides.
     if (a.rank !== b.rank && Math.abs(ra - rb) <= s.formula.priorityTieRoom) return a.rank - b.rank;
     if (ra !== rb) return ra - rb;
+    if ((a.weight ?? 0) !== (b.weight ?? 0)) return (b.weight ?? 0) - (a.weight ?? 0); // the bigger share of the grade
     if (a.rank !== b.rank) return a.rank - b.rank;
     if ((a.due ?? '9') !== (b.due ?? '9')) return (a.due ?? '9').localeCompare(b.due ?? '9');
     return (a.stage ?? 0) - (b.stage ?? 0) || b.remaining - a.remaining;
@@ -880,7 +983,7 @@ export function planDay(input: PlanInput): PlanResult {
     .map(([date]) => ({ date, minutes: r5(sim.used[date]) }))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (weekendAsk.length) sim = runLadder((d) => ok.has(d));
-  const { assign, firstDay, shortfall, overtime, order } = sim;
+  const { assign, firstDay, lastDay, shortfall, overtime, order } = sim;
   const commitItems: WorkItem[] = [];
 
   const demand: Record<string, number> = {};
@@ -994,19 +1097,103 @@ export function planDay(input: PlanInput): PlanResult {
       .sort((a, b) => {
         // Urgent first, then the protected personal slot, then hard work (it gets your peak hours).
         const rank = (i: WorkItem) =>
-          i.overdue || i.urgent ? 0 : !i.school && i.kind !== 'commitment' && demand[i.id] <= perDayPersonal + 5 ? 1 : 2;
+          i.nextRank != null ? -1 : i.overdue || i.urgent ? 0 : !i.school && i.kind !== 'commitment' && demand[i.id] <= perDayPersonal + 5 ? 1 : 2;
         const pa = rank(a);
         const pb = rank(b);
         if (pa !== pb) return pa - pb;
+        if (pa === -1) return (a.nextRank ?? 0) - (b.nextRank ?? 0);
         if (a.light !== b.light) return a.light ? 1 : -1;
         // Same finish-by day: the sooner deadline gets the better time.
-        return a.target.localeCompare(b.target) || (a.due ?? '9999').localeCompare(b.due ?? '9999');
+        return a.target.localeCompare(b.target) || (a.due ?? '9999').localeCompare(b.due ?? '9999') ||
+          (b.weight ?? 0) - (a.weight ?? 0); // the bigger share of the grade gets the better time
       }),
   );
   const endOf = new Map<string, number>(); // last block end per item today
   const hardPlaced: Interval[] = []; // hard work placed today, for the long-break rule
 
+  // One work block on the calendar.
+  const emit = (it: WorkItem, st: number, en: number, starting: boolean, extra: string | null = null) => {
+    // Re-planning a day: never reuse the key of a block you kept (a ticked one), or it would be overwritten.
+    let n = (blockCount[it.id] ?? 0) + 1;
+    while (keepIds.has(stableId(`plan:${planDate}:${it.id}:${n}`))) n++;
+    blockCount[it.id] = n;
+    const key = `plan:${planDate}:${it.id}:${n}`;
+    const course = it.courseId ? courses.get(it.courseId) : undefined;
+    // A short name ("ECON 120: Response paper"); the stage, step and due date go in the notes.
+    const title =
+      course && !it.title.toUpperCase().includes(course.code.toUpperCase().replace(/\s+/g, ' '))
+        ? `${course.code}: ${it.title}`
+        : it.title;
+    const notes = [
+      starting ? `Get started: a short first session (${fmtDuration(en - st)})` : null,
+      it.detail ?? null,
+      it.kind === 'commitment' && !it.detail ? 'Standing commitment' : null,
+      it.stage === 0 ? MESSY_START_NOTE : null,
+      it.oneSitting ? 'One sitting' : null,
+      extra,
+      it.due ? `Due ${fmtDay(it.due)} ${fmtTime(it.dueMin ?? s.defaultDueMin, true)}${it.overdue ? ' (overdue)' : ''}` : null,
+    ].filter(Boolean).join('\n') || null;
+    upserts.push({
+      id: stableId(key),
+      title,
+      calendar: 'work',
+      date: planDate,
+      start_min: st,
+      end_min: en,
+      source: 'planner',
+      source_key: key,
+      task_id: it.taskId,
+      course_id: it.courseId ?? null,
+      area_id: it.areaId ?? null,
+      plan_date: planDate,
+      notes,
+      done: false,
+    });
+    placed[it.id] = (placed[it.id] ?? 0) + (en - st);
+    if (it.taskId) placedTask.add(it.taskId);
+    endOf.set(it.id, Math.max(endOf.get(it.id) ?? 0, en));
+  };
+
+  // Small tasks (a few minutes each: emails, forms, checks) go back to back in one stretch
+  // instead of being scattered between bigger blocks.
+  const batched = new Set<string>();
+  const dependedOn = new Set(placeOrder.flatMap((i) => i.after.map((a) => a.id)));
+  const small = s.formula.batchSmallMin > 0
+    ? placeOrder.filter(
+      (i) => i.taskId && i.kind !== 'commitment' && !i.oneSitting && !i.after.length && !dependedOn.has(i.id) &&
+        demand[i.id] <= s.formula.batchSmallMin && i.remaining <= s.formula.batchSmallMin,
+    )
+    : [];
+  if (small.length >= 2) {
+    const total = small.reduce((a, i) => a + demand[i.id], 0);
+    const light = small.every((i) => i.light);
+    const mustDo = small.some((i) => i.overdue || i.urgent || i.target <= planDate);
+    const pseudo = { ...small[0], light, preferred: undefined } as WorkItem;
+    const from = weekendMorning ? s.weekendStartMin : s.dayStart;
+    let best: { st: number; p: number } | null = null;
+    for (const [a, b] of gaps(light ? busy : hardBusy(planDate, busy), from, s.hardEnd)) {
+      if (b - a < total) continue;
+      for (const st of new Set([a, b - total, s.lightMorningUntil, s.peakEnd, s.softEnd - total])) {
+        if (st < a || st + total > b) continue;
+        if (!light && !hardRunOk(hardPlaced, st, st + total, s)) continue;
+        const p = penalty(pseudo, st, st + total, mustDo);
+        if (p !== Infinity && (!best || p < best.p)) best = { st, p };
+      }
+    }
+    if (best) {
+      let cur = best.st;
+      for (const it of small) {
+        emit(it, cur, cur + demand[it.id], false, `Quick tasks: ${small.length} short tasks back to back`);
+        cur += demand[it.id];
+        batched.add(it.id);
+      }
+      busy.push([best.st, cur + s.breakMin]);
+      if (!light) hardPlaced.push([best.st, cur]);
+    }
+  }
+
   for (const it of placeOrder) {
+    if (batched.has(it.id)) continue;
     let need = demand[it.id];
     const mustDo = it.overdue || it.urgent || it.target <= planDate || shortfall.has(it.id) || overtime.has(it.id);
     const latest = it.due === planDate && it.dueMin != null ? Math.min(it.dueMin, s.hardEnd) : s.hardEnd;
@@ -1017,9 +1204,10 @@ export function planDay(input: PlanInput): PlanResult {
     const whole = need;
     // Scraps aren't worth their own block; tonight's re-plan picks them up.
     while (need > 0 && (need >= (mustDo ? 15 : s.minBlockMin) || need === whole) && guard++ < 8) {
-      const want = Math.min(need, s.maxBlockMin);
+      // One sitting: the whole thing as one block, however long.
+      const want = it.oneSitting ? need : Math.min(need, s.maxBlockMin);
       // Never make a block shorter than the minimum unless it's the whole job.
-      const shortest = Math.min(want, s.minBlockMin);
+      const shortest = it.oneSitting ? need : Math.min(want, s.minBlockMin);
       let best: { st: number; en: number; p: number } | null = null;
       const hard = !it.light;
       for (const [a, b] of gaps(hard ? hardBusy(planDate, busy) : busy, from, latest)) {
@@ -1034,11 +1222,11 @@ export function planDay(input: PlanInput): PlanResult {
           const cands = new Set([a, b - L, s.peakStart, s.lightMorningUntil, s.peakEnd, ...afterBreaks]);
           for (const st of cands) {
             // Weekend morning: a block may shrink to fit exactly (2h, break, then the last hour to lunch).
-            const fit = weekendMorning && st >= a && st + L > b && b - st >= shortest;
+            const fit = weekendMorning && !it.oneSitting && st >= a && st + L > b && b - st >= shortest;
             const Lx = fit ? b - st : L;
             if (st < a || st + Lx > b) continue;
-            // No more than ~2 hours of hard work in a row without a longer break.
-            if (hard && !hardRunOk(hardPlaced, st, st + Lx, s)) continue;
+            // No more than ~2 hours of hard work in a row without a longer break (one sitting is the exception).
+            if (hard && !it.oneSitting && !hardRunOk(hardPlaced, st, st + Lx, s)) continue;
             const p = penalty(it, st, st + Lx, mustDo);
             if (p === Infinity) continue;
             // A shorter block than wanted is a little worse.
@@ -1051,45 +1239,9 @@ export function planDay(input: PlanInput): PlanResult {
         }
       }
       if (!best) break;
-      // Re-planning a day: never reuse the key of a block you kept (a ticked one), or it would be overwritten.
-      let n = (blockCount[it.id] ?? 0) + 1;
-      while (keepIds.has(stableId(`plan:${planDate}:${it.id}:${n}`))) n++;
-      blockCount[it.id] = n;
-      const key = `plan:${planDate}:${it.id}:${n}`;
-      const course = it.courseId ? courses.get(it.courseId) : undefined;
-      // A short name ("ECON 120: Response paper"); the stage, step and due date go in the notes.
-      const title =
-        course && !it.title.toUpperCase().includes(course.code.toUpperCase().replace(/\s+/g, ' '))
-          ? `${course.code}: ${it.title}`
-          : it.title;
-      const notes = [
-        starting ? `Get started: a short first session (${fmtDuration(best.en - best.st)})` : null,
-        it.detail ?? null,
-        it.kind === 'commitment' && !it.detail ? 'Standing commitment' : null,
-        it.stage === 0 ? MESSY_START_NOTE : null,
-        it.due ? `Due ${fmtDay(it.due)} ${fmtTime(it.dueMin ?? s.defaultDueMin, true)}${it.overdue ? ' (overdue)' : ''}` : null,
-      ].filter(Boolean).join('\n') || null;
-      upserts.push({
-        id: stableId(key),
-        title,
-        calendar: 'work',
-        date: planDate,
-        start_min: best.st,
-        end_min: best.en,
-        source: 'planner',
-        source_key: key,
-        task_id: it.taskId,
-        course_id: it.courseId ?? null,
-        area_id: it.areaId ?? null,
-        plan_date: planDate,
-        notes,
-        done: false,
-      });
+      emit(it, best.st, best.en, starting);
       busy.push([best.st, best.en + s.breakMin]);
       if (hard) hardPlaced.push([best.st, best.en]);
-      placed[it.id] = (placed[it.id] ?? 0) + (best.en - best.st);
-      if (it.taskId) placedTask.add(it.taskId);
-      endOf.set(it.id, Math.max(endOf.get(it.id) ?? 0, best.en));
       need -= best.en - best.st;
     }
     if (need > 0 && mustDo) shortfall.set(it.id, (shortfall.get(it.id) ?? 0) + need);
@@ -1113,6 +1265,14 @@ export function planDay(input: PlanInput): PlanResult {
   const todayBlocks = plannerRows.filter((e) => e.date === now.date && e.calendar === 'work');
   const summary: PlanSummary = {
     weekendAsk,
+    // Flexible deadlines finishing after their date: one row per task, with its last planned day.
+    slipped: [...items.filter((i) => i.flexible && i.due && (lastDay.get(i.id) ?? '') > i.due).reduce((acc, i) => {
+      const key = i.taskId ?? i.id;
+      const until = lastDay.get(i.id)!;
+      const cur = acc.get(key);
+      if (!cur || until > cur.until) acc.set(key, { id: key, title: i.title, dueDate: i.due!, until });
+      return acc;
+    }, new Map<string, { id: string; title: string; dueDate: ISODate; until: ISODate }>()).values()],
     totalWorkMin: Object.values(placed).reduce((a, b) => a + b, 0),
     // One row per task (paper stages are added together).
     tasks: [...new Set(Object.keys(placed).map((id) => byId.get(id)!.taskId ?? id))]

@@ -1,5 +1,5 @@
 import { db, getMeta, OPTIONAL_TABLES, setMeta, tableOf, TABLES, type TableName } from './db';
-import { flushRecent, sentUpTo } from './recent';
+import { flushRecent, sentUpTo, setMissingCols } from './recent';
 import { currentUserId, sb } from './supabase';
 
 export type SyncState =
@@ -104,6 +104,34 @@ async function doSync(only?: readonly TableName[]): Promise<SyncState> {
   return state;
 }
 
+/**
+ * Columns this table was missing. Once an hour each is checked again: once you've run the SQL,
+ * rows holding a value for it are queued to upload.
+ */
+async function refreshMissing(client: NonNullable<ReturnType<typeof sb>>, name: TableName, t: ReturnType<typeof tableOf>): Promise<string[]> {
+  const list = await getMeta<string[]>(`missingCols:${name}`, []);
+  if (!list.length || Date.now() - (await getMeta<number>(`missingColsAt:${name}`, 0)) < 3600_000) return list;
+  await setMeta(`missingColsAt:${name}`, Date.now());
+  const still: string[] = [];
+  for (const col of list) {
+    const { error } = await client.from(name).select(col).limit(1);
+    if (error) { still.push(col); continue; }
+    const now = Date.now();
+    await db.transaction('rw', t, async () => {
+      await t.toCollection().modify((r: Record<string, unknown>) => {
+        if (r[col] != null && !r.deleted) Object.assign(r, { _dirty: 1, _local_at: now, _only: undefined });
+      });
+    });
+  }
+  await setMeta(`missingCols:${name}`, still);
+  return still;
+}
+
+/** "Could not find the 'weight' column of 'tasks' in the schema cache" → weight */
+export function missingColumn(message: string): string | null {
+  return /could not find the '([a-z_]+)' column/i.exec(message)?.[1] ?? null;
+}
+
 export const isMissingTable = (e: unknown) =>
   /does not exist|could not find the table|schema cache/i.test(e instanceof Error ? e.message : String(e));
 
@@ -139,27 +167,50 @@ async function syncTable(client: NonNullable<ReturnType<typeof sb>>, uid: string
         const { user_id, ...rest } = server;
         void user_id;
         if (server.deleted) await t.delete(local.id);
-        else await t.put({ ...rest, _dirty: 0 } as never);
+        else await t.put({ ...cur, ...rest, _dirty: 0, _only: undefined } as never);
       }
     });
   }
   // Planner-only updates: just their fields, a few at a time.
   for (let i = 0; i < partial.length; i += 10) {
     const chunk = partial.slice(i, i + 10);
+    const missingNow = new Set(await getMeta<string[]>(`missingCols:${name}`, []));
     const results = await Promise.all(chunk.map((r) => {
-      const fields = Object.fromEntries((r._only as string[]).map((k: string) => [k, (r as Record<string, unknown>)[k] ?? null]));
+      const fields = Object.fromEntries((r._only as string[]).filter((k) => !missingNow.has(k)).map((k: string) => [k, (r as Record<string, unknown>)[k] ?? null]));
+      if (!Object.keys(fields).length) return Promise.resolve({ error: null });
       return client.from(name).update(fields).eq('id', r.id);
     }));
     const failed = results.find((x) => x.error);
     if (failed?.error) throw new Error(`${name}: ${failed.error.message}`);
     await markSent(t, chunk);
   }
+  // A column the database doesn't have yet (new feature, SQL not run): sent without it, and the
+  // value stays on this device until you run the SQL (Setup shows a note).
+  const missing = new Set(await refreshMissing(client, name, t));
+  setMissingCols(name, [...missing]);
+  const omit = (row: Record<string, unknown>) => {
+    if (!missing.size) return row;
+    const out = { ...row };
+    for (const c of missing) delete out[c];
+    return out;
+  };
   for (let i = 0; i < full.length; i += 200) {
     const chunk = full.slice(i, i + 200);
-    const { error } = await client
-      .from(name)
-      .upsert(chunk.map((r) => toServerRow(r, uid)), { onConflict: 'id' });
-    if (error) throw new Error(`${name}: ${error.message}`);
+    for (let attempt = 0; ; attempt++) {
+      const { error } = await client
+        .from(name)
+        .upsert(chunk.map((r) => omit(toServerRow(r, uid))), { onConflict: 'id' });
+      const col = error ? missingColumn(error.message) : null;
+      if (col && attempt < 10 && !missing.has(col)) {
+        missing.add(col);
+        await setMeta(`missingCols:${name}`, [...missing]);
+        await setMeta(`missingColsAt:${name}`, Date.now());
+        setMissingCols(name, [...missing]);
+        continue;
+      }
+      if (error) throw new Error(`${name}: ${error.message}`);
+      break;
+    }
     await markSent(t, chunk);
   }
   // Pull
@@ -180,7 +231,8 @@ async function syncTable(client: NonNullable<ReturnType<typeof sb>>, uid: string
         const local = await t.get(server.id);
         if (local?._dirty && (local._local_at ?? 0) > Date.parse(server.updated_at)) continue;
         if (server.deleted) await t.delete(server.id);
-        else await t.put({ ...server, _dirty: 0 });
+        // Anything the server doesn't store yet (a column whose SQL you haven't run) stays as it is here.
+        else await t.put({ ...(local ?? {}), ...server, _dirty: 0, _only: undefined });
       }
     });
     cursor = (data[data.length - 1] as { updated_at: string }).updated_at;

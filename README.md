@@ -120,6 +120,11 @@ Everything is changed inside the app; nothing needs code or AI.
   under Overdue on Today and in the 22:00 notification until you tick them, re-date them or delete them.
 - **Deleting an exam or quiz event** deletes its review sessions too; Refresh also clears reviews left over from exams
   deleted earlier, so their warnings ("Doesn't fit", "Keeps getting skipped") go away.
+- **Scheduling upgrade (Dec 2026)**: per task (under More) share of the grade, hard/flexible deadline,
+  one sitting and Do next; each weekday keeps 15% slack, small tasks are batched, the day after an exam is
+  lighter; evening check-in at 20:00, a ▶ block timer, and a Sunday 19:00 week ahead (Setup › Notifications).
+  **Run the newest block of `supabase/schema.sql`** in Supabase so the new task fields and timed minutes sync
+  (until then they stay on the device; Setup › Sync & account says which). See FORMULA.md.
 - **Practice is its own app** at `/practice/` (same site, own Home Screen icon, own settings in its ⋯ menu; sign in with
   the same account). Setup › Practice app › Open Practice; on iPhone open it in Safari, then Share › Add to Home Screen.
   It syncs only practice cards, the practice log and settings.

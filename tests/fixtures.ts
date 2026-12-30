@@ -41,7 +41,9 @@ export function snapshot(tasks: Task[], extra: Partial<Snapshot> = {}): Snapshot
     commitments: [],
     plans: [],
     // Routines at their saved times (tests/morning.test.ts covers timing them from the earliest class).
-    settings: { id: 'settings', data: { ...DEFAULT_SETTINGS, morning: { ...DEFAULT_SETTINGS.morning, enabled: false } } },
+    // The Dec 2026 day-shaping rules (slack, batching, lighter day after exams) are off here so older
+    // tests keep their numbers; tests/shaping.test.ts turns them on.
+    settings: { id: 'settings', data: { ...DEFAULT_SETTINGS, morning: { ...DEFAULT_SETTINGS.morning, enabled: false }, formula: { ...DEFAULT_SETTINGS.formula, slackPct: 0, batchSmallMin: 0, afterExamPct: 100 } } },
     ...extra,
   };
 }

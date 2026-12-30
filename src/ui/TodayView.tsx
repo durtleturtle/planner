@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { weekendLimit } from '../core/defaults';
 import { addDays, fmtDay, fmtDue, fmtDuration, fmtTime, relDay, weekday } from '../core/dates';
 import { expand, noClassDays, type Occurrence, type Snapshot } from '../core/recurrence';
@@ -19,6 +19,9 @@ import { planDay } from '../core/planner';
 import { classify } from '../core/estimate';
 import { habitBlockIds, sessionNumbers } from '../core/sessions';
 import { TimeGrid } from './TimeGrid';
+import { CheckInSheet, TimerButton, WeekAheadSheet } from './CheckIn';
+import { checkInBlocks } from '../core/notify';
+import { stopTimer, useTimer } from '../lib/timer';
 
 interface Props {
   snap: Snapshot;
@@ -39,6 +42,22 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const [offConfirm, setOffConfirm] = useState(false);
   const [pull, setPull] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
+  const [showCheckIn, setShowCheckIn] = useState(false);
+  const [showWeek, setShowWeek] = useState(false);
+  const timer = useTimer();
+  // Notifications open these straight away (#checkin, #week).
+  useEffect(() => {
+    const open = () => {
+      const h = location.hash.replace('#', '');
+      if (h !== 'checkin' && h !== 'week') return;
+      if (h === 'checkin') setShowCheckIn(true);
+      else setShowWeek(true);
+      history.replaceState(null, '', '#today');
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
   const touch = useMemo(isTouch, []);
   const wide = useMedia('(min-width: 1021px)');
   const date = addDays(now.date, offset);
@@ -198,8 +217,15 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               {o.calendar === 'work' && o.notes && !/^Due /.test(o.notes) && <div className="sub ellipsis">{o.notes.split('\n')[0]}</div>}
             </span>
             <span className="wn-time">{when === 'now' ? `${fmtDuration(o.end_min! - now.minute)} left` : fmtTime(o.start_min!, true)}</span>
+            {when === 'now' && o.calendar === 'work' && o.eventId && !o.done && <TimerButton eventId={o.eventId} taskId={o.task_id} title={o.title} />}
           </>
         ), `${o.done ? ' done' : ''} wn-row`))}
+      {timer && !nowItems.some((o) => o.eventId === timer.eventId) && (
+        <div className="wn-timer">
+          <span className="grow ellipsis small">Timing {timer.title}</span>
+          <TimerButton eventId={timer.eventId} taskId={timer.taskId} title={timer.title} />
+        </div>
+      )}
     </div>
   );
 
@@ -247,6 +273,24 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     </div>
   );
 
+  const weekendBlock = isToday && weekendAsk.length > 0 ? (
+        <div className="callout warn">
+          <Icon name="calendar" size={18} />
+          <div className="grow">
+            <b>OK to work more on the weekend?</b>
+            <div className="small muted">Your limit is {fmtDuration(s.weekendSoftMin)} on Saturday{s.sundaySoftMin ? ` and ${fmtDuration(s.sundaySoftMin)} on Sunday` : ', Sunday free'}. Until you say yes, it stays at the limit.</div>
+            {weekendAsk.map((a) => (
+              <div key={a.date} className="row wrap small" style={{ gap: 6, marginTop: 6 }}>
+                <span className="grow"><b>{fmtDay(a.date)}</b> would need about {fmtDuration(a.minutes)} of work.</span>
+                <button className="btn sm" onClick={() => void decideWeekend(a.date, false)}>{weekendLimit(s, a.date) ? `Keep it to ${fmtDuration(weekendLimit(s, a.date))}` : 'Keep it free'}</button>
+                <button className="btn sm primary" onClick={() => void decideWeekend(a.date, true)}>Yes, allow it</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null;
+  const checkInCount = isToday && s.checkIn.enabled && now.minute >= s.checkIn.at ? checkInBlocks(snap, now.date, now.minute).length : 0;
+
   const alertCount = [
     riskPlan && riskPlan.summary.atRisk.length > 0,
     isToday && weekendAsk.length > 0,
@@ -254,6 +298,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
     plan && (plan.summary.projects ?? []).some((p) => p.status === 'weekend' || p.status === 'dropped'),
     overdue.length > 0 && isToday,
     plan && (plan.summary.skipped ?? []).length > 0,
+    riskPlan && (riskPlan.summary.slipped ?? []).length > 0,
   ].filter(Boolean).length + (plan?.summary.notes.length ?? 0);
 
   const alerts = (
@@ -284,22 +329,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           </div>
         </div>
       )}
-      {isToday && weekendAsk.length > 0 && (
-        <div className="callout warn">
-          <Icon name="calendar" size={18} />
-          <div className="grow">
-            <b>OK to work more on the weekend?</b>
-            <div className="small muted">Your limit is {fmtDuration(s.weekendSoftMin)} on Saturday{s.sundaySoftMin ? ` and ${fmtDuration(s.sundaySoftMin)} on Sunday` : ', Sunday free'}. Until you say yes, it stays at the limit.</div>
-            {weekendAsk.map((a) => (
-              <div key={a.date} className="row wrap small" style={{ gap: 6, marginTop: 6 }}>
-                <span className="grow"><b>{fmtDay(a.date)}</b> would need about {fmtDuration(a.minutes)} of work.</span>
-                <button className="btn sm" onClick={() => void decideWeekend(a.date, false)}>{weekendLimit(s, a.date) ? `Keep it to ${fmtDuration(weekendLimit(s, a.date))}` : 'Keep it free'}</button>
-                <button className="btn sm primary" onClick={() => void decideWeekend(a.date, true)}>Yes, allow it</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {weekendBlock}
       {plan && (plan.summary.projects ?? []).some((p) => p.status === 'paused') && (
         <div className="callout info small">
           Article week: {(plan.summary.projects ?? []).filter((p) => p.status === 'paused').map((p) => p.name).join(' and ')} {(plan.summary.projects ?? []).filter((p) => p.status === 'paused').length === 1 ? 'is' : 'are'} paused so the article gets your time.
@@ -347,6 +377,28 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               <div key={x.id} className="row small alert-row" style={{ gap: 6 }}>
                 <span className="grow ellipsis">{taskOf(x.id)?.title ?? x.title}</span>
                 <span className="faint nowrap">{x.times} missed</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {riskPlan && (riskPlan.summary.slipped ?? []).length > 0 && (
+        <div className="callout info">
+          <Icon name="calendar" size={18} />
+          <div className="grow" style={{ minWidth: 0 }}>
+            <b>Flexible: finishing after its date</b>
+            {(riskPlan.summary.slipped ?? []).map((x) => (
+              <div key={x.id} className="alert-row">
+                <div className="row small" style={{ gap: 6 }}>
+                  <span className="grow ellipsis">{taskOf(x.id)?.title ?? x.title}</span>
+                  <span className="faint nowrap">{fmtDay(x.dueDate)} → {fmtDay(x.until)}</span>
+                </div>
+                {taskOf(x.id) && (
+                  <div className="row wrap" style={{ gap: 4 }}>
+                    <button className="btn sm" onClick={() => patch('tasks', x.id, { deadline: 'hard' })}>Make it hard</button>
+                    <button className="btn sm ghost" onClick={() => onOpenTask(taskOf(x.id)!)}>Edit…</button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -464,6 +516,9 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         { label: 'Previous day', onClick: () => setOffset(offset - 1), divider: true },
         { label: 'Next day', onClick: () => setOffset(offset + 1) },
         offset !== 0 && { label: 'Back to today', onClick: () => setOffset(0) },
+        { label: 'Evening check-in', onClick: () => setShowCheckIn(true), divider: true },
+        { label: 'Week ahead', onClick: () => setShowWeek(true) },
+        timer && { label: 'Stop timer', onClick: () => void stopTimer() },
         { label: 'New event', onClick: () => onNewEvent(date), divider: true },
         date >= now.date && (dayOff
           ? { label: 'Remove the day off', onClick: () => void setDayOff(false), disabled: busy }
@@ -479,6 +534,13 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         </div>
       ) : isToday ? whatsNext : agenda}
 
+      {checkInCount > 0 && (
+        <button className="warn-line info" onClick={() => setShowCheckIn(true)}>
+          <Icon name="check" size={15} />
+          <span className="grow">{checkInCount === 1 ? '1 block to check in' : `${checkInCount} blocks to check in`}</span>
+          <Icon name="right" size={15} />
+        </button>
+      )}
       {alertCount > 0 && (
         <button className="warn-line" onClick={() => setShowAlerts(true)}>
           <Icon name="warn" size={15} />
@@ -494,6 +556,8 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
       </PullSheet>
 
       {showAlerts && <Sheet title="Heads-up" onClose={() => setShowAlerts(false)}>{alerts}</Sheet>}
+      {showCheckIn && <CheckInSheet snap={snap} date={now.date} minute={now.minute} onClose={() => setShowCheckIn(false)} onOpenTask={onOpenTask} />}
+      {showWeek && <WeekAheadSheet snap={snap} now={now} onClose={() => setShowWeek(false)} extra={weekendBlock} />}
       {offConfirm && (
         <Sheet title={isToday ? 'Take today off?' : `Take ${relDay(date, now.date).toLowerCase()} off?`} onClose={() => setOffConfirm(false)} footer={
           <>

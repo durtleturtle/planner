@@ -69,7 +69,17 @@ export const DEFAULT_SETTINGS: Settings = {
     paperStartDaysBefore: 10,
     paperRoughShare: 0.55,
     paperShapeShare: 0.25,
+    weightHighAt: 20,
+    weightLowAt: 5,
+    weightRunway: 0.25,
+    weightLeadDays: 1,
+    flexSlipDays: 3,
+    slackPct: 15,
+    batchSmallMin: 20,
+    afterExamPct: 60,
   },
+  checkIn: { enabled: true, at: 20 * 60, notify: true },
+  weekAhead: { notify: true, day: 'Sun', at: 19 * 60 },
   nightNotify: true,
   daysOff: [],
   crunchHardMorning: false,
@@ -129,6 +139,8 @@ export function withDefaults(s: Partial<Settings> | null | undefined): Settings 
     morning: { ...d.morning, ...(s.morning ?? {}) },
     focus: { ...d.focus, ...(s.focus ?? {}) },
     menubar: { ...d.menubar, ...(s.menubar ?? {}) },
+    checkIn: { ...d.checkIn, ...(s.checkIn ?? {}) },
+    weekAhead: { ...d.weekAhead, ...(s.weekAhead ?? {}) },
   };
 }
 

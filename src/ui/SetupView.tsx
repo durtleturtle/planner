@@ -999,6 +999,19 @@ function SettingsPanel({ snap }: { snap: Snapshot }) {
           <Field label="Paper share: shape the argument" hint="Polish gets what's left">{fnum(st.formula.paperShapeShare, (n) => setF({ paperShapeShare: n }), 0.05)}</Field>
         </div>
       </div>
+      <div className="card col">
+        <h3>Grade weight, deadlines and day shape</h3>
+        <div className="fields">
+          <Field label="Heavy at (% of grade)">{fnum(st.formula.weightHighAt, (n) => setF({ weightHighAt: n }), 5)}</Field>
+          <Field label="Light at (% of grade or less)">{fnum(st.formula.weightLowAt, (n) => setF({ weightLowAt: n }), 1)}</Field>
+          <Field label="Runway added for a heavy task">{fnum(st.formula.weightRunway, (n) => setF({ weightRunway: n }), 0.05)}</Field>
+          <Field label="Extra finish-early days, heavy task">{fnum(st.formula.weightLeadDays, (n) => setF({ weightLeadDays: n }), 1)}</Field>
+          <Field label="Flexible deadline may slip (days)">{fnum(st.formula.flexSlipDays, (n) => setF({ flexSlipDays: n }), 1)}</Field>
+          <Field label="Daily slack (% of each weekday left free)">{fnum(st.formula.slackPct, (n) => setF({ slackPct: Math.max(0, Math.min(50, n)) }), 5)}</Field>
+          <Field label="Batch small tasks up to (min, 0 = off)">{fnum(st.formula.batchSmallMin, (n) => setF({ batchSmallMin: n }), 5)}</Field>
+          <Field label="Day after an exam or big paper (% of limit, 100 = off)">{fnum(st.formula.afterExamPct, (n) => setF({ afterExamPct: Math.max(0, Math.min(100, n)) }), 10)}</Field>
+        </div>
+      </div>
       </details>
       <div className="row"><span className="spacer" /><button className="btn primary" onClick={saveIt}>Save rules</button></div>
     </div>
@@ -1059,8 +1072,19 @@ function AccountPanel() {
           : sync.kind === 'error' ? `Sync problem: ${sync.message}`
             : sync.kind === 'signed-out' ? 'Signed out' : 'This device only (no cloud connected)';
 
+  // New fields whose SQL hasn't been run in Supabase yet (they stay on this device until it is).
+  const [missingCols, setMissingCols] = useState<string[]>([]);
+  useEffect(() => {
+    void Promise.all(TABLES.map((t) => getMeta<string[]>(`missingCols:${t}`, []))).then((xs) => setMissingCols([...new Set(xs.flat())]));
+  }, [sync.kind]);
+
   return (
     <div className="col" style={{ gap: 14 }}>
+      {missingCols.length > 0 && (
+        <div className="callout warn small">
+          Not syncing yet: {missingCols.join(', ')}. Run the newest block of supabase/schema.sql in Supabase's SQL editor.
+        </div>
+      )}
       <PanelHead title="Sync & account">
         Everything is stored on this device and works offline. Connect the free cloud database to keep your phone, iPad and
         Mac in step and to let the nightly plan run while your devices are off.
@@ -1134,6 +1158,15 @@ function NotificationsPanel({ snap }: { snap: Snapshot }) {
         <label className="row"><Check on={st.morningNotify} onClick={() => setS({ morningNotify: !st.morningNotify })} />
           <span className="grow"><b>Morning summary</b><div className="tiny muted">What today looks like.</div></span>
           <span style={{ width: 130 }}><TimeInput value={st.morningAt} onChange={(v) => setS({ morningAt: v })} /></span></label>
+        <label className="row"><Check on={st.checkIn.enabled && st.checkIn.notify} onClick={() => setS({ checkIn: { ...st.checkIn, enabled: true, notify: !(st.checkIn.enabled && st.checkIn.notify) } })} />
+          <span className="grow"><b>Evening check-in</b><div className="tiny muted">Unticked blocks: done, partly or not.</div></span>
+          <span style={{ width: 130 }}><TimeInput value={st.checkIn.at} onChange={(v) => setS({ checkIn: { ...st.checkIn, at: v } })} /></span></label>
+        <label className="row"><Check on={st.weekAhead.notify} onClick={() => setS({ weekAhead: { ...st.weekAhead, notify: !st.weekAhead.notify } })} />
+          <span className="grow"><b>Week ahead</b><div className="tiny muted">Each day's load and deadlines.</div></span>
+          <select value={st.weekAhead.day} onChange={(e) => setS({ weekAhead: { ...st.weekAhead, day: e.target.value as Settings['weekAhead']['day'] } })} style={{ width: 80 }}>
+            {(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const).map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <span style={{ width: 130 }}><TimeInput value={st.weekAhead.at} onChange={(v) => setS({ weekAhead: { ...st.weekAhead, at: v } })} /></span></label>
       </div>
       <div className="card col">
         <div className="row">

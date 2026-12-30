@@ -268,6 +268,16 @@ alter table public.commitments add column if not exists goal_id text;
 alter table public.commitments add column if not exists priority integer;
 notify pgrst, 'reload schema';
 
+-- Dec 2026 (scheduling upgrade): grade weight, hard/flexible deadline, one sitting, "do next",
+-- timed minutes on tasks; minutes actually worked on a block (timer / evening check-in).
+alter table public.tasks add column if not exists weight numeric;
+alter table public.tasks add column if not exists deadline text;
+alter table public.tasks add column if not exists one_sitting boolean;
+alter table public.tasks add column if not exists next_rank double precision;
+alter table public.tasks add column if not exists timed_min integer;
+alter table public.events add column if not exists actual_min integer;
+notify pgrst, 'reload schema';
+
 -- Let signed-in users (and the cloud job) use these tables. Newer Supabase
 -- projects no longer do this automatically; row-level security above still
 -- limits everyone to their own rows.

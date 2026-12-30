@@ -5,13 +5,13 @@
 //
 // Needs: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and for notifications
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (and optionally VAPID_SUBJECT).
-// Run with FORCE=night or FORCE=morning to do a step right now.
+// Run with FORCE=night, morning, checkin or week to do a step right now.
 
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
-import { addDays, fmtDuration, fmtTime, nowIn, setClock24 } from '../src/core/dates';
+import { addDays, fmtDuration, fmtTime, nowIn, setClock24, weekday } from '../src/core/dates';
 import { buildFeed } from '../src/core/feed';
-import { nightMessage } from '../src/core/notify';
+import { checkInMessage, nightMessage, weekAheadMessage } from '../src/core/notify';
 import { outlineWeek } from '../src/core/outline';
 import { withDefaults } from '../src/core/defaults';
 import { planDay } from '../src/core/planner';
@@ -198,6 +198,17 @@ async function main() {
       if (!snap.plans.find((p) => p.date === now.date)) await runNight(userId, snap, now.date, now, false);
       snap = await loadUser(userId);
       await runMorning(userId, snap, now.date);
+    }
+
+    // Evening check-in: within the hour after your check-in time (the job runs hourly).
+    if (FORCE === 'checkin' || (s.checkIn.enabled && s.checkIn.notify && now.minute >= s.checkIn.at && now.minute < s.checkIn.at + 60)) {
+      const msg = checkInMessage(await loadUser(userId), now.date, now.minute);
+      if (msg) console.log(`Check-in sent to ${await notify(userId, { ...msg, url: './#checkin', tag: 'checkin-' + now.date })} device(s).`);
+    }
+    // Weekly look-ahead: your chosen day, within the hour after its time.
+    if (FORCE === 'week' || (s.weekAhead.notify && weekday(now.date) === s.weekAhead.day && now.minute >= s.weekAhead.at && now.minute < s.weekAhead.at + 60)) {
+      const msg = weekAheadMessage(await loadUser(userId), now);
+      console.log(`Week ahead sent to ${await notify(userId, { ...msg, url: './#week', tag: 'week-' + now.date })} device(s).`);
     }
 
     await publishMenubar(userId, await loadUser(userId), now.date);

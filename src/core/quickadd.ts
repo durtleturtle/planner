@@ -11,7 +11,8 @@ import { addDays, parseTime, weekday } from './dates';
    buy groceries tomorrow !
  Pieces: a course code, a due date (today, tomorrow, mon..sun, next fri, 1/12,
  jan 12), a time (11:59pm), a size (S M L XL), pages (40p), your own estimate
- (2h, 90m, 1h30), difficulty d1-d5, dread dr1-dr5, ! for urgent, and
+ (2h, 90m, 1h30), difficulty d1-d5, dread dr1-dr5, ! for urgent, share of the
+ grade (30%), flex or hard (deadline), 1sit (one sitting), and
  #school #writing #career #health #home.
 */
 
@@ -28,6 +29,9 @@ export interface Parsed {
   urgent: boolean;
   difficulty: Task['difficulty'];
   dread: Task['dread'];
+  weight: number | null;
+  deadline: Task['deadline'];
+  one_sitting: boolean;
   /** Bits of the line that were understood, for the preview chips. */
   chips: string[];
 }
@@ -100,6 +104,21 @@ export function parseQuickAdd(
   take(/\s(!+|urgent)(?=\s)/i, () => {
     urgent = true;
     chips.push('urgent');
+  });
+  let weight: number | null = null;
+  take(/\s(\d{1,3})%(?=\s)/, (m) => {
+    weight = Math.min(100, Number(m[1]));
+    chips.push(`${weight}% of grade`);
+  });
+  let deadline: Task['deadline'] = null;
+  take(/\s(flex|flexible|hard)(?=\s)/i, (m) => {
+    deadline = m[1].toLowerCase() === 'hard' ? 'hard' : 'flexible';
+    chips.push(`${deadline} deadline`);
+  });
+  let oneSitting = false;
+  take(/\s(1sit|onesitting)(?=\s)/i, () => {
+    oneSitting = true;
+    chips.push('one sitting');
   });
 
   // Dread (dr1-dr5) before difficulty (d1-d5), so "dr4" isn't read as d + r4.
@@ -217,6 +236,9 @@ export function parseQuickAdd(
     urgent,
     difficulty,
     dread,
+    weight,
+    deadline,
+    one_sitting: oneSitting,
     chips,
   };
 }
@@ -238,6 +260,9 @@ export function parsedToTask(p: Parsed, id: string): Task {
     difficulty: p.difficulty,
     dread: p.dread,
     progress: null,
+    weight: p.weight,
+    deadline: p.deadline,
+    one_sitting: p.one_sitting || null,
   };
 }
 

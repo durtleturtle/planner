@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { fmtDay, fmtTime } from '../core/dates';
+import { fmtDay, fmtTime, fmtDuration } from '../core/dates';
 import { newId } from '../core/ids';
 import { examKindFromTitle, examPrepId } from '../core/examprep';
 import type { Occurrence, Snapshot } from '../core/recurrence';
 import type { CalEvent, CalendarKind, ISODate, Task } from '../core/types';
+import { TimerButton } from './CheckIn';
 import { patch, remove, save } from '../lib/repo';
 import { CAL_LABEL, calClass, Check, ClockInput, Field, Icon, Sheet, useToast } from './common';
 
@@ -209,12 +210,14 @@ export function EventSheet({ target, snap, onClose, onOpenTask, onGoSetup }: {
             onClose();
           }} round />
           <div className="grow small">
-            Planned work block{task ? <> for <b>{task.title}</b></> : ''}. Tick it when you've done it; the nightly
-            review counts the time toward the task.
+            Work block{task ? <> for <b>{task.title}</b></> : ''}
+            {stored?.actual_min != null && <span className="muted"> · {fmtDuration(stored.actual_min)} worked</span>}
           </div>
+          {stored && !stored.done && stored.calendar === 'work' && <TimerButton eventId={stored.id} taskId={stored.task_id} title={stored.title} />}
           {task && <button className="btn sm" onClick={() => onOpenTask(task.id)}>Task</button>}
         </div>
       )}
+      {isPlanner && stored?.notes && <div className="card soft small" style={{ whiteSpace: 'pre-wrap' }}>{stored.notes}</div>}
       <div className="fields">
         <Field label="Name" wide>
           <input type="text" value={f.title ?? ''} autoFocus={target.kind === 'new'}

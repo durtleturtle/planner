@@ -8,6 +8,11 @@ import type { TableName } from './db';
 
 const PRACTICE: readonly TableName[] = ['practice_cards', 'practice_log'];
 const KEEP_MS = 2 * 60_000;
+const missingCols = new Map<TableName, string[]>();
+/** Columns the database doesn't have yet (sync found them missing): left out of what's sent. */
+export function setMissingCols(table: TableName, cols: string[]): void {
+  missingCols.set(table, cols);
+}
 const recent = new Map<string, { table: TableName; row: Record<string, unknown>; at: number }>();
 
 /** Note a change you made (the planner's own changes are worked out again anyway). */
@@ -38,7 +43,12 @@ export function flushRecent(toServerRow: (r: Record<string, unknown>, uid: strin
   if (!c.supabaseUrl || !c.supabaseAnonKey || !who || typeof fetch !== 'function') return 0;
   const cutoff = Date.now() - KEEP_MS;
   const byTable = new Map<TableName, Record<string, unknown>[]>();
-  for (const v of recent.values()) if (v.at >= cutoff) byTable.set(v.table, [...(byTable.get(v.table) ?? []), toServerRow(v.row, who.uid)]);
+  for (const v of recent.values()) {
+    if (v.at < cutoff) continue;
+    const row = toServerRow(v.row, who.uid);
+    for (const c of missingCols.get(v.table) ?? []) delete row[c];
+    byTable.set(v.table, [...(byTable.get(v.table) ?? []), row]);
+  }
   let n = 0;
   let budget = 60_000; // browsers cap keepalive bodies at 64 KB in all
   for (const [table, rows] of byTable) {

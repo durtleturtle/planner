@@ -5,7 +5,7 @@ import { addDays, fmtDuration, fmtTime, weekday } from './dates';
 import { withDefaults } from './defaults';
 import { outlineWeek } from './outline';
 import type { Snapshot } from './recurrence';
-import type { ISODate, PlanSummary } from './types';
+import type { CalEvent, ISODate, PlanSummary } from './types';
 
 export function nightMessage(sum: PlanSummary, snap: Snapshot, planDate: ISODate): { title: string; body: string } {
   const s = withDefaults(snap.settings?.data);
@@ -34,4 +34,42 @@ export function nightMessage(sum: PlanSummary, snap: Snapshot, planDate: ISODate
     if (more.length) parts.push(`Heads-up: ${more.map((a) => a.title).join(', ')} may not fit as things stand.`);
   }
   return { title: "Tomorrow's plan is ready", body: parts.join(' ') };
+}
+
+/** Today's work blocks that are over (or under way, once your check-in time has come) and not ticked. */
+export function checkInBlocks(snap: Snapshot, date: ISODate, minute: number): CalEvent[] {
+  const s = withDefaults(snap.settings?.data);
+  return snap.events
+    .filter((e) => !e.deleted && e.source === 'planner' && e.calendar === 'work' && e.date === date && !e.done && e.start_min != null)
+    // Over, or under way once check-in time has come (blocks still to come tonight aren't asked about).
+    .filter((e) => (e.end_min ?? 0) <= minute || (minute >= s.checkIn.at && e.start_min! <= minute))
+    .sort((a, b) => a.start_min! - b.start_min!);
+}
+
+/** The evening check-in notification, or null when there's nothing to go through. */
+export function checkInMessage(snap: Snapshot, date: ISODate, minute: number): { title: string; body: string } | null {
+  const blocks = checkInBlocks(snap, date, minute);
+  const due = snap.tasks.filter((t) => !t.deleted && t.status !== 'done' && t.due_date === date);
+  if (!blocks.length && !due.length) return null;
+  const parts: string[] = [];
+  if (blocks.length) parts.push(`${blocks.length} block${blocks.length === 1 ? '' : 's'} not ticked: ${blocks.map((b) => b.title).join(', ')}.`);
+  if (due.length) parts.push(`Due today and open: ${due.map((t) => t.title).join(', ')}.`);
+  parts.push('Done, partly or not? Tonight\'s plan uses your answers.');
+  return { title: 'Evening check-in', body: parts.join(' ') };
+}
+
+/** The weekly look-ahead notification. */
+export function weekAheadMessage(snap: Snapshot, now: { date: ISODate; minute: number }): { title: string; body: string } {
+  const s = withDefaults(snap.settings?.data);
+  const w = outlineWeek(snap, now);
+  const busiest = [...w.days].sort((a, b) => b.workMin - a.workMin)[0];
+  const heavy = w.days.filter((d) => d.workMin > s.weekdayCapMin).map((d) => weekday(d.date));
+  const due = w.days.reduce((a, d) => a + d.due.length, 0);
+  const parts = [
+    `About ${fmtDuration(w.totalWorkMin)} of work${busiest?.workMin ? `, busiest ${weekday(busiest.date)} (${fmtDuration(busiest.workMin)})` : ''}, ${due} deadline${due === 1 ? '' : 's'}.`,
+  ];
+  if (heavy.length) parts.push(`Over your daily limit: ${heavy.join(', ')}.`);
+  if (w.atRisk.length) parts.push(`May not fit: ${w.atRisk.map((a) => a.title).join(', ')}.`);
+  parts.push('Open to see each day.');
+  return { title: 'Your week ahead', body: parts.join(' ') };
 }

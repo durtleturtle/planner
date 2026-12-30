@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Run a step right now: "night" or "morning" (leave blank for normal)'
+        description: 'Run a step right now: "night", "morning", "checkin" or "week" (leave blank for normal)'
         required: false
         default: ''
 

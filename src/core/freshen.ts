@@ -21,6 +21,7 @@ export function liveSummary(sum: PlanSummary, snap: Pick<Snapshot, 'tasks' | 'co
       return !!t && (t.due_date ?? null) === (a.dueDate ?? null);
     }),
     overdue: sum.overdue.filter((a) => open.has(base(a.id))),
+    slipped: (sum.slipped ?? []).filter((a) => open.has(base(a.id))),
     skipped: (sum.skipped ?? []).filter((x) => (x.habit ? projects.has(x.id) : open.has(x.id))),
     projects: (sum.projects ?? []).filter((p) => projects.has(p.id)),
   };

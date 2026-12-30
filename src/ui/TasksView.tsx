@@ -76,16 +76,20 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
   };
   // Past their due date: always first, whatever the order (they stay planned until done or deleted).
   const isLate = (t: Task) => t.status !== 'done' && !!t.due_date && t.due_date < now.date && !['exam', 'midterm', 'quiz'].includes(classify(t));
-  const lateTasks = open.filter(isLate).sort((a, b) => a.due_date!.localeCompare(b.due_date!));
+  // "Do next" tasks: first, in the order you marked them.
+  const isNext = (t: Task) => t.status !== 'done' && t.next_rank != null;
+  const nextTasks = open.filter(isNext).sort((a, b) => a.next_rank! - b.next_rank!);
+  const lateTasks = open.filter((t) => isLate(t) && !isNext(t)).sort((a, b) => a.due_date!.localeCompare(b.due_date!));
   const groups: { title: string; tasks: Task[] }[] = sort === 'priority'
-    ? [{ title: 'Late', tasks: lateTasks }, ...(['today', 'next', 'later', 'undated'] as QueueGroup[]).map((g) => ({
-      title: PRIORITY_TITLES[g], tasks: shownQueue.filter((q) => q.group === g && !isLate(q.task)).map((q) => q.task),
+    ? [{ title: 'Do next', tasks: nextTasks }, { title: 'Late', tasks: lateTasks }, ...(['today', 'next', 'later', 'undated'] as QueueGroup[]).map((g) => ({
+      title: PRIORITY_TITLES[g], tasks: shownQueue.filter((q) => q.group === g && !isLate(q.task) && !isNext(q.task)).map((q) => q.task),
     }))]
     : [
+      { title: 'Do next', tasks: nextTasks },
       { title: 'Late', tasks: lateTasks },
-      { title: 'Next 7 days', tasks: open.filter((t) => t.due_date && t.due_date >= now.date && t.due_date <= weekEnd) },
-      { title: 'Later', tasks: open.filter((t) => t.due_date && t.due_date > weekEnd) },
-      { title: 'No due date', tasks: open.filter((t) => !t.due_date) },
+      { title: 'Next 7 days', tasks: open.filter((t) => !isNext(t) && t.due_date && t.due_date >= now.date && t.due_date <= weekEnd) },
+      { title: 'Later', tasks: open.filter((t) => !isNext(t) && t.due_date && t.due_date > weekEnd) },
+      { title: 'No due date', tasks: open.filter((t) => !isNext(t) && !t.due_date) },
     ];
   if (sort === 'due') {
     for (const g of groups) {

@@ -3,6 +3,7 @@ import { fmtDay, fmtDuration, fmtTime, toHHMM } from '../core/dates';
 import { withDefaults } from '../core/defaults';
 import { estimateTotal, KIND_LABEL, learnedMultipliers, sizeOf, suggestDifficulty } from '../core/estimate';
 import { newId } from '../core/ids';
+import { isFlexible, nextRankAfter } from '../core/planner';
 import type { Snapshot } from '../core/recurrence';
 import type { ISODate, Size, Task, TaskType, Took } from '../core/types';
 import { patch, remove, save } from '../lib/repo';
@@ -30,6 +31,11 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
     : null;
   const set = (p: Partial<Task>) => setT((x) => ({ ...x, ...p }));
   const s = withDefaults(snap.settings?.data);
+  const flexibleByDefault = isFlexible(
+    { ...t, deadline: null },
+    new Map(snap.areas.map((a) => [a.id, a])),
+    new Map(snap.commitments.map((p) => [p.id, p])),
+  );
   const courses = useMemo(() => new Map(snap.courses.map((c) => [c.id, c])), [snap.courses]);
   const learned = useMemo(() => learnedMultipliers(snap.tasks), [snap.tasks]);
   const est = estimateTotal(t, s, courses, learned);
@@ -198,6 +204,29 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
           <Check on={!!t.urgent} onClick={() => set({ urgent: !t.urgent })} />
           Urgent: schedule this before anything else
         </label>
+        <div className="fields">
+          <Field label="Share of the grade (%)">
+            <input type="number" min={0} max={100} inputMode="numeric" value={t.weight ?? ''} placeholder="—"
+              onChange={(e) => set({ weight: e.target.value ? Math.max(0, Math.min(100, Number(e.target.value))) : null })} />
+          </Field>
+        </div>
+        <div className="col" style={{ gap: 4 }}>
+          <span className="small muted" style={{ fontWeight: 600 }}>Deadline</span>
+          <Seg<'' | 'hard' | 'flexible'> value={t.deadline ?? ''} onChange={(v) => set({ deadline: v || null })}
+            options={[
+              { value: '', label: `Auto · ${flexibleByDefault ? 'flexible' : 'hard'}` },
+              { value: 'hard', label: 'Hard' },
+              { value: 'flexible', label: 'Flexible' },
+            ]} />
+        </div>
+        <label className="row small">
+          <Check on={!!t.one_sitting} onClick={() => set({ one_sitting: !t.one_sitting })} />
+          Do it in one sitting
+        </label>
+        <label className="row small">
+          <Check on={t.next_rank != null} onClick={() => set({ next_rank: t.next_rank != null ? null : nextRankAfter(snap.tasks) })} />
+          Do next
+        </label>
       </div>
 
       <Field label="Notes" wide>
@@ -213,7 +242,7 @@ export function TaskSheet({ task, snap, onClose, isNew }: {
               <div key={b.id} className="item small">
                 <Check on={!!b.done} round onClick={() => patch('events', b.id, { done: !b.done })} />
                 <span className="grow">{fmtDay(b.date)} · {fmtTime(b.start_min!)}–{fmtTime(b.end_min!)}</span>
-                <span className="muted">{fmtDuration(b.end_min! - b.start_min!)}</span>
+                <span className="muted">{b.actual_min != null ? `${fmtDuration(b.actual_min)} of ` : ''}{fmtDuration(b.end_min! - b.start_min!)}</span>
               </div>
             ))}
           </div>

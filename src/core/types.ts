@@ -91,6 +91,8 @@ export interface CalEvent extends Row {
   done?: boolean;
   /** Set on planner rows: the date of the plan that made it. */
   plan_date?: ISODate | null;
+  /** Minutes you actually worked on this block (timer or evening check-in); counts instead of its length. */
+  actual_min?: number | null;
 }
 
 export type TaskType =
@@ -127,6 +129,16 @@ export interface Task extends Row {
   start_date?: ISODate | null; // don't schedule before this date
   do_date?: ISODate | null; // next day the planner scheduled it
   notes?: string | null;
+  /** Share of the course grade (%): heavy ones start earlier and win ties; light ones give way first in a crunch. */
+  weight?: number | null;
+  /** Hard: never slips. Flexible: in a full week it slips (up to a few days) instead of taking evenings or weekends. Empty: hard for class, project and work tasks, flexible for personal ones. */
+  deadline?: 'hard' | 'flexible' | null;
+  /** Done in one sitting: never split across blocks or days (a timed quiz, a take-home exam). */
+  one_sitting?: boolean | null;
+  /** "Do next": scheduled as soon as possible, before everything else, lowest number first. */
+  next_rank?: number | null;
+  /** Minutes timed on its blocks (block timer); used to rate how long it took when you finish it. */
+  timed_min?: number | null;
 }
 
 export type RoutineCalendar = 'club' | 'personal' | 'meal' | 'workout' | 'key';
@@ -210,6 +222,8 @@ export interface PlanSummary {
   /** Weekend days that would need more than your weekend limit: asks for your OK. */
   weekendAsk?: { date: ISODate; minutes: number }[];
   dueTomorrow: { id: string; title: string }[];
+  /** Flexible deadlines that will finish after their date (a full week): when they'll be done. */
+  slipped?: { id: string; title: string; dueDate: ISODate; until: ISODate }[];
   firstItem?: { title: string; start_min: number } | null;
   notes: string[];
 }
@@ -365,6 +379,14 @@ export interface Settings {
     paperRoughShare: number; // share of a paper for the rough draft (write as you read)
     paperShapeShare: number; // share for shaping the argument; polish gets the rest
     priorityTieRoom: number; // deadlines this close in room (days left per day of work needed) count as a tie: priority decides
+    weightHighAt: number; // a task worth at least this % of the grade counts as heavy
+    weightLowAt: number; // ...and at most this % as light (gives way first in a crunch)
+    weightRunway: number; // extra start-date runway for a heavy task (added to M)
+    weightLeadDays: number; // extra finish-early days for a heavy task
+    flexSlipDays: number; // how far a flexible deadline may slip in a full week
+    slackPct: number; // share of each weekday kept unplanned (released when a deadline needs it)
+    batchSmallMin: number; // tasks with this much or less left are batched back to back (0 = off)
+    afterExamPct: number; // the day after an exam or big paper: work limit as % of normal (100 = off)
   };
   // Notifications
   nightNotify: boolean;
@@ -399,6 +421,10 @@ export interface Settings {
   };
   morningNotify: boolean;
   morningAt: number;
+  /** Evening check-in: go through today's unticked blocks (notification at this time). */
+  checkIn: { enabled: boolean; at: number; notify: boolean };
+  /** Weekly look-ahead: each day's load, deadlines and weekend asks (notification on this day and time). */
+  weekAhead: { notify: boolean; day: Day; at: number };
   planAt: number; // nightly plan time (22:00)
   /** Show times on a 24-hour clock (14:30) instead of 12-hour (2:30 pm). */
   clock24: boolean;
