@@ -268,7 +268,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
               return (
                 <div key={a.id} className="alert-row">
                   <div className="row small" style={{ gap: 6 }}>
-                    <b className="grow ellipsis">{a.title}</b>
+                    <b className="grow ellipsis">{t?.title ?? a.title}</b>
                     <span className="faint nowrap">{fmtDuration(a.shortMin)} short{a.dueDate ? ` · ${fmtDay(a.dueDate)}` : ''}</span>
                   </div>
                   {t && (
@@ -308,7 +308,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
       {plan && (plan.summary.projects ?? []).some((p) => p.status === 'weekend' || p.status === 'dropped') && (
         <div className="callout warn">
           <Icon name="calendar" size={18} />
-          <div>
+          <div className="grow" style={{ minWidth: 0 }}>
             <b>Tight week</b>
             {(plan.summary.projects ?? []).filter((p) => p.status === 'weekend' || p.status === 'dropped').map((p) => (
               <div key={p.id} className="small">
@@ -341,11 +341,11 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
       {plan && (plan.summary.skipped ?? []).length > 0 && (
         <div className="callout info">
           <Icon name="repeat" size={18} />
-          <div>
+          <div className="grow" style={{ minWidth: 0 }}>
             <b>Keeps getting skipped</b>
             {(plan.summary.skipped ?? []).map((x) => (
               <div key={x.id} className="row small alert-row" style={{ gap: 6 }}>
-                <span className="grow ellipsis">{x.title}</span>
+                <span className="grow ellipsis">{taskOf(x.id)?.title ?? x.title}</span>
                 <span className="faint nowrap">{x.times} missed</span>
               </div>
             ))}

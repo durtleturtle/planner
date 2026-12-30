@@ -115,7 +115,13 @@ async function runNight(
     })
     .filter(Boolean) as object[];
   const updated = new Set(result.taskUpdates.map((u) => u.id));
-  await upsert('tasks', userId, [...changedTasks, ...result.newTasks.filter((t) => !updated.has(t.id))]);
+  // A task deleted on a device while this run was planning stays deleted.
+  const ids = (changedTasks as { id: string }[]).map((t) => t.id);
+  const { data: goneRows } = ids.length
+    ? await db.from('tasks').select('id').eq('deleted', true).in('id', ids)
+    : { data: [] as { id: string }[] };
+  const gone = new Set((goneRows ?? []).map((r: { id: string }) => r.id));
+  await upsert('tasks', userId, [...(changedTasks as { id: string }[]).filter((t) => !gone.has(t.id)), ...result.newTasks.filter((t) => !updated.has(t.id))]);
 
   const plan: Plan = { ...result.plan, notified_night: existing?.notified_night ?? false, notified_morning: existing?.notified_morning ?? false };
   const sum = result.plan.summary;

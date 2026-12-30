@@ -2,7 +2,7 @@ import { nowIn } from '../core/dates';
 import {
   AREA_IDS, DEFAULT_AREAS, DEFAULT_BREAKS, DEFAULT_ROUTINES, DEFAULT_SETTINGS, DEFAULT_TERMS,
 } from '../core/defaults';
-import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, LAW_PLAN_V2, LAW_STEPS, lawPlanId, lawSchoolPlans, NFL_CBA_DRILLS, NFL_INTERN_TITLE_V2, NFL_PLANS, NFL_TASKS, SPORTS_INTERN_TASKS, PARALEGAL_JOB_STEPS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
+import { GUARDIAN_TEMPLATE, LAW_PLAN_V1, LAW_PLAN_V2, LAW_STEPS, lawPlanId, lawSchoolPlans, NFL_CBA_DRILLS, NFL_INTERN_TITLE_V2, NFL_PLANS, NFL_TASKS, SPORTS_INTERN_TASKS, PARALEGAL_JOB_STEPS, PARALEGAL_OUTREACH_TASKS, paralegalOutreachTasks, portfolioGoal, PROSPECT_TEMPLATE } from '../core/templates';
 import type { Commitment, Goal, ISODate, Routine, Task, TemplateStep } from '../core/types';
 import { stableId } from '../core/ids';
 import { db, getMeta, setMeta } from './db';
@@ -46,6 +46,7 @@ export async function migrateDefaults(): Promise<void> {
   await migratePracticeProjects();
   await migrateMorningWorkouts();
   await migrateThesisProject();
+  await migrateShortTaskTitles();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -583,4 +584,28 @@ export async function migrateThesisProject(): Promise<void> {
     if (tasks.length) await save('tasks', tasks.map((t) => ({ ...t, project_id: THESIS_PROJECT_ID })), true);
   }
   await setMeta('migrated:thesis-project-v1', true);
+}
+
+/** "Name: step (details)" → "Name: step", with the details moved to the notes. */
+export function splitTitle(title: string): { title: string; detail: string | null } {
+  const m = /^(.*\S)\s+\(([^()]+)\)\s*$/.exec(title);
+  return m ? { title: m[1], detail: m[2] } : { title, detail: null };
+}
+
+/**
+ * Dec 2026: short names. Tasks the planner added for you (paralegal job, NFL and
+ * sports internships) had their details in parentheses in the name; those move to
+ * the notes. Only names you haven't changed.
+ */
+export async function migrateShortTaskTitles(): Promise<void> {
+  if (await getMeta<boolean>('migrated:short-titles-v1', false)) return;
+  const originals = new Set([...PARALEGAL_OUTREACH_TASKS, ...NFL_TASKS, ...SPORTS_INTERN_TASKS].map((t) => t.title).concat(NFL_INTERN_TITLE_V2));
+  const tasks = (await db.tasks.toArray()).filter((t) => !t.deleted && originals.has(t.title) && splitTitle(t.title).detail);
+  if (tasks.length) {
+    await save('tasks', tasks.map((t) => {
+      const { title, detail } = splitTitle(t.title);
+      return { ...t, title, notes: [detail, t.notes].filter(Boolean).join('\n') };
+    }), true);
+  }
+  await setMeta('migrated:short-titles-v1', true);
 }

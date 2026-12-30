@@ -90,7 +90,29 @@ export const isMissingTable = (e: unknown) =>
 async function syncTable(client: NonNullable<ReturnType<typeof sb>>, uid: string, name: TableName): Promise<void> {
   const t = tableOf(name);
   // Push
-  const dirty = await t.where('_dirty').equals(1).toArray();
+  let dirty = await t.where('_dirty').equals(1).toArray();
+  // Deleted on another device after this one last changed it: the deletion wins. Otherwise an
+  // older change here (often the planner's own, waiting while the app was asleep) would bring it back.
+  const live = dirty.filter((r) => !r.deleted);
+  const gone = new Set<string>();
+  for (let i = 0; i < live.length; i += 100) {
+    const chunk = live.slice(i, i + 100);
+    const { data, error } = await client.from(name).select('id,updated_at').eq('deleted', true).in('id', chunk.map((r) => r.id));
+    if (error) throw new Error(`${name}: ${error.message}`);
+    for (const row of (data ?? []) as { id: string; updated_at: string }[]) {
+      const local = chunk.find((r) => r.id === row.id);
+      if (local && Date.parse(row.updated_at) > (local._local_at ?? 0)) gone.add(row.id);
+    }
+  }
+  if (gone.size) {
+    await db.transaction('rw', t, async () => {
+      for (const r of dirty.filter((x) => gone.has(x.id))) {
+        const cur = await t.get(r.id);
+        if (cur && cur._local_at === r._local_at) await t.delete(r.id);
+      }
+    });
+    dirty = dirty.filter((r) => !gone.has(r.id));
+  }
   for (let i = 0; i < dirty.length; i += 200) {
     const chunk = dirty.slice(i, i + 200);
     const { error } = await client

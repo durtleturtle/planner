@@ -408,3 +408,21 @@ describe('thesis project', () => {
     expect(await db.commitments.get(THESIS_PROJECT_ID)).toBeUndefined();
   });
 });
+
+describe('short task names', () => {
+  it('moves the details in parentheses to the notes', async () => {
+    const { splitTitle } = await import('../src/lib/seed');
+    expect(splitTitle('Paralegal job: finish two work samples (IRAC brief, research memo)')).toEqual({ title: 'Paralegal job: finish two work samples', detail: 'IRAC brief, research memo' });
+    expect(splitTitle('Read ch. 3')).toEqual({ title: 'Read ch. 3', detail: null });
+  });
+  it('only renames tasks still called what the planner named them', async () => {
+    const { db } = await import('../src/lib/db');
+    const { migrateShortTaskTitles } = await import('../src/lib/seed');
+    for (const t of [db.meta, db.tasks]) await t.clear();
+    await db.tasks.put({ id: 'task-para-samples', title: 'Paralegal job: finish two work samples (IRAC brief, research memo)', status: 'todo', notes: 'mine' } as never);
+    await db.tasks.put({ id: 'task-para-follow', title: 'Follow up (my wording)', status: 'todo' } as never);
+    await migrateShortTaskTitles();
+    expect(await db.tasks.get('task-para-samples')).toMatchObject({ title: 'Paralegal job: finish two work samples', notes: 'IRAC brief, research memo\nmine' });
+    expect((await db.tasks.get('task-para-follow'))!.title).toBe('Follow up (my wording)');
+  });
+});

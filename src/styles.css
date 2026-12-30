@@ -638,3 +638,4 @@ h1 { letter-spacing: -0.015em; }
 .alert-row.row { flex-direction: row; align-items: center; }
 .nowrap { white-space: nowrap; flex-shrink: 0; }
 .sec.late > h4 { color: var(--danger); }
+.callout > svg { flex-shrink: 0; }

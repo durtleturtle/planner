@@ -133,6 +133,11 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   deleted/cancelled are ignored by planDay and liveSummary, deleted by Refresh and by deleting the event. Thesis was
   never a project (only Goals): `migrateThesisProject` adds `project-thesis` (History honors thesis, 4 h/wk, class,
   drafting, 4 Jan–12 Mar 2027, priority 1, links open thesis tasks). He loves Goals as is: don't change it.
+- Deleted tasks coming back (2026-12-29): sync pushed dirty rows before pulling, so a device holding an older unsynced
+  change (often a planner patch of do_date while an iOS PWA slept) undid a delete made elsewhere. `syncTable` now asks the
+  server which dirty rows are deleted with `updated_at` > `_local_at` and drops them locally instead of pushing
+  (tests/sync.test.ts, fake Supabase). nightly.ts skips tasks deleted mid-run. `migrateShortTaskTitles` moved the
+  "(…)" details of planner-made tasks (paralegal/NFL/sports) into notes (`splitTitle`), only if untouched.
 - Today › List: "What's next" card (`whats-next`, today only, not in Timeline): current items with time left + next.
 - Minimal UI (2026-12-29, his answers to a 4-round questionnaire): no tab bar/sidebar; one centered column (640 px) on
   every screen; `src/ui/shell.tsx` has `TopBar` (title, ⋯ `MoreMenu`, ☰), `Drawer`, `AddButton` (+ → `QuickAddSheet`
