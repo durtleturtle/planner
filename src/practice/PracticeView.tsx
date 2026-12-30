@@ -1,5 +1,4 @@
-// The Practice tab: Front office and Paralegal practice, each with spaced flashcards and drills.
-// Loaded only when the tab is opened, so the rest of the app stays as fast as before.
+// The Practice app: Front office and Paralegal practice, each with spaced flashcards and drills.
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +8,7 @@ import type { ISODate, PracticeCardRow, PracticeLogRow, Settings } from '../core
 import { db, getMeta } from '../lib/db';
 import { remove, save } from '../lib/repo';
 import { Check, Field, Icon, Sheet, useToast } from '../ui/common';
-import { TopBar } from '../ui/shell';
+import { TopBar, type MoreAction } from '../ui/shell';
 import { closeEnough, money, optionsFor, questionsFor, randomContract, type Contract, type Question } from './contract';
 import { FO_CARDS, FO_TOPICS, TRANSACTION_PROMPTS } from './decks/frontOffice';
 import { PARA_CARDS, PARA_DRILLS, PARA_TOPICS } from './decks/paralegal';
@@ -55,7 +54,9 @@ const saveRow = (row: PracticeCardRow) => save('practice_cards', row, true);
 const saveLog = (deck: DeckId, today: ISODate, kind: PracticeLogRow['kind'], data: Record<string, unknown>) =>
   save('practice_log', { id: newId(), deck, date: today, kind, data } as PracticeLogRow, true);
 
-export default function PracticeView({ s, today }: { s: Settings; today: ISODate }) {
+export default function PracticeView({ s, today, onSettings, extra = [] }: {
+  s: Settings; today: ISODate; onSettings: () => void; extra?: MoreAction[];
+}) {
   const [deck, setDeckState] = useState<DeckId>(readDeck);
   const [mode, setMode] = useState<Mode>({ kind: 'home' });
   const [answerBy, setAnswerByState] = useState<AnswerBy>(readAnswerBy);
@@ -98,7 +99,8 @@ export default function PracticeView({ s, today }: { s: Settings; today: ISODate
     <div className="page-inner">
       {mode.kind === 'home' && (
         <Home deck={deck} setDeck={setDeck} cards={cards} custom={custom} progress={progress} logs={deckLogs}
-          today={today} cfg={cfg} missing={missing} start={setMode} answerBy={answerBy} setAnswerBy={setAnswerBy} />
+          today={today} cfg={cfg} missing={missing} start={setMode} answerBy={answerBy} setAnswerBy={setAnswerBy}
+          onSettings={onSettings} extra={extra} />
       )}
       {mode.kind === 'cards' && (
         <CardSession key={mode.queue.map((c) => c.id).join()} deck={deck} queue={mode.queue} resume={mode.resume} pool={cards}
@@ -112,10 +114,11 @@ export default function PracticeView({ s, today }: { s: Settings; today: ISODate
 }
 
 /* ---------------- Home ---------------- */
-function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missing, start, answerBy, setAnswerBy }: {
+function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missing, start, answerBy, setAnswerBy, onSettings, extra }: {
   deck: DeckId; setDeck: (d: DeckId) => void; cards: StudyCard[]; custom: StudyCard[];
   progress: Map<string, PracticeCardRow>; logs: PracticeLogRow[]; today: ISODate; cfg: Settings['practice'];
   missing: boolean; start: (m: Mode) => void; answerBy: AnswerBy; setAnswerBy: (a: AnswerBy) => void;
+  onSettings: () => void; extra: MoreAction[];
 }) {
   const [topic, setTopic] = useState<string>('All');
   const [adding, setAdding] = useState(false);
@@ -163,7 +166,8 @@ function Home({ deck, setDeck, cards, custom, progress, logs, today, cfg, missin
         { label: deck === 'fo' ? 'Switch to Paralegal' : 'Switch to Front office', onClick: () => setDeck(deck === 'fo' ? 'para' : 'fo') },
         { label: answerBy === 'tap' ? 'Answer by typing' : 'Answer by tapping', onClick: () => setAnswerBy(answerBy === 'tap' ? 'type' : 'tap') },
         { label: 'Extra round', onClick: extraRound },
-        { label: 'Practice settings', onClick: () => { location.hash = 'setup/practice'; }, divider: true },
+        { label: 'Settings', onClick: onSettings, divider: true },
+        ...extra,
       ]} />
       {missing && (
         <div className="card soft small">

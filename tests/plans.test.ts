@@ -53,7 +53,7 @@ describe('paralegal practice sessions', () => {
     const out: string[] = [];
     for (let d = '2027-01-11'; d <= '2027-01-15'; d = addDays(d, 1)) {
       out.push(...planDay({ snap: s, planDate: d, now: { date: addDays(d, -1), minute: 1320 }, generatedBy: 'device' })
-        .upserts.filter((u) => u.calendar === 'work').map((u) => u.title));
+        .upserts.filter((u) => u.calendar === 'work').map((u) => `${u.title}: ${(u.notes ?? '').split('\n')[0]}`));
     }
     return out;
   };
@@ -389,5 +389,22 @@ describe('one-hour workouts', () => {
     await db.routines.update('u', { end_min: 420 } as never);
     await migrateMorningWorkouts();
     expect((await db.routines.get('u'))?.end_min).toBe(420);
+  });
+});
+
+describe('thesis project', () => {
+  it('adds the thesis at the top of your projects, once', async () => {
+    const { db } = await import('../src/lib/db');
+    const { migrateThesisProject, THESIS_PROJECT_ID } = await import('../src/lib/seed');
+    for (const t of [db.commitments, db.meta, db.tasks]) await t.clear();
+    await db.commitments.put({ id: 'p1', name: 'LSAT', hours_per_week: 3.5, days: [], preferred: 'morning', active: true, priority: 1 });
+    await db.tasks.put({ id: 't1', title: 'Thesis: outline chapter 2', status: 'todo' } as never);
+    await migrateThesisProject();
+    expect(await db.commitments.get(THESIS_PROJECT_ID)).toMatchObject({ hours_per_week: 4, priority: 1, category: 'class', end_date: '2027-03-12' });
+    expect((await db.commitments.get('p1'))!.priority).toBe(2);
+    expect((await db.tasks.get('t1'))!.project_id).toBe(THESIS_PROJECT_ID);
+    await db.commitments.delete(THESIS_PROJECT_ID);
+    await migrateThesisProject();
+    expect(await db.commitments.get(THESIS_PROJECT_ID)).toBeUndefined();
   });
 });

@@ -1,14 +1,14 @@
 import type {
   Area, CalEvent, Commitment, Course, ISODate, Plan, PlanSummary, ProjectFocus, Routine, Settings, Task, Term,
 } from './types';
-import { addDays, dateRange, daysBetween, isWeekend, startOfWeek, weekday } from './dates';
+import { addDays, dateRange, daysBetween, fmtDay, fmtDuration, fmtTime, isWeekend, startOfWeek, weekday } from './dates';
 import { weekendLimit, withDefaults } from './defaults';
 import {
   difficultyOf, dreadOf, estimateTotal, isLight, learnedMultipliers, perTaskDayCap, workWindow, type Kind,
 } from './estimate';
 import { stableId } from './ids';
 import { expand, inChosenWeeks, type Snapshot } from './recurrence';
-import { examPrepTasks } from './examprep';
+import { examPrepTasks, orphanReviewIds } from './examprep';
 import { campusDay, campusPadding, hardRunOk, shortGaps } from './campus';
 
 /*
@@ -70,6 +70,8 @@ interface WorkItem {
   sessions: ISODate[] | null; // spaced study days (exams, quizzes)
   after: { id: string; nextDay: boolean }[]; // must follow these items
   stage?: number; // paper stages: 0 messy start, 1 rough draft, 2 shape the argument, 3 polish
+  /** What this block is for (a paper stage, a project's goal step): goes in the block's notes, so its name stays short. */
+  detail?: string;
   project?: string; // project this work belongs to
   floor?: { week: ISODate; days: ISODate[]; weekend: boolean }; // a project's weekly minimum
 }
@@ -211,7 +213,9 @@ export function planDay(input: PlanInput): PlanResult {
   const snap = newTasks.length ? { ...input.snap, tasks: [...input.snap.tasks, ...newTasks] } : input.snap;
   const s: Settings = withDefaults(snap.settings?.data);
   const courses = new Map<string, Course>(alive(snap.courses).map((c) => [c.id, c]));
-  const tasks = alive(snap.tasks);
+  // Reviews for an exam you've deleted or skipped aren't planned or warned about.
+  const orphans = new Set(orphanReviewIds(snap));
+  const tasks = alive(snap.tasks).filter((t) => !orphans.has(t.id));
   const learned = learnedMultipliers(tasks);
   const events = alive(snap.events);
   const plannerRows = events.filter((e) => e.source === 'planner');
@@ -318,7 +322,8 @@ export function planDay(input: PlanInput): PlanResult {
         items.push({
           ...base,
           id,
-          title: `${t.title}: ${st.name}`,
+          title: t.title,
+          detail: st.name,
           remaining: left,
           starter: 0,
           after: prev ? [{ id: prev, nextDay: st.nextDay }] : [],
@@ -746,7 +751,8 @@ export function planDay(input: PlanInput): PlanResult {
         floors.push({
           id: `p:${p.id}:${wk}`,
           taskId: null,
-          title: `${p.name}: ${goalStepTitle(p) ?? FOCUS_LABEL[focus]}`,
+          title: p.name,
+          detail: goalStepTitle(p) ?? FOCUS_LABEL[focus],
           kind: 'commitment',
           remaining: need,
           total: need,
@@ -1051,11 +1057,18 @@ export function planDay(input: PlanInput): PlanResult {
       blockCount[it.id] = n;
       const key = `plan:${planDate}:${it.id}:${n}`;
       const course = it.courseId ? courses.get(it.courseId) : undefined;
-      const name = starting ? `Get started: ${it.title}` : it.title;
+      // A short name ("ECON 120: Response paper"); the stage, step and due date go in the notes.
       const title =
         course && !it.title.toUpperCase().includes(course.code.toUpperCase().replace(/\s+/g, ' '))
-          ? `${course.code}: ${name}`
-          : name;
+          ? `${course.code}: ${it.title}`
+          : it.title;
+      const notes = [
+        starting ? `Get started: a short first session (${fmtDuration(best.en - best.st)})` : null,
+        it.detail ?? null,
+        it.kind === 'commitment' && !it.detail ? 'Standing commitment' : null,
+        it.stage === 0 ? MESSY_START_NOTE : null,
+        it.due ? `Due ${fmtDay(it.due)} ${fmtTime(it.dueMin ?? s.defaultDueMin, true)}${it.overdue ? ' (overdue)' : ''}` : null,
+      ].filter(Boolean).join('\n') || null;
       upserts.push({
         id: stableId(key),
         title,
@@ -1069,7 +1082,7 @@ export function planDay(input: PlanInput): PlanResult {
         course_id: it.courseId ?? null,
         area_id: it.areaId ?? null,
         plan_date: planDate,
-        notes: it.kind === 'commitment' ? 'Standing commitment' : it.stage === 0 ? MESSY_START_NOTE : null,
+        notes,
         done: false,
       });
       busy.push([best.st, best.en + s.breakMin]);
@@ -1111,10 +1124,19 @@ export function planDay(input: PlanInput): PlanResult {
         return { id: key, title, minutes, remainingAfter: Math.max(0, left - minutes), dueDate: parts[0].due };
       })
       .sort((a, b) => b.minutes - a.minutes),
-    atRisk: [...shortfall.entries()]
-      .filter(([id, m]) => m >= 15 && !id.startsWith('p:')) // project minimums are reported as "tight week", not at risk
-      .map(([id, m]) => ({ id, title: byId.get(id)?.title ?? '', dueDate: byId.get(id)?.due ?? null, shortMin: r5(m) })),
-    overdue: items.filter((i) => i.overdue).map((i) => ({ id: i.id, title: i.title, dueDate: i.due })),
+    // One row per task: a paper's stages are added together.
+    atRisk: [...[...shortfall.entries()]
+      .filter(([id]) => !id.startsWith('p:')) // project minimums are reported as "tight week", not at risk
+      .reduce((acc, [id, m]) => {
+        const key = byId.get(id)?.taskId ?? id;
+        const cur = acc.get(key);
+        acc.set(key, { id: key, title: byId.get(id)?.title ?? '', dueDate: byId.get(id)?.due ?? null, shortMin: (cur?.shortMin ?? 0) + m });
+        return acc;
+      }, new Map<string, { id: string; title: string; dueDate: ISODate | null; shortMin: number }>()).values()]
+      .filter((a) => a.shortMin >= 15)
+      .map((a) => ({ ...a, shortMin: r5(a.shortMin) })),
+    // One row per task (paper stages are one task).
+    overdue: [...new Map(items.filter((i) => i.overdue).map((i) => [i.taskId ?? i.id, { id: i.taskId ?? i.id, title: i.title, dueDate: i.due }])).values()],
     doneToday: tasks
       .filter((t) => t.status === 'done' && t.done_at && isSameLocalDay(t.done_at, now.date, s.timezone))
       .map((t) => ({ id: t.id, title: t.title })),

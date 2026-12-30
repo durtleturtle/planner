@@ -45,6 +45,7 @@ export async function migrateDefaults(): Promise<void> {
   await migrateSportsInternships();
   await migratePracticeProjects();
   await migrateMorningWorkouts();
+  await migrateThesisProject();
   if (await getMeta<boolean>('migrated:morning-v2', false)) return;
   const t = (h: number, m = 0) => h * 60 + m;
   const byId = new Map(DEFAULT_ROUTINES.map((r) => [r.id, r]));
@@ -554,4 +555,32 @@ export async function migrateMorningWorkouts(): Promise<void> {
   }));
   if (writes.length) await save('routines', writes, true);
   await setMeta('migrated:morning-workouts-v1', true);
+}
+
+/**
+ * Dec 2026: the thesis gets its own project (it was only a Goals entry, so it
+ * never got weekly time): 4 h a week from the first day of winter classes until
+ * it's due on 12 Mar 2027, top of your priority order. Open thesis tasks count
+ * toward it. Skipped if you already have a thesis project.
+ */
+export const THESIS_PROJECT_ID = 'project-thesis';
+export async function migrateThesisProject(): Promise<void> {
+  if (await getMeta<boolean>('migrated:thesis-project-v1', false)) return;
+  const all = (await db.commitments.toArray()).filter((c) => !c.deleted);
+  if (!all.some((c) => c.id === THESIS_PROJECT_ID || /\bthesis\b/i.test(c.name))) {
+    const terms = (await db.terms.toArray()).filter((t) => !t.deleted);
+    const start = terms.find((t) => /winter\s*2027/i.test(t.name))?.classes_start ?? '2027-01-04';
+    const academics = (await db.areas.get(AREA_IDS.academics)) ? AREA_IDS.academics : null;
+    const thesis: Commitment = {
+      id: THESIS_PROJECT_ID, name: 'History honors thesis', category: 'class', focus: 'drafting', difficulty: 4,
+      hours_per_week: 4, max_per_day_min: 120, days: [], preferred: 'afternoon', active: true,
+      start_date: start, end_date: '2027-03-12', area_id: academics, priority: 1,
+      notes: 'Current stage due Fri 12 Mar 2027. Steps (advisor updates, journals) are in Goals.',
+    };
+    const bumped = all.map((c) => ({ ...c, priority: (c.priority ?? all.length) + 1 }));
+    await save('commitments', [thesis, ...bumped], true);
+    const tasks = (await db.tasks.toArray()).filter((t) => !t.deleted && t.status !== 'done' && !t.project_id && /\bthesis\b/i.test(t.title));
+    if (tasks.length) await save('tasks', tasks.map((t) => ({ ...t, project_id: THESIS_PROJECT_ID })), true);
+  }
+  await setMeta('migrated:thesis-project-v1', true);
 }

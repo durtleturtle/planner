@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Occurrence } from './core/recurrence';
 import type { ISODate, Task } from './core/types';
 import { autoPlan } from './lib/autoplan';
@@ -25,16 +25,13 @@ import { TaskSheet } from './ui/TaskSheet';
 import { TasksView } from './ui/TasksView';
 import { TodayView } from './ui/TodayView';
 
-// The Practice tab loads on first open, so it adds nothing to start-up.
-const PracticeView = lazy(() => import('./practice/PracticeView'));
 
-type Tab = 'today' | 'calendar' | 'tasks' | 'goals' | 'practice' | 'setup';
+type Tab = 'today' | 'calendar' | 'tasks' | 'goals' | 'setup';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'goals', label: 'Goals' },
-  { id: 'practice', label: 'Practice' },
   { id: 'setup', label: 'Setup' },
 ];
 
@@ -111,7 +108,7 @@ export default function App() {
   const closeMenu = useCallback(() => setMenu(false), []);
   // Single keys (listed in the cheat sheet).
   useShortcuts({
-    t: () => go('today'), c: () => go('calendar'), l: () => go('tasks'), g: () => go('goals'), p: () => go('practice'),
+    t: () => go('today'), c: () => go('calendar'), l: () => go('tasks'), g: () => go('goals'),
     ',': () => go('setup'), n: () => setAdding(true), m: () => setMenu((x) => !x),
   });
 
@@ -141,15 +138,10 @@ export default function App() {
             )}
             {tab === 'tasks' && <TasksView snap={snap} now={now} onOpenTask={openTask} />}
             {tab === 'goals' && <GoalsView snap={snap} today={now.date} />}
-            {tab === 'practice' && (
-              <Suspense fallback={<div className="page-inner muted">Loading…</div>}>
-                <PracticeView s={s} today={now.date} />
-              </Suspense>
-            )}
             {tab === 'setup' && <SetupView snap={snap} initial={section} />}
           </div>
         </main>
-        {tab !== 'setup' && tab !== 'practice' && <AddButton onClick={() => setAdding(true)} />}
+        {tab !== 'setup' && <AddButton onClick={() => setAdding(true)} />}
         <Drawer open={menu} items={TABS} current={tab} onGo={(id) => go(id as Tab)} onClose={closeMenu}
           footer={
             <>

@@ -157,7 +157,7 @@ button.item:hover { background: var(--bg-soft); }
 }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
 .sheet-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-.sheet-foot { display: flex; gap: 8px; padding: 12px 16px calc(12px + var(--safe-bottom)); border-top: 1px solid var(--line); }
+.sheet-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px calc(12px + var(--safe-bottom)); border-top: 1px solid var(--line); }
 @media (max-width: 760px) {
   .scrim { align-items: flex-end; padding: 0; }
   .sheet { width: 100%; border-radius: 18px 18px 0 0; max-height: 92vh; animation: up .2s ease; }
@@ -446,6 +446,13 @@ button.pr-drill { width: 100%; background: none; border-left: 0; border-right: 0
   margin: 0 -4px 10px; padding: 10px 4px 8px; background: var(--bg);
 }
 .topbar-title { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.day-nav { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }
+.day-arrow {
+  border: 0; background: transparent; color: var(--text-3); width: 24px; height: 24px; border-radius: 6px;
+  display: inline-grid; place-items: center; padding: 0; flex-shrink: 0; margin-left: 2px;
+}
+.day-arrow:first-child { margin-left: -4px; margin-right: 2px; }
+.day-arrow:hover { background: var(--bg-sunk); color: var(--text); }
 .topbar-sub { font-size: 12.5px; color: var(--text-3); margin-top: 1px; }
 .icon-btn {
   border: 0; background: transparent; color: var(--text-2); width: 34px; height: 34px; border-radius: 8px;
@@ -625,3 +632,9 @@ h1 { letter-spacing: -0.015em; }
   .pr-hit { background: #16301f; } .pr-miss { background: #3a1d1e; }
   .fab { box-shadow: 0 4px 16px rgba(0,0,0,.5); }
 }
+
+/* Heads-up rows: one line for the name (cut short), the numbers beside it. */
+.alert-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); min-width: 0; }
+.alert-row.row { flex-direction: row; align-items: center; }
+.nowrap { white-space: nowrap; flex-shrink: 0; }
+.sec.late > h4 { color: var(--danger); }

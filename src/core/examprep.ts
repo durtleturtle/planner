@@ -14,6 +14,19 @@ const EXAM_WORD = /\b(exam|midterm|final|test|quiz)\b/i;
 const NOT_EXAM = /\bfinal\s+(draft|paper|project|application|essay|report|presentation|version|submission|portfolio|copy|deadline|day)\b|\b(test drive|drug test|covid test|test run)\b/i;
 
 export const examPrepId = (eventId: string) => stableId('examprep:' + eventId);
+export const EXAM_PREP_NOTE = 'Made from the calendar event. Change the estimate for more or less review time.';
+
+/**
+ * Review tasks whose exam or quiz is gone: the event was deleted or skipped for
+ * that day. They're removed (Refresh, deleting the event) and the planner never
+ * plans or warns about them.
+ */
+export function orphanReviewIds(snap: Pick<Snapshot, 'events' | 'tasks'>): string[] {
+  const live = new Set(snap.events.filter((e) => !e.deleted && !e.cancelled && e.source !== 'planner').map((e) => examPrepId(e.id)));
+  return snap.tasks
+    .filter((t) => !t.deleted && t.status !== 'done' && t.title.startsWith('Review: ') && (t.notes ?? '').startsWith('Made from the calendar event') && !live.has(t.id))
+    .map((t) => t.id);
+}
 
 /** What the name alone would make of an event: 'exam', 'quiz' or null. */
 export function examKindFromTitle(title: string): 'exam' | 'quiz' | null {
@@ -52,7 +65,7 @@ export function examPrepTasks(snap: Snapshot, today: ISODate): Task[] {
       due_date: ev.date,
       due_min: ev.start_min ?? null,
       status: 'todo',
-      notes: 'Made from the calendar event. Change the estimate for more or less review time.',
+      notes: EXAM_PREP_NOTE,
     });
   }
   return out;

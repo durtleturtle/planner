@@ -37,7 +37,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'routines', label: 'Routines', hint: 'Workouts, meals, clubs' },
   { id: 'commitments', label: 'Projects', hint: 'Thesis, writing, clubs, LSAT prep' },
   { id: 'settings', label: 'Planner rules', hint: 'Hours, limits, estimates' },
-  { id: 'practice', label: 'Practice', hint: 'Flashcard reviews and session size' },
+  { id: 'practice', label: 'Practice app', hint: 'Flashcards and drills, now their own app' },
   { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
   { id: 'notifications', label: 'Notifications', hint: 'Nightly plan, morning summary' },
   { id: 'menubar', label: 'Menu bar & widgets', hint: 'Mac menu bar, iPhone/iPad widgets' },
@@ -67,7 +67,7 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
     routines: <RoutinesPanel snap={snap} />,
     commitments: <ProjectsPanel snap={snap} />,
     settings: <SettingsPanel snap={snap} />,
-    practice: <PracticePanel snap={snap} />,
+    practice: <PracticePanel />,
     account: <AccountPanel />,
     notifications: <NotificationsPanel snap={snap} />,
     menubar: <MenubarPanel snap={snap} />,
@@ -1107,42 +1107,12 @@ function AccountPanel() {
   );
 }
 
-/* ---------------- Practice ---------------- */
-function PracticePanel({ snap }: { snap: Snapshot }) {
-  const st = withDefaults(snap.settings?.data);
-  const p = st.practice;
-  const [gaps, setGaps] = useState(p.intervals.join(', '));
-  const setP = (x: Partial<Settings['practice']>) => patch('settings', SETTINGS_ID, { data: { ...st, practice: { ...p, ...x } } });
-  const saveGaps = () => {
-    const list = gaps.split(/[,\s]+/).map(Number).filter((n) => Number.isFinite(n) && n > 0).map(Math.round);
-    if (list.length) setP({ intervals: list });
-    setGaps((list.length ? list : p.intervals).join(', '));
-  };
+/* ---------------- Practice (its own app) ---------------- */
+function PracticePanel() {
+  const url = `${import.meta.env.BASE_URL}practice/`;
   return (
     <div className="col" style={{ gap: 14 }}>
-      <PanelHead title="Practice">How the Practice tab schedules flashcards. Practice time on your calendar comes from the
-        Front office practice and Paralegal drills projects in Setup › Projects.</PanelHead>
-      <div className="card fields">
-        <Field label="Review gaps (days)" wide hint="After each right answer a card waits the next gap in this list; a miss starts it over.">
-          <input type="text" value={gaps} onChange={(e) => setGaps(e.target.value)} onBlur={saveGaps} />
-        </Field>
-        <Field label="Right in a row before written" hint="Multiple choice until then.">
-          <input type="number" min={1} max={10} value={p.mcToWritten} onChange={(e) => setP({ mcToWritten: Math.max(1, Number(e.target.value) || 1) })} />
-        </Field>
-        <Field label="Cards per session">
-          <input type="number" min={1} max={200} value={p.sessionCards} onChange={(e) => setP({ sessionCards: Math.max(1, Number(e.target.value) || 1) })} />
-        </Field>
-        <Field label="New cards per session">
-          <input type="number" min={0} max={100} value={p.newPerSession} onChange={(e) => setP({ newPerSession: Math.max(0, Number(e.target.value) || 0) })} />
-        </Field>
-        <Field label="Cards in a Quick session" hint="For a few spare minutes.">
-          <input type="number" min={1} max={50} value={p.quickCards} onChange={(e) => setP({ quickCards: Math.max(1, Number(e.target.value) || 1) })} />
-        </Field>
-        <Field label="After a right answer" wide>
-          <Seg value={p.autoNext ? 'auto' : 'wait'} onChange={(v) => setP({ autoNext: v === 'auto' })}
-            options={[{ value: 'auto', label: 'Move on by itself' }, { value: 'wait', label: 'Wait for Next' }]} />
-        </Field>
-      </div>
+      <PanelHead title="Practice app" action={<a className="btn primary sm" href={url} target="_blank" rel="noreferrer">Open Practice</a>} />
     </div>
   );
 }

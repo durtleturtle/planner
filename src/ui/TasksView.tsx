@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { addDays, daysBetween, fmtDay, fmtDuration, fmtTime, relDay, fmtDue } from '../core/dates';
 import { withDefaults } from '../core/defaults';
-import { estimateTotal, learnedMultipliers, suggestDifficulty } from '../core/estimate';
+import { classify, estimateTotal, learnedMultipliers, suggestDifficulty } from '../core/estimate';
 import { newId } from '../core/ids';
 import { parsedToTask, parseQuickAdd } from '../core/quickadd';
 import type { Snapshot } from '../core/recurrence';
@@ -74,12 +74,15 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
   const PRIORITY_TITLES: Record<QueueGroup, string> = {
     today: 'In today\'s plan', next: 'Up next', later: 'Later', undated: 'No due date',
   };
+  // Past their due date: always first, whatever the order (they stay planned until done or deleted).
+  const isLate = (t: Task) => t.status !== 'done' && !!t.due_date && t.due_date < now.date && !['exam', 'midterm', 'quiz'].includes(classify(t));
+  const lateTasks = open.filter(isLate).sort((a, b) => a.due_date!.localeCompare(b.due_date!));
   const groups: { title: string; tasks: Task[] }[] = sort === 'priority'
-    ? (['today', 'next', 'later', 'undated'] as QueueGroup[]).map((g) => ({
-      title: PRIORITY_TITLES[g], tasks: shownQueue.filter((q) => q.group === g).map((q) => q.task),
-    }))
+    ? [{ title: 'Late', tasks: lateTasks }, ...(['today', 'next', 'later', 'undated'] as QueueGroup[]).map((g) => ({
+      title: PRIORITY_TITLES[g], tasks: shownQueue.filter((q) => q.group === g && !isLate(q.task)).map((q) => q.task),
+    }))]
     : [
-      { title: 'Overdue', tasks: open.filter((t) => t.due_date && t.due_date < now.date) },
+      { title: 'Late', tasks: lateTasks },
       { title: 'Next 7 days', tasks: open.filter((t) => t.due_date && t.due_date >= now.date && t.due_date <= weekEnd) },
       { title: 'Later', tasks: open.filter((t) => t.due_date && t.due_date > weekEnd) },
       { title: 'No due date', tasks: open.filter((t) => !t.due_date) },
@@ -155,7 +158,7 @@ export function TasksView({ snap, now, onOpenTask }: Props) {
       )}
 
       {groups.map((g) => g.tasks.length > 0 && (
-        <section key={g.title} className="sec">
+        <section key={g.title} className={`sec${g.title === 'Late' ? ' late' : ''}`}>
           <h4>{g.title}</h4>
           {g.tasks.map(row)}
         </section>

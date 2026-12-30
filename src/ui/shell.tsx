@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Icon } from './common';
 
 /* ---------- App menu (☰) ---------- */
-const MenuCtx = createContext<() => void>(() => {});
+const MenuCtx = createContext<(() => void) | null>(null);
 export const MenuProvider = MenuCtx.Provider;
 export const useOpenMenu = () => useContext(MenuCtx);
 
@@ -33,7 +33,7 @@ export function TopBar({ title, sub, actions, back }: {
         {sub && <div className="topbar-sub ellipsis">{sub}</div>}
       </div>
       {list.length > 0 && <MoreMenu actions={list} />}
-      <button className="icon-btn" onClick={openMenu} aria-label="Menu"><Icon name="menu" /></button>
+      {openMenu && <button className="icon-btn" onClick={openMenu} aria-label="Menu"><Icon name="menu" /></button>}
     </header>
   );
 }

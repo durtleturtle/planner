@@ -1,5 +1,6 @@
 import { addDays, startOfWeek } from '../core/dates';
 import { withDefaults } from '../core/defaults';
+import { orphanReviewIds } from '../core/examprep';
 import { outlineWeek } from '../core/outline';
 import { planDay } from '../core/planner';
 import { appNow } from './clock';
@@ -27,6 +28,12 @@ export async function rebuildWarnings(): Promise<void> {
   const now = appNow(s.timezone);
   const tomorrow = addDays(now.date, 1);
 
+  // Reviews for exams you've deleted go too.
+  const orphans = orphanReviewIds(snap);
+  if (orphans.length) {
+    await remove('tasks', orphans, true);
+    snap = await loadSnapshot();
+  }
   // Blocks still to come for tasks that no longer exist or are done.
   const open = new Set(snap.tasks.filter((t) => t.status !== 'done').map((t) => t.id));
   const stale = snap.events.filter((e) =>

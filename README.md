@@ -109,16 +109,25 @@ Everything is changed inside the app; nothing needs code or AI.
 ## Layout (minimal by design)
 
 - **No tabs.** Each screen is one centered column. **☰** (top right) opens the menu: Today, Calendar, Tasks, Goals,
-  Practice, Setup, plus Undo/Redo and sync status. **⋯** holds the screen's less-used actions (Today: refresh, re-plan,
+  Setup, plus Undo/Redo and sync status. **⋯** holds the screen's less-used actions (Today: refresh, re-plan,
   timeline, other days, new event, day off; Tasks: order, filters, done, syllabus, start a piece; Calendar: views,
   outline, filters).
 - **Today:** pull up the bar at the bottom (or tap it, or press Space) for the rest of today, check-off, due tomorrow,
-  goal steps and projects. Swipe left/right (or ← →) for other days.
+  goal steps and projects. **›** beside the date, a swipe left/right, or ← → for other days.
+- **Short block names** ("ECON 120: Response paper", "Paralegal practice"): the paper stage or goal step and the due date
+  are in the block's notes, shown under the name in the day list and in the block's sheet. Warnings show one line per task.
+- **Late** tasks (past their due date) sit at the top of Tasks. They're planned again every day, first in line, and listed
+  under Overdue on Today and in the 22:00 notification until you tick them, re-date them or delete them.
+- **Deleting an exam or quiz event** deletes its review sessions too; Refresh also clears reviews left over from exams
+  deleted earlier, so their warnings ("Doesn't fit", "Keeps getting skipped") go away.
+- **Practice is its own app** at `/practice/` (same site, own Home Screen icon, own settings in its ⋯ menu; sign in with
+  the same account). Setup › Practice app › Open Practice; on iPhone open it in Safari, then Share › Add to Home Screen.
+  It syncs only practice cards, the practice log and settings.
 - **One + button** (or N) opens a one-line quick add; **Details** opens the full form, **Event** adds an event.
 - **Ticking off:** swipe a row right on phone and iPad; on a computer a small circle appears when you hover.
 - **Forms:** the basics show first; everything else is under **More** (task form) or **Advanced** (Setup, Planner rules).
 - **No hint text in the app:** explanations live in the cheat sheet and this guide. Light or dark follows the device.
-- **Keyboard (Mac):** N new · T Today · C Calendar · L Tasks · G Goals · P Practice · , Setup · M menu · ← → day/week ·
+- **Keyboard (Mac):** N new · T Today · C Calendar · L Tasks · G Goals · , Setup · M menu · ← → day/week ·
   0 back to today · R refresh · V list/timeline · Space rest of today · Esc close · ⌘Z/⇧⌘Z undo/redo.
 - **Breaks** (Planner rules › Breaks): 10 minutes between blocks, and 15 minutes after 2 hours of hard work in a row.
 - **Meals** stay in their window, but on a packed day (classes until 7) they can slide up to an hour so they're never

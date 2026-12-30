@@ -50,8 +50,8 @@
 <ul>
   <li><b>22:00</b>: the planner reads what you checked off and builds <b>tomorrow only</b>. The notification lists the plan plus any warnings (Sundays: the week ahead too, box 10).</li>
   <li><b>After 21:00</b>: editing anything rebuilds tomorrow automatically (it hasn't started yet).</li>
-  <li><b>During the day nothing moves on its own.</b> Tick blocks (repeats numbered); 22:00: unticked go gray, <span style="color:#c4271e;font-weight:700">↻ moved</span> (habits: <span style="color:#c4271e;font-weight:700">✕ missed</span>). <span class="k">⋯ › Re-plan rest of today</span>: finished early? It pulls later work into the freed time.</li>
-  <li><b>Today</b> = What's next + one warning line. <b>Pull up the bar</b> at the bottom: rest of today, check-off, due tomorrow, goal steps. Swipe sideways (or ← →) for other days. A day with no plan gets one when you open the app.</li>
+  <li><b>During the day nothing moves on its own.</b> Blocks have short names; the stage or step and due date are in their notes (shown under the name). Tick blocks (repeats numbered); 22:00: unticked go gray, <span style="color:#c4271e;font-weight:700">↻ moved</span> (habits: <span style="color:#c4271e;font-weight:700">✕ missed</span>). <span class="k">⋯ › Re-plan rest of today</span>: finished early? It pulls later work into the freed time.</li>
+  <li><b>Today</b> = What's next + one warning line. <b>Pull up the bar</b> at the bottom: rest of today, check-off, due tomorrow, goal steps. <b>›</b> beside the date (or swipe, ← →) for other days. A day with no plan gets one when you open the app.</li>
 </ul>
 <span class="where">Setup › Notifications</span> (22:00 plan, 07:30 summary)
 </div></div>
@@ -101,7 +101,7 @@ Within a group: least slack first. <span class="k">CR = workdays left before F �
 <tr><td>Guardian · Prospect</td><td>class</td><td>0 (tasks only)</td><td>drafting · editing</td></tr>
 <tr><td>LSAT · Spanish (paused)</td><td>class · personal</td><td>30 min/day</td><td>practice</td></tr>
 </table>
-<b>Start a piece</b> (Tasks) turns a project's template into tasks due 23:59 on their day. <b>⏸</b> = pauses in weeks with a <b>main push</b> (Guardian/Prospect drafting). Paralegal sessions = next portfolio step (Goals). Paralegal drills, Front office practice: 1 h/wk each, in the Practice tab (Setup › Practice).
+<b>Start a piece</b> (Tasks) turns a project's template into tasks due 23:59 on their day. <b>⏸</b> = pauses in weeks with a <b>main push</b> (Guardian/Prospect drafting). Paralegal sessions = next portfolio step (Goals). Paralegal drills, Front office practice: 1 h/wk each, done in the separate <b>Practice app</b> (Setup › Practice app; iPhone: Safari › Share › Add to Home Screen).
 <ul>
   <li><b>Weekly minimum</b>: spread as 1 h+ sessions over weekdays, never evenings/weekends in a normal week.</li>
   <li><b>Milestones</b> = tasks with the project picked. Their time counts toward the minimum (no double-booking).</li>
@@ -127,14 +127,14 @@ Within a group: least slack first. <span class="k">CR = workdays left before F �
 
 <div class="box pink"><h2>6 · Warnings on Today &amp; their fixes</h2><div class="in">
 <table>
-<tr><td><span class="chip c4">Doesn't fit</span></td><td>X min short before its due date. Buttons: <b>Due a day later</b> · <b>Lower the estimate</b> · <b>Make it urgent</b> · <b>Drop or edit</b>.</td></tr>
+<tr><td><span class="chip c4">Doesn't fit</span></td><td>X min short before its due date. Buttons: <b>Due +1 day</b> · <b>Urgent</b> · <b>Edit</b> (estimate, drop).</td></tr>
 <tr><td><span class="chip c3">Tight week</span></td><td>A project minimum moved to the weekend or skipped this week.</td></tr>
 <tr><td><span class="chip c3">Weekend?</span></td><td>Saturday would need more than 3 h, or Sunday any work: <b>Yes, allow it</b> or <b>Keep it to 3h</b> / <b>Keep it free</b>. Answers listed (and removable) in Rules › When you're behind.</td></tr>
-<tr><td><span class="chip c3">Overdue</span></td><td>Past due and not done: <b>Done</b> or <b>New date</b>. Keeps top priority until then.</td></tr>
+<tr><td><span class="chip c3">Overdue</span></td><td>Past due, not done: planned again every day (top priority), shown under <b>Late</b> in Tasks and in the 22:00 note until you tick it, re-date or delete it.</td></tr>
 <tr><td><span class="chip">Skipped</span></td><td>2+ planned blocks (or LSAT days) missed in 2 weeks. Just a flag.</td></tr>
 <tr><td><span class="chip c1">Day off</span></td><td><b>Take today off</b>: no work that day; classes, meals, routines stay; work spreads over coming days. Undo on Today or Planner rules.</td></tr>
 </table>
-Tap the warning line on Today to see these. Delete, finish or re-date a task and its warning goes away. <span class="k">⋯ › Refresh</span>: syncs, clears leftovers, rechecks warnings, rebuilds tomorrow; today's blocks stay put.
+Tap the warning line on Today to see these. Delete, finish or re-date a task (or delete an exam: its reviews go too) and its warnings go away. <span class="k">⋯ › Refresh</span>: syncs, clears leftovers, rechecks warnings, rebuilds tomorrow; today's blocks stay put.
 </div></div>
 
 <div class="box teal"><h2>7 · Your day</h2><div class="in">
@@ -186,7 +186,7 @@ home  = right after the last class, + 20 commute, then 30 decompress</span>
   <li>A <b>guess assuming everything goes to plan</b>, recalculated whenever you look; the real plan is still built each night.</li>
 </ul>
 <p style="margin:4px 0 0"><b>Mac menu bar</b>: what's on with time left, or the next thing today; <i>Done for the day</i> when nothing's left. Click it for the rest of today and tomorrow.</p>
-<p style="margin:4px 0 0"><b>Keys</b> (Mac): <span class="k">N</span> new · <span class="k">T</span> Today · <span class="k">C</span> Calendar · <span class="k">L</span> Tasks · <span class="k">G</span> Goals · <span class="k">P</span> Practice · <span class="k">,</span> Setup · <span class="k">M</span> menu · <span class="k">← →</span> day/week · <span class="k">0</span> back to today · <span class="k">R</span> refresh · <span class="k">V</span> list/timeline · <span class="k">Space</span> rest of today · <span class="k">Esc</span> close · <span class="k">⌘Z</span>/<span class="k">⇧⌘Z</span> undo/redo</p>
+<p style="margin:4px 0 0"><b>Keys</b> (Mac): <span class="k">N</span> new · <span class="k">T</span> Today · <span class="k">C</span> Calendar · <span class="k">L</span> Tasks · <span class="k">G</span> Goals · <span class="k">,</span> Setup · <span class="k">M</span> menu · <span class="k">← →</span> day/week · <span class="k">0</span> back to today · <span class="k">R</span> refresh · <span class="k">V</span> list/timeline · <span class="k">Space</span> rest of today · <span class="k">Esc</span> close · <span class="k">⌘Z</span>/<span class="k">⇧⌘Z</span> undo/redo</p>
 </div></div>
 
 <div class="box green"><h2>11 · What it learns</h2><div class="in">

@@ -195,6 +195,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
             <span className="grow" style={{ minWidth: 0 }}>
               <div className="title ellipsis"><Tagged title={o.title} tag={o.tag} label={o.label} color={ids.colorOf(o)} /></div>
               {o.location && o.location !== o.tag && <div className="sub ellipsis">{o.location}</div>}
+              {o.calendar === 'work' && o.notes && !/^Due /.test(o.notes) && <div className="sub ellipsis">{o.notes.split('\n')[0]}</div>}
             </span>
             <span className="wn-time">{when === 'now' ? `${fmtDuration(o.end_min! - now.minute)} left` : fmtTime(o.start_min!, true)}</span>
           </>
@@ -265,16 +266,16 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
             {riskPlan.summary.atRisk.map((a) => {
               const t = taskOf(a.id);
               return (
-                <div key={a.id} className="col" style={{ gap: 4, padding: '6px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
-                  <div className="small">
-                    <b>{a.title}</b>: about {fmtDuration(a.shortMin)} short{a.dueDate ? ` before ${fmtDay(a.dueDate)}` : ''}
+                <div key={a.id} className="alert-row">
+                  <div className="row small" style={{ gap: 6 }}>
+                    <b className="grow ellipsis">{a.title}</b>
+                    <span className="faint nowrap">{fmtDuration(a.shortMin)} short{a.dueDate ? ` · ${fmtDay(a.dueDate)}` : ''}</span>
                   </div>
                   {t && (
                     <div className="row wrap" style={{ gap: 4 }}>
-                      {t.due_date && <button className="btn sm" onClick={() => pushDue(t.id, 1)}>Due a day later</button>}
-                      <button className="btn sm" onClick={() => onOpenTask(t)}>Lower the estimate</button>
-                      <button className="btn sm" onClick={() => patch('tasks', t.id, { urgent: true })}>Make it urgent</button>
-                      <button className="btn sm ghost" onClick={() => onOpenTask(t)}>Drop or edit…</button>
+                      {t.due_date && <button className="btn sm" onClick={() => pushDue(t.id, 1)}>Due +1 day</button>}
+                      <button className="btn sm" onClick={() => patch('tasks', t.id, { urgent: true })}>Urgent</button>
+                      <button className="btn sm ghost" onClick={() => onOpenTask(t)}>Edit…</button>
                     </div>
                   )}
                 </div>
@@ -323,10 +324,15 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           <div className="grow">
             <b>Overdue</b>
             {overdue.map((t) => (
-              <div key={t.id} className="row small" style={{ gap: 6 }}>
-                <span className="grow ellipsis">{t.title}</span>
-                <button className="btn sm ghost" onClick={() => patch('tasks', t.id, { status: 'done', done_at: new Date().toISOString() })}>Done</button>
-                <button className="btn sm ghost" onClick={() => onOpenTask(t)}>New date…</button>
+              <div key={t.id} className="alert-row">
+                <div className="row small" style={{ gap: 6 }}>
+                  <b className="grow ellipsis">{t.title}</b>
+                  {t.due_date && <span className="faint nowrap">was due {fmtDay(t.due_date)}</span>}
+                </div>
+                <div className="row wrap" style={{ gap: 4 }}>
+                  <button className="btn sm" onClick={() => patch('tasks', t.id, { status: 'done', done_at: new Date().toISOString() })}>Done</button>
+                  <button className="btn sm ghost" onClick={() => onOpenTask(t)}>New date…</button>
+                </div>
               </div>
             ))}
           </div>
@@ -338,7 +344,10 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
           <div>
             <b>Keeps getting skipped</b>
             {(plan.summary.skipped ?? []).map((x) => (
-              <div key={x.id} className="small">{x.title}: {x.habit ? `${x.times} daily sessions missed in the last 2 weeks` : `${x.times} planned blocks missed lately`}</div>
+              <div key={x.id} className="row small alert-row" style={{ gap: 6 }}>
+                <span className="grow ellipsis">{x.title}</span>
+                <span className="faint nowrap">{x.times} missed</span>
+              </div>
             ))}
           </div>
         </div>
@@ -439,7 +448,13 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
 
   return (
     <div className="page-inner today" {...swipe}>
-      <TopBar title={fmtDay(date, { long: true })} sub={sub || undefined} actions={[
+      <TopBar title={(
+        <span className="day-nav">
+          {offset > 0 && <button className="day-arrow" aria-label="Previous day" onClick={() => setOffset(offset - 1)}><Icon name="left" size={15} /></button>}
+          <span className="ellipsis">{fmtDay(date, { long: true })}</span>
+          <button className="day-arrow" aria-label="Next day" onClick={() => setOffset(offset + 1)}><Icon name="right" size={15} /></button>
+        </span>
+      )} sub={sub || undefined} actions={[
         { label: 'Refresh', onClick: () => void refresh(), disabled: busy },
         (isTomorrow || isToday) && !todayIsOver && {
           label: !plan ? 'Plan this day now' : isToday ? 'Re-plan rest of today' : 'Rebuild this plan',

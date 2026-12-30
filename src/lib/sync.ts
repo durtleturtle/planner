@@ -39,16 +39,16 @@ export function toServerRow(r: Record<string, unknown>, uid: string): Record<str
 
 let running: Promise<SyncState> | null = null;
 
-/** Upload local changes, then download everything changed elsewhere. */
-export function syncNow(): Promise<SyncState> {
+/** Upload local changes, then download everything changed elsewhere (or only the tables named: the Practice app). */
+export function syncNow(only?: readonly TableName[]): Promise<SyncState> {
   if (running) return running;
-  running = doSync().finally(() => {
+  running = doSync(only).finally(() => {
     running = null;
   });
   return running;
 }
 
-async function doSync(): Promise<SyncState> {
+async function doSync(only?: readonly TableName[]): Promise<SyncState> {
   const client = sb();
   if (!client) {
     set({ kind: 'local' });
@@ -65,7 +65,7 @@ async function doSync(): Promise<SyncState> {
   }
   set({ kind: 'syncing' });
   try {
-    for (const name of TABLES) {
+    for (const name of only ?? TABLES) {
       try {
         await syncTable(client, uid, name);
         if (OPTIONAL_TABLES.includes(name)) await setMeta(`missing:${name}`, false);

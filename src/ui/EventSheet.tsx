@@ -136,6 +136,8 @@ export function EventSheet({ target, snap, onClose, onOpenTask, onGoSetup }: {
 
   async function del() {
     if (stored) await remove('events', stored.id);
+    // Its review sessions go with it.
+    if (reviewTask && reviewTask.status !== 'done') await remove('tasks', reviewTask.id);
     toast('Deleted');
     onClose();
   }

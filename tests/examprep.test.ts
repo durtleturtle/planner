@@ -70,3 +70,36 @@ describe('reviews for exams and quizzes on the calendar', () => {
     expect(blocks).toEqual([60, 60]);
   });
 });
+
+describe('reviews for a deleted exam', () => {
+  it('are not planned and their warnings drop out', async () => {
+    const { orphanReviewIds } = await import('../src/core/examprep');
+    const { liveSummary } = await import('../src/core/freshen');
+    const kept = ev('a', 'ECON 120 Midterm', '2027-01-20');
+    const review = (id: string) => ({ ...task({ id: examPrepId(id), title: `Review: ${id}`, type: 'exam' as const, due_date: '2027-01-20' }), notes: 'Made from the calendar event. Change the estimate for more or less review time.' });
+    // 'gone' was deleted; the event isn't in the snapshot any more.
+    const snap = snapshot([review('a'), review('gone')], { events: [kept] });
+    expect(orphanReviewIds(snap)).toEqual([examPrepId('gone')]);
+    const planned = run(snap, '2027-01-18').upserts.filter((u) => u.calendar === 'work').map((u) => u.task_id);
+    expect(planned).not.toContain(examPrepId('gone'));
+    const sum = liveSummary({
+      totalWorkMin: 0, tasks: [], atRisk: [{ id: examPrepId('gone'), title: 'x', dueDate: '2027-01-20', shortMin: 60 }], overdue: [], doneToday: [], missedBlocks: [], dueTomorrow: [], notes: [],
+      skipped: [{ id: examPrepId('gone'), title: 'x', times: 3 }],
+    }, snap);
+    expect(sum.atRisk).toEqual([]);
+    expect(sum.skipped).toEqual([]);
+    // A skipped day ("cancelled") counts as gone too.
+    expect(orphanReviewIds(snapshot([review('a')], { events: [{ ...kept, cancelled: true }] }))).toEqual([examPrepId('a')]);
+  });
+});
+
+describe('overdue work', () => {
+  it('keeps getting planned every day until it is done', () => {
+    const late = task({ id: 'late', title: 'Problem set 3', course_id: 'econ', due_date: '2027-01-08', est_min: 240, difficulty: 3 });
+    for (const d of ['2027-01-11', '2027-01-12', '2027-01-13']) {
+      const r = run(snapshot([late]), d);
+      expect(r.upserts.some((u) => u.task_id === 'late'), d).toBe(true);
+      expect(r.plan.summary.overdue.map((o) => o.id)).toEqual(['late']);
+    }
+  });
+});

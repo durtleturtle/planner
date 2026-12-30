@@ -96,9 +96,11 @@ describe('scheduling', () => {
     const t = task({ id: 'd', title: 'Cover letter', area_id: AREA_IDS.career, due_date: '2027-01-22', est_min: 180, difficulty: 3, dread: 4 });
     const { blocks } = simulate(snapshot([t]), '2027-01-11', '2027-01-21');
     const mine = blocks.filter((b) => b.task_id === 'd').sort((a, b) => a.date.localeCompare(b.date) || a.start_min! - b.start_min!);
-    expect(mine[0].title).toMatch(/^Get started: /);
+    // The name stays short; "Get started" is in the notes.
+    expect(mine[0].title).toBe('Cover letter');
+    expect(mine[0].notes).toMatch(/^Get started: /);
     expect(mine[0].end_min! - mine[0].start_min!).toBe(30);
-    expect(mine.filter((b) => b.title.startsWith('Get started')).length).toBe(1);
+    expect(mine.filter((b) => (b.notes ?? '').startsWith('Get started')).length).toBe(1);
   });
 
   it('splits a big paper into messy start, rough draft, shape the argument and polish, in order', () => {
@@ -106,7 +108,9 @@ describe('scheduling', () => {
     const { blocks } = simulate(snapshot([t]), '2027-01-11', '2027-02-11');
     const mine = blocks.filter((b) => b.task_id === 'p').sort((a, b) => a.date.localeCompare(b.date) || a.start_min! - b.start_min!);
     const names = ['Messy start', 'Rough draft (write as you read)', 'Shape the argument', 'Polish'];
-    const stageOf = (b: CalEvent) => names.findIndex((n) => b.title.endsWith(`: ${n}`));
+    // Short names; the stage is the notes' first line.
+    expect(mine.every((b) => b.title === 'ECON 181: Research paper')).toBe(true);
+    const stageOf = (b: CalEvent) => names.indexOf((b.notes ?? '').split('\n')[0]);
     const seq = mine.map(stageOf);
     expect(seq.every((x) => x >= 0)).toBe(true);
     for (let i = 1; i < seq.length; i++) expect(seq[i]).toBeGreaterThanOrEqual(seq[i - 1]);

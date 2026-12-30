@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -7,6 +8,15 @@ const base = process.env.BASE_PATH ?? '/';
 
 export default defineConfig({
   base,
+  // Two apps from one site: the planner (/) and Practice (/practice/), each installable on its own.
+  build: {
+    rollupOptions: {
+      input: {
+        planner: fileURLToPath(new URL('./index.html', import.meta.url)),
+        practice: fileURLToPath(new URL('./practice/index.html', import.meta.url)),
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -32,5 +42,14 @@ export default defineConfig({
       injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'] },
       devOptions: { enabled: false },
     }),
+    {
+      // The PWA plugin links the planner's manifest into every page; Practice has its own.
+      name: 'practice-own-manifest',
+      enforce: 'post',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html, ctx) => (ctx.path.includes('practice') ? html.replace(/<link rel="manifest" href="\/[^"]*"\s*\/?>/g, '') : html),
+      },
+    },
   ],
 });

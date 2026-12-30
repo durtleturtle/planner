@@ -96,7 +96,12 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   Emerging Talent 8 Jan, Padres 15 Jan, UCSD Athletics compliance email 22 Jan, NBPA 31 Jan); NFL task renamed to name
   Player Personnel (1st) and Club & Labor Finance (2nd) if untouched; `NFL_CBA_DRILLS` added to `plan-nfl-cba` (daily
   flashcards, weekly contract drill, transaction of the day, predict the 2027 Browns offseason). NBA 2027 closed 31 Oct.
-- Practice tab (2026-12-18): `src/practice/` (lazy-loaded chunk via React.lazy in App.tsx; main bundle +~1 KB gzip).
+- Practice (2026-12-18; own app since 2026-12-29): `src/practice/`, a second Vite entry `practice/index.html` served at
+  `/practice/` with its own manifest/icons in `public/practice/` (a vite plugin strips the planner manifest link from it).
+  `PracticeApp.tsx` = sign-in + sync of only `PRACTICE_TABLES` (settings, practice_cards, practice_log; `syncNow(only)`),
+  no seeding or migrations; settings page `PracticeSettings.tsx` pulls settings before patching (never writes a default row).
+  One service worker (`sw.ts`) serves both: navigation route for /practice/ first, planner denylists it. Planner has no
+  Practice tab; Setup › Practice app is just an Open link.
   Two areas: Front office (`decks/frontOffice.ts`: cards, contract drill `contract.ts`, transaction journal) and
   Paralegal (`decks/paralegal.ts`: cards + drafting drills `PARA_DRILLS`; he chose flashcards and drills only, mainly
   memorization + direct drafting). Spaced cards (`srs.ts`): multiple choice until `practice.mcToWritten` right in a row,
@@ -121,6 +126,13 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   starts right after breakfast on every class day (`travelBlocks(cd, s, leaveAt)`), else just before class. Expansion only
   (`expand` step 4); fixtures turn it off so older tests keep saved times. Workout plan he agreed to (bands, pull-up bar,
   25 lb vest): upper Mon/Wed/Fri ending with 10–15 min intervals, lower Tue/Thu/Sat, Sunday off; daily swim/run dropped.
+- Changes 2026-12-29 (round 2): › (and ‹ after today) beside Today's date. Planner blocks have short names (course +
+  task, or project name); stage/goal step/"Get started"/due date go in `notes` (`WorkItem.detail`); summary atRisk and
+  overdue are one row per task. Tasks › "Late" section first (past due, not exam reviews). Overdue tasks were already planned
+  daily (mustDo); notification now lists them. `orphanReviewIds` (examprep.ts): "Review:" tasks whose exam event is
+  deleted/cancelled are ignored by planDay and liveSummary, deleted by Refresh and by deleting the event. Thesis was
+  never a project (only Goals): `migrateThesisProject` adds `project-thesis` (History honors thesis, 4 h/wk, class,
+  drafting, 4 Jan–12 Mar 2027, priority 1, links open thesis tasks). He loves Goals as is: don't change it.
 - Today › List: "What's next" card (`whats-next`, today only, not in Timeline): current items with time left + next.
 - Minimal UI (2026-12-29, his answers to a 4-round questionnaire): no tab bar/sidebar; one centered column (640 px) on
   every screen; `src/ui/shell.tsx` has `TopBar` (title, ⋯ `MoreMenu`, ☰), `Drawer`, `AddButton` (+ → `QuickAddSheet`
