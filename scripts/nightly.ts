@@ -214,11 +214,14 @@ async function main() {
       console.log(`Week ahead sent to ${await notify(userId, { ...msg, url: './#week', tag: 'week-' + now.date })} device(s).`);
     }
 
-    // News brief: once a day, in the 3 hours after its time (the job runs hourly and can be late).
-    if (FORCE === 'brief' || (s.brief.enabled && s.brief.sources.length && now.minute >= s.brief.at && now.minute < s.brief.at + 180)) {
-      const brief = await runBrief(db, userId, s.brief, now.date, FORCE === 'brief');
+    // News brief: once a day, any run from its time until 3 am (GitHub's hourly runs can be hours late).
+    // After midnight it still counts as the evening before.
+    const briefDue = s.brief.enabled && s.brief.sources.length && (now.minute >= s.brief.at || (s.brief.at >= 12 * 60 && now.minute < 3 * 60));
+    if (FORCE === 'brief' || briefDue) {
+      const day = now.minute < 3 * 60 && s.brief.at >= 12 * 60 && FORCE !== 'brief' ? addDays(now.date, -1) : now.date;
+      const brief = await runBrief(db, userId, s.brief, day, FORCE === 'brief');
       if (brief && s.brief.notify) {
-        console.log(`Brief sent to ${await notify(userId, { ...briefMessage(brief), url: './#brief', tag: 'brief-' + now.date })} device(s).`);
+        console.log(`Brief sent to ${await notify(userId, { ...briefMessage(brief), url: './#brief', tag: 'brief-' + day })} device(s).`);
       }
     }
 

@@ -184,8 +184,8 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   date in notes), except the NFL internship (real deadline). Runs once across devices: mark in `Settings.applied`. Safe to
   delete the file after 28 Dec.
 - News brief (2026-12-30): `src/core/brief.ts` (parse RSS/Atom, group by shared title words, pick stories, optional Claude
-  summaries via `ANTHROPIC_API_KEY`, model `claude-haiku-5-5`), `scripts/brief.ts` (`runBrief`, once a day in the 3 h after
-  `Settings.brief.at` 21:00, FORCE=brief), table `briefs` (id = date, kept 14 days), UI `src/ui/BriefView.tsx` (Particle-like,
+  summaries via `ANTHROPIC_API_KEY`, model `claude-haiku-5-5`), `scripts/brief.ts` (`runBrief`, once a day from
+  `Settings.brief.at` 21:00 until 03:00 (after midnight = the evening before), FORCE=brief), table `briefs` (id = date, kept 14 days), UI `src/ui/BriefView.tsx` (Particle-like,
   text only; opens from ⋯ › News brief or `#brief`), Setup › News brief. Starter sources are placeholders: he'll pick his own.
   Preview workflow "Preview news brief" (read-only). He wants it on his phone as a notification that opens the page.
 - Planner for Firefox (2026-12-30): `firefox/src` (MV2), built by `firefox/build.sh` (zip not committed). Reads the menu bar feed
