@@ -121,8 +121,12 @@ export function parseFeed(xml: string, source: BriefSource): Article[] {
     const rssLink = tag(it, ['link']);
     const link = (rssLink && plainText(rssLink)) || atomLink(it) || plainText(tag(it, ['guid']) ?? '');
     if (!title || !/^https?:\/\//.test(link)) continue;
-    const raw = tag(it, ['description', 'summary', 'content:encoded', 'content']) ?? '';
-    let summary = plainText(raw);
+    // The first field with real text (some feeds put only a picture in the description).
+    let summary = '';
+    for (const f of ['description', 'summary', 'content:encoded', 'content']) {
+      summary = plainText(tag(it, [f]) ?? '');
+      if (summary.length > 20) break;
+    }
     if (summary.length > 600) summary = summary.slice(0, 600).replace(/\s+\S*$/, '') + '…';
     const when = tag(it, ['pubDate', 'published', 'updated', 'dc:date']);
     const t = when ? Date.parse(plainText(when)) : NaN;

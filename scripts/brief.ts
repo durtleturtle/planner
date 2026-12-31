@@ -70,7 +70,9 @@ export async function makeBrief(bs: BriefSettings, day: string, nowMs = Date.now
       console.log('Brief: written summaries failed:', e instanceof Error ? e.message : e);
     }
   }
-  return { v: 1, day, generated: new Date(nowMs).toISOString(), topics, stories, sourceCount: ok, written, ...(failed.length ? { failed } : {}) };
+  const outletCount = new Set(stories.flatMap((st) => st.articles.map((a) => a.source))).size;
+  console.log(`Brief: ${ok} feeds had articles.`);
+  return { v: 1, day, generated: new Date(nowMs).toISOString(), topics, stories, sourceCount: outletCount, written, ...(failed.length ? { failed } : {}) };
 }
 
 /** Make and save today's brief unless it exists (or force). Returns it when newly made. */

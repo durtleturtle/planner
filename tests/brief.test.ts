@@ -11,6 +11,7 @@ const RSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>Example Spo
 const ATOM = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Example News</title>
 <entry><title type="html">Smith hired as Browns offensive coordinator</title><link rel="alternate" href="https://example.org/a?x=1&amp;y=2"/>
 <summary>Cleveland’s new coordinator Jane Smith comes from the college ranks.</summary><updated>2027-01-05T20:00:00Z</updated></entry>
+<entry><title>Picture only</title><link href="https://example.org/p"/><summary type="html">&lt;img src="x.jpg"&gt;</summary><content type="html">Real text lives in the content field here.</content></entry>
 <entry><title>Court hears merger challenge</title><link href="https://example.org/b"/><content type="html">&lt;b&gt;Judges&lt;/b&gt; heard arguments.</content><published>2027-01-05T15:00:00Z</published></entry>
 </feed>`;
 
@@ -24,7 +25,8 @@ describe('news brief', () => {
     expect(r[0].published).toBe(Date.parse('2027-01-05T18:00:00Z'));
     const a = parseFeed(ATOM, { name: 'Example News', url: '', topic: 'NFL' });
     expect(a[0].link).toBe('https://example.org/a?x=1&y=2');
-    expect(a[1].summary).toBe('Judges heard arguments.');
+    expect(a[1].summary).toBe('Real text lives in the content field here.');
+    expect(a[2].summary).toBe('Judges heard arguments.');
     expect(plainText('A &#8217; B &#x2014; C')).toBe('A ’ B — C');
   });
 
