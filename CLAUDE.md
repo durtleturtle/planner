@@ -162,6 +162,7 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   SQL block at the end of schema.sql (he must run it); sync strips missing columns (`missingCols:<table>` meta,
   rechecked hourly, rows re-queued once the column exists; pull keeps local-only fields). He said a "too much"
   warning duplicates his existing Doesn't-fit warnings: not built.
+- Database check (2026-12-30): `scripts/check-schema.ts` + workflow "Check database" (runs when schema.sql changes; read-only, service key) confirms every table/added column in schema.sql exists; read the result with `gh run view <id> --log`.
 - Today › List: "What's next" card (`whats-next`, today only, not in Timeline): current items with time left + next.
 - Minimal UI (2026-12-29, his answers to a 4-round questionnaire): no tab bar/sidebar; one centered column (640 px) on
   every screen; `src/ui/shell.tsx` has `TopBar` (title, ⋯ `MoreMenu`, ☰), `Drawer`, `AddButton` (+ → `QuickAddSheet`

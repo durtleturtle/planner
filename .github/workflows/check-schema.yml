@@ -1,0 +1,24 @@
+name: Check database
+
+# Confirms Supabase has every table and column in supabase/schema.sql (read-only).
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/schema.sql', 'scripts/check-schema.ts', '.github/workflows/check-schema.yml']
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/check-schema.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
