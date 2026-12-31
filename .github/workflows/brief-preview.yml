@@ -1,0 +1,25 @@
+name: Preview news brief
+
+# Prints what tonight's brief would hold from your current sources. Saves and sends nothing.
+on:
+  push:
+    branches: [main]
+    paths: ['src/core/brief.ts', 'scripts/brief.ts', 'scripts/brief-preview.ts', '.github/workflows/brief-preview.yml']
+  workflow_dispatch:
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/brief-preview.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

@@ -183,3 +183,12 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
 - Winter break (2026-12-22, `src/lib/vacation.ts`): 23–27 Dec 2026 are days off and tasks due 22–27 Dec moved to 28 Dec (old
   date in notes), except the NFL internship (real deadline). Runs once across devices: mark in `Settings.applied`. Safe to
   delete the file after 28 Dec.
+- News brief (2026-12-30): `src/core/brief.ts` (parse RSS/Atom, group by shared title words, pick stories, optional Claude
+  summaries via `ANTHROPIC_API_KEY`, model `claude-haiku-5-5`), `scripts/brief.ts` (`runBrief`, once a day in the 3 h after
+  `Settings.brief.at` 21:00, FORCE=brief), table `briefs` (id = date, kept 14 days), UI `src/ui/BriefView.tsx` (Particle-like,
+  text only; opens from ⋯ › News brief or `#brief`), Setup › News brief. Starter sources are placeholders: he'll pick his own.
+  Preview workflow "Preview news brief" (read-only). He wants it on his phone as a notification that opens the page.
+- Planner for Firefox (2026-12-30): `firefox/src` (MV2), built by `firefox/build.sh` (zip not committed). Reads the menu bar feed
+  with the connection code (`menubar_read`), focus mode = blocks his site list during `work`/`class` items (options: kinds,
+  whole day, waits), Add to planner via RPC `planner_add_task` (security definer, key-checked, type 'task'). His userscripts
+  (Safari phone script + Firefox minimal-sites add-on with the pause screen) live outside this repo.

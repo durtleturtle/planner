@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Run a step right now: "night", "morning", "checkin" or "week" (leave blank for normal)'
+        description: 'Run a step right now: "night", "morning", "checkin", "week" or "brief" (leave blank for normal)'
         required: false
         default: ''
 
@@ -38,6 +38,7 @@ jobs:
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           FORCE: ${{ inputs.force }}
       # GitHub pauses scheduled jobs in repos with no commits for 60 days.
       - name: Keep the schedule alive

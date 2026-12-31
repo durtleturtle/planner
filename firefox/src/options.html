@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Planner for Firefox · Settings</title><link rel="stylesheet" href="style.css">
+<style>main { max-width: 560px; margin: 24px auto; } section { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; }</style></head>
+<body><main>
+  <h1 style="font-size:20px;margin-bottom:14px">Planner for Firefox</h1>
+  <section>
+    <h2>Connection</h2>
+    <label><span>Connection code (Planner › Setup › Menu bar &amp; widgets › Copy code)</span><input id="code" placeholder="plnr1:…"></label>
+    <div class="row"><button class="primary" id="saveCode">Save and test</button><span class="small muted" id="codeMsg"></span></div>
+  </section>
+  <section>
+    <h2>Sites blocked in focus mode</h2>
+    <label><span>One per line. A site includes its subdomains (youtube.com covers m.youtube.com).</span><textarea id="sites" rows="7"></textarea></label>
+  </section>
+  <section>
+    <h2>When focus mode turns on</h2>
+    <div id="kinds"></div>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="wholeDay"> Whole workday: also between blocks, from the first to the last one (meals, workouts and travel stay free)</label>
+  </section>
+  <section>
+    <h2>Ways out</h2>
+    <div class="row">
+      <label><span>"I need this site" wait (seconds)</span><input type="number" min="0" id="overrideWait"></label>
+      <label><span>…then lets it in for (minutes)</span><input type="number" min="1" id="overrideMinutes"></label>
+    </div>
+    <div class="row">
+      <label><span>Break length (minutes)</span><input type="number" min="1" id="breakMinutes"></label>
+      <label><span>Break wait (seconds)</span><input type="number" min="0" id="breakWait"></label>
+    </div>
+    <label><span>"Focus now" buttons (minutes, comma-separated)</span><input id="focusLengths"></label>
+  </section>
+  <div class="row"><button class="primary" id="save">Save</button><span class="small muted" id="msg"></span></div>
+  <script src="common.js"></script>
+  <script src="options.js"></script>
+</main></body></html>

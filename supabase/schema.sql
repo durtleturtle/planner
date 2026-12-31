@@ -322,3 +322,40 @@ select public.planner_setup_table(t) from unnest(array['practice_cards', 'practi
 grant select, insert, update, delete on public.practice_cards, public.practice_log to authenticated;
 grant all on public.practice_cards, public.practice_log to service_role;
 notify pgrst, 'reload schema';
+
+-- Dec 2026: Planner for Firefox. With the same connection code as the menu bar (Setup ›
+-- Menu bar & widgets), the add-on can add a task to your list, nothing else. A new code
+-- in the planner disconnects it.
+create or replace function public.planner_add_task(
+  p_key text, p_title text, p_notes text default null, p_due date default null, p_est_min real default null
+) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid;
+  new_id text;
+begin
+  select user_id into uid from public.menubar_feed where key = p_key and length(p_key) >= 32;
+  if uid is null then raise exception 'Connection code not recognised'; end if;
+  if coalesce(btrim(p_title), '') = '' then raise exception 'A task needs a title'; end if;
+  new_id := 'task-web-' || replace(gen_random_uuid()::text, '-', '');
+  insert into public.tasks (id, user_id, title, type, notes, due_date, est_min, status)
+  values (new_id, uid, left(btrim(p_title), 200), 'task', left(p_notes, 4000), p_due,
+          case when p_est_min > 0 then least(p_est_min, 1440) end, 'todo');
+  return new_id;
+end $$;
+revoke all on function public.planner_add_task(text, text, text, date, real) from public;
+grant execute on function public.planner_add_task(text, text, text, date, real) to anon, authenticated;
+
+-- Dec 2026: the nightly news brief. The cloud job writes one row a day; the app reads it.
+create table if not exists public.briefs (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false,
+  day date not null,
+  data jsonb not null default '{}'
+);
+select public.planner_setup_table('briefs');
+grant select, insert, update, delete on public.briefs to authenticated;
+grant all on public.briefs to service_role;
+notify pgrst, 'reload schema';

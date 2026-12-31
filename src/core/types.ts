@@ -2,6 +2,8 @@
 // cloud job (stored in Supabase). Dates are local "YYYY-MM-DD" strings and
 // times are minutes after local midnight, so a 9:30 class is 570.
 
+import type { BriefSettings } from './brief';
+
 export type ISODate = string; // "2027-01-04"
 export type Day = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun';
 export const DAYS: Day[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -425,6 +427,8 @@ export interface Settings {
   checkIn: { enabled: boolean; at: number; notify: boolean };
   /** Weekly look-ahead: each day's load, deadlines and weekend asks (notification on this day and time). */
   weekAhead: { notify: boolean; day: Day; at: number };
+  /** Nightly news brief: sources, time, notification (built by the cloud job). */
+  brief: BriefSettings;
   planAt: number; // nightly plan time (22:00)
   /** Show times on a 24-hour clock (14:30) instead of 12-hour (2:30 pm). */
   clock24: boolean;

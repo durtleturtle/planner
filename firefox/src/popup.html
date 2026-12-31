@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>body { width: 340px; }</style></head>
+<body>
+  <section id="focus">
+    <div class="status"><span class="dot" id="dot"></span><div><h1 id="headline">Planner</h1><div class="small muted" id="sub"></div></div></div>
+    <div class="row" id="focusBtns" style="margin-top:10px"></div>
+  </section>
+  <section id="add">
+    <h2>Add this page to the planner</h2>
+    <label><span>Title</span><input id="title"></label>
+    <label><span>Notes</span><textarea id="notes" rows="2"></textarea></label>
+    <div class="row">
+      <label><span>Due (optional)</span><input id="due" type="date"></label>
+      <label><span>Time it takes</span><select id="est"><option value="">Not sure</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="90">1 h 30</option><option value="120">2 h</option><option value="180">3 h</option></select></label>
+    </div>
+    <button class="primary" id="addBtn" style="width:100%">Add to planner</button>
+    <div class="small muted" id="addMsg" style="margin-top:6px"></div>
+  </section>
+  <section class="small"><a href="#" id="settings">Settings</a></section>
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body></html>

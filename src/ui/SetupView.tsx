@@ -26,10 +26,11 @@ import plannerWidgetScript from '../../widgets/Planner.js?raw';
 import type { CalendarKind, MenubarSettings, TemplateStep } from '../core/types';
 import { getSyncState, onSyncState, resetSyncCursors, syncNow, type SyncState } from '../lib/sync';
 import { ImportSheet } from './ImportSheet';
+import { STARTER_SOURCES, type BriefSource } from '../core/brief';
 import { CAL_LABEL, calClass, Check, ClockInput, COLOR_LABEL, Field, Icon, Seg, Sheet, useToast } from './common';
 
 export type SetupSection =
-  | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'practice' | 'account' | 'notifications' | 'menubar' | 'install' | 'backup' | 'testdrive';
+  | 'courses' | 'terms' | 'routines' | 'commitments' | 'settings' | 'practice' | 'account' | 'notifications' | 'brief' | 'menubar' | 'install' | 'backup' | 'testdrive';
 
 const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'courses', label: 'Courses', hint: 'Class times, workload' },
@@ -40,6 +41,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
   { id: 'practice', label: 'Practice app', hint: 'Flashcards and drills, now their own app' },
   { id: 'account', label: 'Sync & account', hint: 'Keep devices in step' },
   { id: 'notifications', label: 'Notifications', hint: 'Nightly plan, morning summary' },
+  { id: 'brief', label: 'News brief', hint: 'Nightly stories from your sources' },
   { id: 'menubar', label: 'Menu bar & widgets', hint: 'Mac menu bar, iPhone/iPad widgets' },
   { id: 'testdrive', label: 'Test drive', hint: 'Practice copy: watch it plan and warn' },
   { id: 'install', label: 'Install on your devices', hint: 'iPhone, iPad, Mac' },
@@ -49,7 +51,7 @@ const SECTIONS: { id: SetupSection; label: string; hint: string }[] = [
 const GROUPS: { title: string; ids: SetupSection[]; folded?: boolean }[] = [
   { title: 'School', ids: ['courses', 'terms'] },
   { title: 'Your week', ids: ['routines', 'commitments', 'settings'] },
-  { title: 'App', ids: ['practice', 'notifications', 'account'] },
+  { title: 'App', ids: ['practice', 'notifications', 'brief', 'account'] },
   { title: 'Advanced', ids: ['menubar', 'testdrive', 'install', 'backup'], folded: true },
 ];
 
@@ -70,6 +72,7 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
     practice: <PracticePanel />,
     account: <AccountPanel />,
     notifications: <NotificationsPanel snap={snap} />,
+    brief: <BriefPanel snap={snap} />,
     menubar: <MenubarPanel snap={snap} />,
     testdrive: <TestDrivePanel />,
     install: <InstallPanel />,
@@ -105,6 +108,56 @@ export function SetupView({ snap, initial }: { snap: Snapshot; initial?: SetupSe
           {g.ids.map(item)}
         </section>
       ))}
+    </div>
+  );
+}
+
+/* ---------------- News brief ---------------- */
+function BriefPanel({ snap }: { snap: Snapshot }) {
+  const st = withDefaults(snap.settings?.data);
+  const b = st.brief;
+  const setB = (p: Partial<typeof b>) => patch('settings', SETTINGS_ID, { data: { ...st, brief: { ...b, ...p } } });
+  const setSrc = (i: number, p: Partial<BriefSource>) => setB({ sources: b.sources.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <PanelHead title="News brief">Each night the cloud job reads your sources, groups articles about the same story, and sends one notification that opens the brief.</PanelHead>
+      <div className="card col">
+        <label className="row"><Check on={b.enabled} onClick={() => setB({ enabled: !b.enabled })} />
+          <span className="grow"><b>Make a brief every night</b></span>
+          <span style={{ width: 130 }}><TimeInput value={b.at} onChange={(v) => setB({ at: v })} /></span></label>
+        <label className="row"><Check on={b.notify} onClick={() => setB({ notify: !b.notify })} />
+          <span className="grow">Send a notification when it's ready</span></label>
+        <div className="row">
+          <Field label="Stories per topic"><input type="number" min={1} max={10} value={b.perTopic} onChange={(e) => setB({ perTopic: Math.max(1, Number(e.target.value) || 1) })} /></Field>
+          <Field label="Stories in all"><input type="number" min={1} max={40} value={b.maxStories} onChange={(e) => setB({ maxStories: Math.max(1, Number(e.target.value) || 1) })} /></Field>
+          <Field label="From the last (hours)"><input type="number" min={6} max={72} value={b.hours} onChange={(e) => setB({ hours: Math.max(6, Number(e.target.value) || 24) })} /></Field>
+        </div>
+      </div>
+      <div className="card col">
+        <h3>Sources</h3>
+        <div className="small muted">Any site's RSS or Atom feed (often the site address plus /feed or /rss). Topics group the stories, in this order.</div>
+        {b.sources.map((x, i) => (
+          <div key={i} className="col" style={{ gap: 6, paddingBottom: 10, borderBottom: '1px solid var(--line)' }}>
+            <div className="row">
+              <Field label="Name"><input type="text" value={x.name} onChange={(e) => setSrc(i, { name: e.target.value })} /></Field>
+              <Field label="Topic"><input type="text" value={x.topic} onChange={(e) => setSrc(i, { topic: e.target.value })} /></Field>
+            </div>
+            <Field label="Feed address" wide><input type="url" value={x.url} placeholder="https://…/feed" onChange={(e) => setSrc(i, { url: e.target.value.trim() })} /></Field>
+            <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+              <button className="btn sm ghost" disabled={i === 0} onClick={() => { const n = [...b.sources]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; void setB({ sources: n }); }}>Move up</button>
+              <button className="btn sm ghost" onClick={() => setB({ sources: b.sources.filter((_, j) => j !== i) })}>Remove</button>
+            </div>
+          </div>
+        ))}
+        <div className="row wrap">
+          <button className="btn sm" onClick={() => setB({ sources: [...b.sources, { name: '', url: '', topic: b.sources[b.sources.length - 1]?.topic ?? 'News' }] })}>Add a source</button>
+          {!b.sources.length && <button className="btn sm" onClick={() => setB({ sources: STARTER_SOURCES })}>Use the starter sources</button>}
+        </div>
+      </div>
+      <div className="card small muted">
+        Summaries come from the feeds themselves. For Particle-style written summaries (key points, a simple version, how outlets differ), add an
+        Anthropic API key as the <b>ANTHROPIC_API_KEY</b> secret in the GitHub repo (README › News brief). To see a brief now, run the Nightly planner workflow with <b>brief</b>.
+      </div>
     </div>
   );
 }
@@ -1265,14 +1318,14 @@ function MenubarPanel({ snap }: { snap: Snapshot }) {
               <div className="tiny muted">{m.enabled ? (sentAt ? `Up to date as of ${new Date(sentAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Updates after each sync and every hour from the cloud.` : 'Updates after each sync and every hour from the cloud.') : 'Off'}</div></span></label>
           {m.enabled && m.key && (
             <>
-              <Field label="Connection code (paste into the Mac helper and the Scriptable widget)">
+              <Field label="Connection code (paste into the Mac helper, the Scriptable widget and Planner for Firefox)">
                 <input type="text" readOnly value={code} onFocus={(e) => e.target.select()} style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }} />
               </Field>
               <div className="row wrap">
                 <button className="btn primary sm" onClick={async () => { await navigator.clipboard.writeText(code); toast('Copied. Paste it into Planner Menu or the Scriptable widget'); }}>Copy code</button>
                 <button className="btn sm" onClick={() => void makeKey(true)}>Make a new code</button>
               </div>
-              <div className="tiny muted">The code only lets them read your next 7 days of times and titles and your next 15 tasks. Making a new code disconnects everything using the old one.</div>
+              <div className="tiny muted">The code only lets them read your next 7 days of times and titles and your next 15 tasks, and lets Planner for Firefox add a task. Making a new code disconnects everything using the old one.</div>
             </>
           )}
         </div>

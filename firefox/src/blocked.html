@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Focus mode</title><link rel="stylesheet" href="style.css">
+<style>
+  body { min-height: 100vh; display: grid; place-items: center; font-size: 16px; }
+  .card { width: min(88vw, 420px); display: grid; gap: 12px; text-align: center; }
+  .big { font-size: 26px; font-weight: 600; }
+  button { padding: 12px; font-size: 15px; }
+  #why { display: none; gap: 10px; }
+</style></head>
+<body>
+  <div class="card">
+    <div class="muted small" id="site"></div>
+    <div class="big">Focus mode</div>
+    <div id="what"></div>
+    <div class="muted small" id="next"></div>
+    <button class="primary" id="planner">Open the planner</button>
+    <button id="need">I need this site for this block</button>
+    <div id="why">
+      <input id="reason" placeholder="What do you need it for?">
+      <button id="go" disabled></button>
+    </div>
+  </div>
+  <script src="common.js"></script>
+  <script src="blocked.js"></script>
+</body></html>

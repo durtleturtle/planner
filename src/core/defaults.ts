@@ -1,3 +1,4 @@
+import { BRIEF_DEFAULTS } from './brief';
 import type { Area, CalEvent, Routine, Settings, Term } from './types';
 import { stableId } from './ids';
 import { weekday } from './dates';
@@ -80,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   checkIn: { enabled: true, at: 20 * 60, notify: true },
   weekAhead: { notify: true, day: 'Sun', at: 19 * 60 },
+  brief: BRIEF_DEFAULTS,
   nightNotify: true,
   daysOff: [],
   crunchHardMorning: false,
@@ -141,6 +143,7 @@ export function withDefaults(s: Partial<Settings> | null | undefined): Settings 
     menubar: { ...d.menubar, ...(s.menubar ?? {}) },
     checkIn: { ...d.checkIn, ...(s.checkIn ?? {}) },
     weekAhead: { ...d.weekAhead, ...(s.weekAhead ?? {}) },
+    brief: { ...d.brief, ...(s.brief ?? {}) },
   };
 }
 

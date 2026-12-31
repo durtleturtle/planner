@@ -5,11 +5,13 @@
 //
 // Needs: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and for notifications
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (and optionally VAPID_SUBJECT).
-// Run with FORCE=night, morning, checkin or week to do a step right now.
+// Run with FORCE=night, morning, checkin, week or brief to do a step right now.
+// The news brief can use ANTHROPIC_API_KEY (optional) for written summaries.
 
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
 import { addDays, fmtDuration, fmtTime, nowIn, setClock24, weekday } from '../src/core/dates';
+import { briefMessage } from '../src/core/brief';
 import { buildFeed } from '../src/core/feed';
 import { checkInMessage, nightMessage, weekAheadMessage } from '../src/core/notify';
 import { outlineWeek } from '../src/core/outline';
@@ -17,6 +19,7 @@ import { withDefaults } from '../src/core/defaults';
 import { planDay } from '../src/core/planner';
 import { expand, type Snapshot } from '../src/core/recurrence';
 import type { Plan, PushSub } from '../src/core/types';
+import { runBrief } from './brief';
 
 // Only the project address counts, even if the secret was saved with /rest/v1/ on the end.
 const url = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL.trim()).origin : undefined;
@@ -209,6 +212,14 @@ async function main() {
     if (FORCE === 'week' || (s.weekAhead.notify && weekday(now.date) === s.weekAhead.day && now.minute >= s.weekAhead.at && now.minute < s.weekAhead.at + 60)) {
       const msg = weekAheadMessage(await loadUser(userId), now);
       console.log(`Week ahead sent to ${await notify(userId, { ...msg, url: './#week', tag: 'week-' + now.date })} device(s).`);
+    }
+
+    // News brief: once a day, in the 3 hours after its time (the job runs hourly and can be late).
+    if (FORCE === 'brief' || (s.brief.enabled && s.brief.sources.length && now.minute >= s.brief.at && now.minute < s.brief.at + 180)) {
+      const brief = await runBrief(db, userId, s.brief, now.date, FORCE === 'brief');
+      if (brief && s.brief.notify) {
+        console.log(`Brief sent to ${await notify(userId, { ...briefMessage(brief), url: './#brief', tag: 'brief-' + now.date })} device(s).`);
+      }
     }
 
     await publishMenubar(userId, await loadUser(userId), now.date);

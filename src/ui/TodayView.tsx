@@ -11,6 +11,7 @@ import { syncNow } from '../lib/sync';
 import { refreshAll } from '../lib/refresh';
 import { liveSummary } from '../core/freshen';
 import { calClass, Icon, idClass, Sheet, Tagged, TYPE_LABEL, useIdColors, useMedia, useToast } from './common';
+import { BriefView } from './BriefView';
 import { isTouch, PullSheet, SwipeRow, TopBar, useShortcuts, useSwipe } from './shell';
 import { setDone } from './TaskSheet';
 import { nextSteps, toggleStep } from './GoalsView';
@@ -44,13 +45,15 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
   const [showAlerts, setShowAlerts] = useState(false);
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showWeek, setShowWeek] = useState(false);
+  const [showBrief, setShowBrief] = useState(false);
   const timer = useTimer();
-  // Notifications open these straight away (#checkin, #week).
+  // Notifications open these straight away (#checkin, #week, #brief).
   useEffect(() => {
     const open = () => {
       const h = location.hash.replace('#', '');
-      if (h !== 'checkin' && h !== 'week') return;
+      if (h !== 'checkin' && h !== 'week' && h !== 'brief') return;
       if (h === 'checkin') setShowCheckIn(true);
+      else if (h === 'brief') setShowBrief(true);
       else setShowWeek(true);
       history.replaceState(null, '', '#today');
     };
@@ -518,6 +521,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
         offset !== 0 && { label: 'Back to today', onClick: () => setOffset(0) },
         { label: 'Evening check-in', onClick: () => setShowCheckIn(true), divider: true },
         { label: 'Week ahead', onClick: () => setShowWeek(true) },
+        s.brief.enabled && { label: 'News brief', onClick: () => setShowBrief(true) },
         timer && { label: 'Stop timer', onClick: () => void stopTimer() },
         { label: 'New event', onClick: () => onNewEvent(date), divider: true },
         date >= now.date && (dayOff
@@ -557,6 +561,7 @@ export function TodayView({ snap, s, now, onOpenOcc, onOpenTask, onNewEvent }: P
 
       {showAlerts && <Sheet title="Heads-up" onClose={() => setShowAlerts(false)}>{alerts}</Sheet>}
       {showCheckIn && <CheckInSheet snap={snap} date={now.date} minute={now.minute} onClose={() => setShowCheckIn(false)} onOpenTask={onOpenTask} />}
+      {showBrief && <BriefView onClose={() => setShowBrief(false)} />}
       {showWeek && <WeekAheadSheet snap={snap} now={now} onClose={() => setShowWeek(false)} extra={weekendBlock} />}
       {offConfirm && (
         <Sheet title={isToday ? 'Take today off?' : `Take ${relDay(date, now.date).toLowerCase()} off?`} onClose={() => setOffConfirm(false)} footer={

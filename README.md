@@ -259,9 +259,25 @@ buy groceries tomorrow ! d1
 
 The same scenarios run as automated tests (`tests/testdrive.test.ts`) on every change.
 
+## News brief
+Every night (21:00 by default) the cloud job reads your news sources, groups articles about the same story, and saves one brief. A notification opens it (or Today › ⋯ › **News brief**). Each story card shows the topic, a headline, a short summary and how many outlets covered it; tap it for key points, **Simply put**, **How outlets differ** and links to every article. Text only.
+
+- **Sources**: Setup › News brief. Any RSS or Atom feed (often the site address plus `/feed` or `/rss`), each with a topic. Topics show in the order of the list. The starter sources (ESPN NFL, SCOTUSblog, FTC competition) are placeholders.
+- **Database**: run the latest `supabase/schema.sql` once (it adds the `briefs` table).
+- **Written summaries (optional)**: without them, summaries come from the feeds. For Particle-style summaries, create an API key at console.anthropic.com and add it in GitHub › repo › Settings › Secrets and variables › Actions as `ANTHROPIC_API_KEY`. It uses a small model (`claude-haiku-5-5`), one request a night.
+- **Try sources**: Actions › **Preview news brief** › Run workflow prints what tonight's brief would hold (saves and sends nothing). Actions › Nightly planner › Run workflow with `brief` makes and sends one now.
+
+## Planner for Firefox (Mac)
+An add-on in [`firefox/`](firefox/) with two jobs:
+- **Focus mode**: blocks your list of sites (YouTube, Reddit, Instagram, X, TikTok, Facebook to start) while a planner **work block or class** is on, using the same copy of your week as the menu bar. Settings: which calendars count, whole-workday mode, the site list, and the ways out (*I need this site*: wait 20 s and say why, then 10 min; *Break*: 5 min after a 10 s wait). With nothing planned, the toolbar button offers *Focus 25/50 min*.
+- **Add to planner**: the toolbar button adds the current page as a task (title, link in notes, optional due date and time), or right-click any page or link. It shows up in Tasks after the next sync.
+
+Setup: run the latest `supabase/schema.sql` once (adds `planner_add_task`). Then in the planner, Setup › Advanced › Menu bar & widgets › turn it on and **Copy code**. Run `firefox/build.sh`, then sign `firefox/planner-firefox.zip` at addons.mozilla.org › Developer Hub › Submit a New Add-on › **On your own** (free, not listed), install the signed `.xpi`, open the add-on's **Settings** and paste the code. For private windows: `about:addons` › Planner for Firefox › Run in Private Windows › Allow.
+
 ## Running things by hand
 - **Plan now:** in the app, open Today › Tomorrow › **Rebuild this plan**. In the cloud, run **Actions › Nightly planner › Run workflow** with `night`.
 - **Test the morning summary:** run the same workflow with `morning`.
+- **Make the news brief now:** run the same workflow with `brief`.
 
 ## Development
 ```
