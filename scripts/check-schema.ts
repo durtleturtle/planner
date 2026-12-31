@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
-const url = process.env.SUPABASE_URL;
+// Only the project address counts, even if the secret was saved with /rest/v1/ on the end.
+const url = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL.trim()).origin : undefined;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !key) {
   console.error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed.');
