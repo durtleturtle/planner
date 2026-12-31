@@ -192,3 +192,9 @@ Supabase sync, nightly cloud plan via GitHub Actions (`scripts/nightly.ts`, web 
   with the connection code (`menubar_read`), focus mode = blocks his site list during `work`/`class` items (options: kinds,
   whole day, waits), Add to planner via RPC `planner_add_task` (security definer, key-checked, type 'task'). His userscripts
   (Safari phone script + Firefox minimal-sites add-on with the pause screen) live outside this repo.
+- On-time notifications (2026-12-30): GitHub's cron skipped ~4 h on 30 Dec. Supabase pg_cron job `planner-kick` (*/15) calls
+  `planner_kick()` → pg_net POST workflow_dispatch for nightly.yml with a fine-grained PAT in Vault (`planner_github_token`,
+  Actions read/write, he creates it). GitHub's hourly schedule kept as backup. `firstTime()` in nightly.ts claims a row in
+  `notices` (id `user:checkin-DATE` / `user:week-DATE`) so check-in/week-ahead send once; night/morning use plan flags, brief uses
+  the briefs row. Push tags get a timestamp so repeats alert; the log lists each device ("→ Mac"). His only push subscription
+  on 30 Dec was the Mac (3 Dec): iPhone needed "Turn on here" from the re-added Home Screen icon.

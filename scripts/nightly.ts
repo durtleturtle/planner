@@ -1,4 +1,5 @@
-// The cloud job. GitHub Actions runs it every hour; it decides what's due:
+// The cloud job. Supabase starts it every 15 minutes (planner_kick, see schema.sql), with GitHub's
+// hourly schedule as a backup; each run decides what's due:
 //   - at/after your plan time (10 pm): review today and plan tomorrow, then notify
 //   - at your morning time: send the morning summary
 // It uses the same planning code as the app, so results are identical.
@@ -95,6 +96,20 @@ async function notify(userId: string, payload: { title: string; body: string; ur
     }
   }
   return sent;
+}
+
+/** True the first time a key is claimed, so a notification goes out once however often the job runs. */
+async function firstTime(userId: string, key: string): Promise<boolean> {
+  const { data, error } = await db
+    .from('notices')
+    .upsert({ id: `${userId}:${key}`, user_id: userId }, { onConflict: 'id', ignoreDuplicates: true })
+    .select('id');
+  if (error) {
+    // Table not made yet (older schema): fall back to the time window alone.
+    console.log(`notices: ${error.message}`);
+    return true;
+  }
+  return (data?.length ?? 0) > 0;
 }
 
 async function runNight(
@@ -207,12 +222,12 @@ async function main() {
     }
 
     // Evening check-in: within the hour after your check-in time (the job runs hourly).
-    if (FORCE === 'checkin' || (s.checkIn.enabled && s.checkIn.notify && now.minute >= s.checkIn.at && now.minute < s.checkIn.at + 60)) {
+    if (FORCE === 'checkin' || (s.checkIn.enabled && s.checkIn.notify && now.minute >= s.checkIn.at && now.minute < s.checkIn.at + 60 && (await firstTime(userId, 'checkin-' + now.date)))) {
       const msg = checkInMessage(await loadUser(userId), now.date, now.minute);
       if (msg) console.log(`Check-in sent to ${await notify(userId, { ...msg, url: './#checkin', tag: 'checkin-' + now.date })} device(s).`);
     }
     // Weekly look-ahead: your chosen day, within the hour after its time.
-    if (FORCE === 'week' || (s.weekAhead.notify && weekday(now.date) === s.weekAhead.day && now.minute >= s.weekAhead.at && now.minute < s.weekAhead.at + 60)) {
+    if (FORCE === 'week' || (s.weekAhead.notify && weekday(now.date) === s.weekAhead.day && now.minute >= s.weekAhead.at && now.minute < s.weekAhead.at + 60 && (await firstTime(userId, 'week-' + now.date)))) {
       const msg = weekAheadMessage(await loadUser(userId), now);
       console.log(`Week ahead sent to ${await notify(userId, { ...msg, url: './#week', tag: 'week-' + now.date })} device(s).`);
     }

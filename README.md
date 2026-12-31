@@ -259,6 +259,13 @@ buy groceries tomorrow ! d1
 
 The same scenarios run as automated tests (`tests/testdrive.test.ts`) on every change.
 
+## On-time notifications
+GitHub's own hourly schedule can run hours late, so your Supabase database starts the cloud job every 15 minutes instead (GitHub's schedule stays on as a backup). Each run decides what's due; check-in and week-ahead notifications are recorded in `notices` so each goes out once. One-time setup:
+1. Run the latest `supabase/schema.sql` (adds `notices`, turns on `pg_cron` and `pg_net`, schedules `planner-kick`).
+2. GitHub › your picture › Settings › Developer settings › Personal access tokens › **Fine-grained tokens** › Generate new token. Name `planner-cron`, the longest expiration offered, Repository access › **Only select repositories** › `planner`, Permissions › Repository permissions › **Actions: Read and write**. Generate and copy it.
+3. Supabase › SQL Editor: `select vault.create_secret('PASTE_TOKEN_HERE', 'planner_github_token');`
+4. Check after 15 minutes: `select status_code, created from net._http_response order by created desc limit 3;` should show `204`, and Actions › Nightly planner shows runs every 15 minutes. A new token later: `select vault.update_secret((select id from vault.secrets where name = 'planner_github_token'), 'NEW_TOKEN');`
+
 ## News brief
 Every night (21:00 by default) the cloud job reads your news sources, groups articles about the same story, and saves one brief. A notification opens it (or Today › ⋯ › **News brief**). Each story card shows the topic, a headline, a short summary and how many outlets covered it; tap it for key points, **Simply put**, **How outlets differ** and links to every article. Text only.
 

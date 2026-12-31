@@ -359,3 +359,45 @@ select public.planner_setup_table('briefs');
 grant select, insert, update, delete on public.briefs to authenticated;
 grant all on public.briefs to service_role;
 notify pgrst, 'reload schema';
+
+-- Dec 2026: on-time notifications. GitHub's own hourly schedule can run hours late, so the
+-- database starts the cloud job every 15 minutes (each run decides what's due), and each
+-- check-in or week-ahead notification is recorded here so it goes out once.
+create table if not exists public.notices (
+  id text primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  sent_at timestamptz not null default now()
+);
+alter table public.notices enable row level security;
+grant all on public.notices to service_role;
+delete from public.notices where sent_at < now() - interval '30 days';
+
+create extension if not exists pg_cron with schema pg_catalog;
+create extension if not exists pg_net with schema extensions;
+
+-- Needs a GitHub token saved in Vault as planner_github_token (README › On-time notifications).
+create or replace function public.planner_kick() returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  tok text;
+begin
+  select decrypted_secret into tok from vault.decrypted_secrets where name = 'planner_github_token' limit 1;
+  if tok is null then
+    raise notice 'planner_kick: no planner_github_token in Vault yet';
+    return;
+  end if;
+  perform net.http_post(
+    url := 'https://api.github.com/repos/durtleturtle/planner/actions/workflows/nightly.yml/dispatches',
+    body := '{"ref": "main"}'::jsonb,
+    headers := jsonb_build_object(
+      'Authorization', 'Bearer ' || tok,
+      'Accept', 'application/vnd.github+json',
+      'X-GitHub-Api-Version', '2022-11-28',
+      'User-Agent', 'planner-cron',
+      'Content-Type', 'application/json'
+    )
+  );
+end $$;
+revoke all on function public.planner_kick() from public, anon, authenticated;
+select cron.schedule('planner-kick', '*/15 * * * *', 'select public.planner_kick()');
+notify pgrst, 'reload schema';
