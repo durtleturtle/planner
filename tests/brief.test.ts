@@ -36,7 +36,7 @@ describe('news brief', () => {
       ...parseFeed(ATOM, { name: 'Example News', url: '', topic: 'NFL' }),
     ];
     const stories = buildStories(arts, { perTopic: 4, maxStories: 10, hours: 26 }, NOW, ['NFL']);
-    expect(stories).toHaveLength(2);
+    expect(stories).toHaveLength(3); // undated articles are kept
     expect(stories[0].sources).toBe(2);
     expect(stories[0].articles.map((x) => x.source).sort()).toEqual(['Example News', 'Example Sports']);
     expect(stories[0].bullets).toHaveLength(1);
