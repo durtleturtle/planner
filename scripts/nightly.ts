@@ -83,8 +83,11 @@ async function notify(userId: string, payload: { title: string; body: string; ur
   let sent = 0;
   for (const s of (subs ?? []) as PushSub[]) {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 6 * 3600 });
+      // A new tag each time, so a second notification of the same kind still alerts instead of quietly replacing the first.
+      const body = JSON.stringify({ ...payload, tag: `${payload.tag}-${Date.now()}` });
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, { TTL: 6 * 3600, urgency: 'high' });
       sent++;
+      console.log(`  → ${s.device ?? 'device'} (registered ${String((s as PushSub & { updated_at?: string }).updated_at ?? '?').slice(0, 16)})`);
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) await db.from('push_subscriptions').update({ deleted: true }).eq('id', s.id);
